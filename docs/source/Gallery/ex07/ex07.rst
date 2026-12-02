@@ -6,12 +6,17 @@
 
 下载示例： :download:`ex07.tar.gz`
 
-在如下薄层模型中，计算地表垂直力源激发的多道记录。
+本例使用以下薄层模型，计算地表垂直力源激发的全波和 Rayleigh 面波的多道记录。
+接收点均位于地表，震中距为 0.5–1.5 km。
 
 薄层模型：
 
 .. literalinclude:: mod
     :language: text
+
+全波解由 :doc:`/Module/greenfn` 模块计算。面波解先用 :doc:`/Module/eigenv` 模块计算频散，
+再用 :doc:`/Module/modsum` 模块叠加基阶和高阶 Rayleigh 波。
+两种波形均使用 0.02 s 的采样间隔和 16 s 的时窗。
 
 .. figure:: multi_traces.svg
     :align: center

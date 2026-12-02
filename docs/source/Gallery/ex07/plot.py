@@ -1,25 +1,22 @@
-from obspy import read 
+from obspy import read
 import matplotlib.pyplot as plt
 import numpy as np
 
 st = read("GRN/*/VFZ.sac")
-nt = st[0].stats.npts
-dt = st[0].stats.delta
+st_rayleigh = read("GRN_Rayleigh/*/VFZ.sac")
 
 scale = 0.05
-t = np.arange(0, nt)*dt
-fig, ax = plt.subplots(1, 1, figsize=(6, 9))
-for tr in st:
-    data = tr.data.copy()
-    data /= np.max(np.abs(data)) # 归一化
-    dist = tr.stats.sac['dist']
-    
-    ax.plot(data*scale+dist, t, 'k', lw=0.2) 
+fig, axes = plt.subplots(1, 2, figsize=(11, 8), layout='constrained', gridspec_kw={'wspace': 0.2})
+for ax, stream, title in zip(axes, (st, st_rayleigh), ("Full wave", "Rayleigh wave")):
+    for tr in stream:
+        dist = tr.stats.sac.dist
+        data = tr.data / np.max(np.abs(tr.data))  # 每道波形按自身峰值振幅归一化
+        ax.plot(data * scale + dist, tr.times(), 'k', lw=0.2)
 
-ax.set_xlabel("Distance (km)")
-ax.set_ylabel("Time (s)")
-ax.set_xlim([0.5, 1.5])
-ax.set_ylim([0, 15])
-ax.yaxis.set_inverted(True)
+    ax.set_title(title)
+    ax.set_xlabel("Distance (km)")
+    ax.set_ylabel("Time (s)")
+    ax.set_xlim(0.5, 1.5)
+    ax.set_ylim(15, 0)
 
 fig.savefig("multi_traces.svg", bbox_inches='tight')
