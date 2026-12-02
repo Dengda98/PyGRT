@@ -14,6 +14,15 @@
 #include "grt/common/const.h"
 #include "grt/modal/modal_def.h"
 
+/**
+ * 仅为筛选后的频率和阶次补建缺失的 GRT 参考层
+ *
+ * @param[in]      mod1d                分层模型
+ * @param[in,out]  result               筛选后的频散结果，已有参考层索引时保持不变
+ * @param[in]      warn_missing         是否在补建前打印一次警告，内部频率偏移计算可关闭
+ */
+void grt_prepare_eigenfn_iref(MODEL1D *mod1d, EIGENFN_INFO *result, bool warn_missing);
+
 
 
 /**
@@ -93,6 +102,7 @@ void grt_get_eigenfn_depths(
 /**
  * 计算本征函数、能量积分、群速度及分层敏感核，统一管理结果内存和工作缓冲区
  * result 由 grt_init_eigenfn_info 或 grt_filter_eigenfn_info 初始化，仅计算一次
+ * 缺失的 c_roots_iref 仅为 result 中选定的频率和阶次补建，并打印警告
  * 群速度核默认使用已有频率差分，group_kernel_shift 为正时偏移频率后重新计算并差分
  * 外层已并行时仅使用当前线程，否则按频率并行
  *

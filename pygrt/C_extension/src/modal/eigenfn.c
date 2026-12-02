@@ -485,7 +485,7 @@ static void compute_eigenfn_frequency(MODEL1D_STATE *state, EIGENFN_INFO *result
         memset(potential, 0, sizeof(potential));
         memset(potential_top, 0, sizeof(potential_top));
 
-        // 从搜根时的参考层传播到全部物理界面
+        // 从选定的 GRT 参考层传播到全部物理界面
         grt_secular_function_potential(state, phase, roots->c_roots_iref[ic], result->wtype, &secular, potential, potential_top);
         grt_get_mod_potential_Up_Down(state, result->wtype, ncols, roots->c_roots_iref[ic],
             potential, potential_top, potential_down, potential_up);
@@ -527,6 +527,8 @@ static void compute_shifted_group_sensitivity(const MODEL1D *mod1d, EIGENFN_INFO
     grt_compute_eigenv(shifted_model, roots, false);
     EIGENFN_INFO *shifted = GRT_SAFE_CALLOC(1, sizeof(*shifted));
     grt_filter_eigenfn_info(0, NULL, false, result->nmode, result->modes, roots, shifted);
+    // 仅为选中的阶次补建偏移频率的参考层，内部差分计算不重复警告
+    grt_prepare_eigenfn_iref(shifted_model, shifted, false);
     EIGENFN_OPTIONS options = {.phase_kernel = true, .kernel_dz = kernel_dz};
     grt_compute_eigenfn(shifted_model, shifted, &options);
     grt_group_sensitivity_difference(result, shifted);
@@ -534,6 +536,41 @@ static void compute_shifted_group_sensitivity(const MODEL1D *mod1d, EIGENFN_INFO
     grt_free_eigenfn_info(shifted);
     grt_free_eigenv_info(roots);
     grt_free_mod1d(shifted_model);
+}
+
+
+void grt_prepare_eigenfn_iref(MODEL1D *mod1d, EIGENFN_INFO *result, bool warn_missing)
+{
+    bool missing = false;
+    for(size_t iw = 0; iw < result->nf; ++iw){
+        if(result->eigv[iw].n > 0 && result->eigv[iw].c_roots_iref == NULL){
+            missing = true;
+            break;
+        }
+    }
+    if(!missing){
+        return;
+    }
+    if(warn_missing){
+        GRTRaiseWarning(
+            "c_roots_iref (NetCDF variable 'ciref') has not been built; rebuilding it for the selected frequencies and modes. "
+            "These GRT reference-layer indices support stable eigenfunction propagation in complex 1D models. "
+            "To avoid rebuilding them across repeated runs of this module, add -I to eigenv; see 'grt eigenv -h'. "
+            "The input dispersion file is not modified.");
+    }
+
+    // 每个频率独占模型状态，已存在的参考层无需重复建立
+    #pragma omp parallel for if(!omp_in_parallel()) schedule(guided) default(shared)
+    for(size_t iw = 0; iw < result->nf; ++iw){
+        EIGENV *eigv = &result->eigv[iw];
+        if(eigv->n == 0 || eigv->c_roots_iref != NULL){
+            continue;
+        }
+        MODEL1D_STATE *state = grt_init_mod1d_state(mod1d);
+        grt_update_mod1d_state_omega(state, PI2 * result->freqs[iw], true);
+        grt_build_eigenv_iref(state, result->wtype, GRT_EIGENV_RTOL, eigv);
+        grt_free_mod1d_state(state);
+    }
 }
 
 
@@ -550,6 +587,7 @@ void grt_compute_eigenfn(MODEL1D *mod1d, EIGENFN_INFO *result, const EIGENFN_OPT
     if(!options->eigenfunctions && !energy){
         return;
     }
+    grt_prepare_eigenfn_iref(mod1d, result, true);
     const size_t NLAY = mod1d->n;
 
     // 本征函数默认在物理层界面采样，也可直接传入任意升序深度

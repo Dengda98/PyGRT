@@ -59,6 +59,7 @@ printf("\n"
 "    Convert a nc-format dispersion result from `eigenv` module \n"
 "    or `eigenfn` module into an ASCII file, write to \n"
 "    standard output (ignore some vars). Set exactly one of -C and -U.\n"
+"    Phase output: frequency, mode, c; append GRT reference index if present.\n"
 "\n\n"
 "Usage:\n"
 "----------------------------------------------------------------\n"
@@ -293,7 +294,11 @@ int disp2asc_main(int argc, char **argv)
         // 打印相速度
         if(Ctrl->C.active){
             for(size_t ik = 0; ik < cnum; ++ik){
-                printf("%15.5e %10zu %20.8e %10zu\n", eigfnmet->freqs[iw], eigfnmet->modes[ik], c_roots[ik], c_roots_iref[ik]);
+                printf("%15.5e %10zu %20.8e", eigfnmet->freqs[iw], eigfnmet->modes[ik], c_roots[ik]);
+                if(c_roots_iref != NULL){
+                    printf(" %10zu", c_roots_iref[ik]);
+                }
+                printf("\n");
             }
         // 打印群速度
         } else if(Ctrl->U.active){

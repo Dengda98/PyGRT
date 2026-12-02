@@ -63,6 +63,14 @@ typedef struct {
         bool active;
         int nthreads; ///< 线程数
     } P;
+    /** 强制使用 GRT */
+    struct {
+        bool active;
+    } G;
+    /** -I 为优化算法补建 GRT 参考层，I 已用于复数宏 */
+    struct {
+        bool active;
+    } Iref;
     /* 静默输出 */
     struct {
         bool active;
@@ -89,13 +97,18 @@ static void print_help(){
 printf("\n"
 "[grt eigenv] %s\n\n", GRT_VERSION);printf(
 "    Compute eigenvalues (dispersion) of surface waves.\n"
+"    Both wave types use Fast Delta Matrix secular functions by default\n"
+"    in solid models. The default Love-wave search also uses\n"
+"    Sturm-Liouville node counts to determine how many zeros lie in each\n"
+"    interval, then refines the zeros of the same secular function.\n"
+"    Models with fluids use the GRT secular function.\n"
 "\n\n"
 "Usage:\n"
 "---------------------------------------------------------------------\n"
 "    grt eigenv -M<model> -C<path> -SR|L -F<f1>[/<f2>/<df>][+p]\n"
 "         [-N[<max_order>]] [-X<freq>[+c<cmin>/<cmax>][+i<iref>]] \n"
 "         [-T[+t<tol>][+c<cgap>][+r<thrd>][+v<vgap>][+u<dc>]] \n"
-"         [-P<nthreads>] [-s] [-h]\n"
+"         [-G] [-I] [-P<nthreads>] [-s] [-h]\n"
 "\n\n"
 "Options:\n"
 "----------------------------------------------------------------\n"
@@ -135,24 +148,40 @@ printf("\n"
 "                  as much as possible.\n"
 "\n"
 "    -X<freq>[+c<cmin>/<cmax>][+i<iref>]\n"
-"                Debug option. You can set -X to output the\n"
-"                secular function of the <iref>-th layer\n"
-"                at frequency <freq> within phase velocity\n"
-"                [<cmin>, <cmax>]. At this time, -F and -C will be omitted.\n"
+"                Output secular function samples at <freq> over [<cmin>, <cmax>].\n"
+"                Fast Delta Matrix samples only below the halfspace P- and S-wave speeds.\n"
+"                +i specifies a GRT reference layer. Add -G with +i for solid models.\n"
+"                Omit -F and -C.\n"
 "\n"
 "    -T[+t<tol>][+c<cgap>][+r<thrd>][+v<vgap>][+u<dc>] \n"
+"                +v applies only to GRT.\n"
 "                set some control parameters in root searching,\n"
 "                e.g. -T+t3+c7\n"
-"                + t<tol>: tolerance (10^{-<tol>}) for adaptive searching,\n"
-"                          default is %.1f\n", - log10(GRT_EIGENV_SATOL)); printf(
+"                + t<tol>: tolerance (10^{-<tol>}) for adaptive sampling,\n"
+"                          default is %.1f for Fast Delta Matrix, %.1f for GRT.\n", -log10(GRT_EIGENV_DELTA_SATOL), -log10(GRT_EIGENV_SATOL)); printf(
 "                + c<cgap>: min gap (10^{-<cgap>} km/s) between different\n"
-"                           roots at the same frequency, default is %.1f\n", - log10(GRT_EIGENV_CGAP)); printf(
+"                           roots at the same frequency, default is %.1f\n"
+"                           for Fast Delta Matrix searches and %.1f for GRT.\n", -log10(GRT_EIGENV_DELTA_CGAP), -log10(GRT_EIGENV_CGAP)); printf(
 "                + r<thrd>: amplitude threshold (10^{-<thrd>}) to identify\n"
-"                           a root of secular function, default is %.1f\n", - log10(GRT_EIGENV_RTOL)); printf(
+"                           a GRT root, default is %.1f\n", - log10(GRT_EIGENV_RTOL)); printf(
+"                           also used to accept a reference layer with -I.\n"
 "                + v<vgap>: min gap (10^{-<vgap>} km/s) between root\n"
 "                           and layer velocity, default is %.1f\n", - log10(GRT_EIGENV_VGAP)); printf(
 "                + u<dc>: searching step (10^{-<dc>} km/s) for\n"
-"                         fixed-interval searching, this is only for test.\n"); printf(
+"                         fixed-interval searching and -X output. For Fast\n"
+"                         Delta Matrix, fixed sampling uses sign changes\n"
+"                         to bracket roots for both wave types.\n"); printf(
+"\n"
+"    -G           Use the GRT secular function for either wave type.\n"
+"                 Models with fluids automatically use GRT.\n"
+"\n"
+"    -I           Build and save GRT reference-layer indices (NetCDF ciref)\n"
+"                 for stable eigenfunction propagation in complex models.\n"
+"                 Only applies to optimized searches; GRT searches always\n"
+"                 save indices, including automatic fallback for fluids.\n"
+"                 Try the closest lower layer velocity first; use -T+r\n"
+"                 to control acceptance before falling back to a layer scan.\n"
+"                 eigenfn/modsum rebuild missing indices when needed.\n"
 "\n"
 "    -P<n>        Number of threads. Default use all cores.\n"
 "\n"
@@ -171,15 +200,11 @@ printf("\n"
 /** 从命令行中读取选项，处理后记录到全局变量中 */
 static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     // 先为个别参数设置非0初始值
-    Ctrl->T.satol = GRT_EIGENV_SATOL;
-
-    // 以下浮点数不易过大或过小
-    Ctrl->T.cgap = GRT_EIGENV_CGAP;
     Ctrl->T.rtol = GRT_EIGENV_RTOL;
     Ctrl->T.vgap = GRT_EIGENV_VGAP;
 
     int opt;
-    while ((opt = getopt(argc, argv, ":M:C:S:N::F:X:T:P:sh")) != -1) {
+    while ((opt = getopt(argc, argv, ":M:C:S:N::F:X:T:P:GIsh")) != -1) {
         switch(opt) {
             // 模型路径，其中每行分别为 
             //      厚度(km)  Vp(km/s)  Vs(km/s)  Rho(g/cm^3)  Qp   Qs
@@ -341,7 +366,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
 
                     // 如果freqs已经在-F中申请了内存，则先释放
                     GRT_SAFE_FREE_PTR(Ctrl->F.freqs);
-                    // 仅申请单一频率，用于输出久期函数值
+                    // 仅申请单一频率，用于输出久期函数
                     Ctrl->F.nf = 1;
                     Ctrl->F.freqs = GRT_SAFE_CALLOC(Ctrl->F.nf, sizeof(real_t));
                     Ctrl->F.freqs[0] = fx;
@@ -364,6 +389,9 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                                     GRTBadOptionError(T+t, "");
                                 }
                                 Ctrl->T.satol = pow(10, -p);
+                                if(!(Ctrl->T.satol > 0.0 && Ctrl->T.satol < 1.0)){
+                                    GRTBadOptionError(T+t, "Adaptive tolerance must be between zero and one.");
+                                }
                                 break;
                             case 'c':
                                 if(1 != sscanf(token+1, "%lf", &p)){
@@ -412,6 +440,16 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                 grt_set_num_threads(Ctrl->P.nthreads);
                 break;
 
+            // -G
+            case 'G':
+                Ctrl->G.active = true;
+                break;
+
+            // -I
+            case 'I':
+                Ctrl->Iref.active = true;
+                break;
+
             // 静默输出
             case 's':
                 Ctrl->s.active = true;
@@ -432,7 +470,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
         GRTRaiseError("Need set and only set one of -F and -X. Use '-h' for help.\n");
     }
 
-    // 如果设置了 -X 输出久期函数，就实行静默输出信息，防止和 -X 输出撞车
+    // 设置 -X 时单独输出函数值
     if(Ctrl->X.active){
         Ctrl->s.active = false;
     }
@@ -460,6 +498,8 @@ int eigenv_main(int argc, char **argv){
 
     // 命令行和 C 接口共用参数初始化、搜索范围及搜根流程
     EIGENV_INFO *eigmet = grt_init_eigenv_info(Ctrl->F.nf, Ctrl->F.freqs, Ctrl->S.wtype, Ctrl->N.nmode);
+    eigmet->use_opt = !Ctrl->G.active;
+    eigmet->build_iref = Ctrl->Iref.active;
     eigmet->print_sec = Ctrl->X.active;
     eigmet->satol = Ctrl->T.satol;
     eigmet->uniform_dc = Ctrl->T.uniform_dc;
@@ -477,7 +517,7 @@ int eigenv_main(int argc, char **argv){
         goto FINISH;
     }
 
-    // 如有需要，可打印计算久期函数次数
+    // 如有需要，可打印函数求值次数
     // if(! Ctrl->s.active) printf("# Number of evaluation: %zu\n", eigmet->neval);
 
     // 生成总命令

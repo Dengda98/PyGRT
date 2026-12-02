@@ -321,6 +321,8 @@ class PyModel1D:
         phase_path: Optional[PathLike] = None,
         max_order: Optional[int] = None,
         all_modes: bool = False,
+        use_opt: bool = True,
+        build_iref: bool = False,
         secular_freq: Optional[float] = None,
         cmin: Optional[float] = None,
         cmax: Optional[float] = None,
@@ -334,8 +336,10 @@ class PyModel1D:
 
         The ordinary workflow requires ``modelpath`` in the constructor and
         writes a NetCDF dispersion file to ``phase_path``. Set ``secular_freq``
-        to use the C module's debug mode, which prints the secular function
-        instead and does not require ``freqs`` / ``periods`` or ``phase_path``.
+        to print secular function samples. Omit ``freqs``, ``periods`` and
+        ``phase_path`` in this mode.
+        Search control ``vgap`` applies only to GRT.
+        ``thrd`` also controls reference-layer acceptance with ``build_iref``.
         All arguments must be passed by keyword.
 
         :param    wtype:           Surface-wave type, ``"R"`` for Rayleigh or
@@ -344,27 +348,53 @@ class PyModel1D:
                                    Mutually exclusive with ``periods``.
         :param    periods:         One period, or ``(T1, T2, dT)`` in s.
                                    Mutually exclusive with ``freqs``.
-        :param    phase_path:      Output NetCDF dispersion path. It is not used
-                                   in secular-function debug mode.
+        :param    phase_path:      Output NetCDF dispersion path for ordinary mode.
         :param    max_order:       Maximum mode order. ``None`` leaves ``-N``
                                    unspecified and computes the fundamental mode.
         :param    all_modes:       If true, pass bare ``-N`` and compute as many
                                    modes as possible. Mutually exclusive with
                                    ``max_order``.
+        :param    use_opt:         Use Fast Delta Matrix secular functions for both
+                                   Rayleigh and Love waves in solid models (default true).
+                                   By default, the Love-wave search also uses
+                                   Sturm-Liouville node counts to determine how many zeros
+                                   lie in each interval, then refines the zeros of the same
+                                   secular function.
+                                   False selects the GRT secular function, which is also
+                                   used automatically for models containing fluids.
+        :param    build_iref:      Build and save GRT reference-layer indices (CLI ``-I``,
+                                   NetCDF ``ciref``) for optimized searches. Default false.
+                                   GRT searches always save indices, including automatic
+                                   fallback for fluids. Enable this for optimized searches
+                                   to avoid rebuilding indices in repeated eigenfn/modsum runs.
         :param    secular_freq:    Debug frequency in Hz. When set, pass ``-X``
                                    instead of ``-F`` and ``-C``.
-        :param    cmin:            Lower phase-velocity bound in km/s for debug
-                                   secular-function output.
-        :param    cmax:            Upper phase-velocity bound in km/s for debug
-                                   secular-function output.
-        :param    iref:            Layer index for debug secular-function output.
+        :param    cmin:            Lower phase-velocity bound in km/s for debug output.
+        :param    cmax:            Upper phase-velocity bound in km/s for debug output.
+                                   Fast Delta Matrix samples only below the halfspace P- and S-wave speeds.
+        :param    iref:            Reference layer for GRT secular-function output. Set ``use_opt=False``
+                                   for solid models. Models containing fluids already use GRT.
         :param    ctrl_kw:         Optional dict of search-control parameters
                                    for ``-T``. Allowed keys are ``tol``,
                                    ``cgap``, ``thrd``, ``vgap`` and ``dc``.
                                    ``tol``, ``cgap``, ``thrd`` and ``vgap`` are
                                    decimal exponents of the CLI thresholds
                                    (``tol=3`` means :math:`10^{-3}`), while
-                                   ``dc`` is a uniform search interval in km/s.
+                                   ``dc`` selects fixed-interval sampling in km/s,
+                                   without adaptive refinement or inserted layer velocities.
+                                   Fast Delta Matrix searches with ``dc`` use sign changes
+                                   on the grid to bracket roots for both wave types.
+                                   ``dc`` also controls the sampling in debug output.
+                                   ``tol`` defaults to 2 for Fast Delta Matrix and 3 for GRT.
+                                   Larger values refine more densely.
+                                   ``cgap`` defaults to 9 for Fast Delta Matrix and 7 for GRT.
+                                   ``thrd`` defaults to 4 and also sets the reference-layer
+                                   acceptance threshold when ``build_iref`` is true.
+                                   Fast Delta Matrix root refinement uses an interval
+                                   tolerance of :math:`10^{-12}\max(1,c)`.
+                                   Adaptive sampling starts from an empirical root-count
+                                   estimate. The default Fast Delta Matrix Love-wave
+                                   search uses node counts to determine the intervals.
         :param    nthreads:        Number of OpenMP threads. ``None`` uses all
                                    cores (CLI ``-P``).
         :param    print_log:       If false, suppress command output and
@@ -405,6 +435,12 @@ class PyModel1D:
                     value = float(value)
                 except (TypeError, ValueError):
                     raise TypeError(f"ctrl_kw[{name!r}] must be a number.") from None
+                if name == "tol" and not value > 0.0:
+                    raise ValueError("ctrl_kw['tol'] must be positive.")
+                if name == "dc":
+                    if value <= 0.0:
+                        raise ValueError("ctrl_kw['dc'] must be positive.")
+                    value = -np.log10(value)
                 search_options.append(f"+{flag}{format_float(value)}")
             if not search_options:
                 return None
@@ -447,6 +483,10 @@ class PyModel1D:
             "M": f"-M{self.modelpath}",
             "S": f"-S{wtype.upper()}",
         }
+        if not use_opt:
+            command["G"] = "-G"
+        if build_iref:
+            command["I"] = "-I"
         if is_secular:
             option = format_float(secular_freq)
             if cmin is not None:

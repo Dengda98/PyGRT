@@ -17,6 +17,7 @@
 #include "grt/common/progressbar.h"
 
 #include "grt/modal/root.h"
+#include "grt/modal/root_delta.h"
 #include "grt/modal/secular.h"
 
 #define __DEBUG_SECULAR__  0
@@ -399,8 +400,8 @@ static void grt_adaptive_step_secular_roots(
                     if(eigv->c_roots == NULL){
                         // 需初始化动态内存
                         eigv->c_roots = GRT_SAFE_REALLOC(eigv->c_roots, sizeof(real_t)*1);
-                        eigv->c_roots_iref = GRT_SAFE_REALLOC(eigv->c_roots_iref, sizeof(size_t)*1);
                         eigv->c_roots[0] = root_c;
+                        eigv->c_roots_iref = GRT_SAFE_REALLOC(eigv->c_roots_iref, sizeof(size_t)*1);
                         eigv->c_roots_iref[0] = iref;
                         eigv->n = 1;
                     } else {
@@ -490,8 +491,8 @@ static void grt_fixed_step_secular_roots(
             if(eigv->c_roots == NULL){
                 // 需初始化动态内存
                 eigv->c_roots = GRT_SAFE_REALLOC(eigv->c_roots, sizeof(real_t)*1);
-                eigv->c_roots_iref = GRT_SAFE_REALLOC(eigv->c_roots_iref, sizeof(size_t)*1);
                 eigv->c_roots[0] = root_c;
+                eigv->c_roots_iref = GRT_SAFE_REALLOC(eigv->c_roots_iref, sizeof(size_t)*1);
                 eigv->c_roots_iref[0] = iref;
                 eigv->n = 1;
             } else {
@@ -534,23 +535,18 @@ typedef void (*SearchFunc)(
     const real_t *cpred, const size_t npred);
 
 /** 根据 Fan et al. (2007) 的公式估计根数 */
-static real_t grt_get_approx_nroots(MODEL1D_STATE *mstat, const real_t freq, DISPER_TYPE wtype, const real_t cphase)
+real_t grt_get_approx_nroots(const MODEL1D *mod1d, const real_t freq, DISPER_TYPE wtype, const real_t cphase)
 {
-    real_t res = 0;
-    grt_update_mod1d_state_k(mstat, PI2*freq/cphase);
-
-    real_t *Vb = mstat->mod1d->Vb;
-    real_t *Thk = mstat->mod1d->Thk;
-
-    for(size_t iy = 0; iy < mstat->mod1d->n - 1; ++iy){
-        res += fabs(cimag(((Vb[iy] > 0.0) ? mstat->xb[iy] : 0.0))) * Thk[iy];
-        if(wtype == GRT_DISPERSION_RAYL){
-            res += fabs(cimag(mstat->xa[iy])) * Thk[iy];
+    real_t res = 0.0;
+    for(size_t iy = 0; iy + 1 < mod1d->n; ++iy){
+        if(mod1d->Vb[iy] > 0.0 && cphase > mod1d->Vb[iy]){
+            res += mod1d->Thk[iy]*sqrt(1.0/GRT_SQUARE(mod1d->Vb[iy]) - 1.0/GRT_SQUARE(cphase));
+        }
+        if(wtype == GRT_DISPERSION_RAYL && cphase > mod1d->Va[iy]){
+            res += mod1d->Thk[iy]*sqrt(1.0/GRT_SQUARE(mod1d->Va[iy]) - 1.0/GRT_SQUARE(cphase));
         }
     }
-    res *= 2.0*freq;
-    res /= cphase;
-    return res;
+    return 2.0*freq*res;
 }
 
 /** 指定某个层位的物性参数为半空间参数，计算均匀半空间中的Rayleigh波相速度 */
@@ -587,6 +583,22 @@ static real_t grt_halfspace_Rayleigh_croot(const MODEL1D_STATE *mstat, const siz
         eta = new_eta;
     }
 
+    // 部分 Vp/Vs 下牛顿迭代可能跳到非物理根，使用 0 < (c/Vs)^2 < 1 上的有界回退
+    real_t x = eta*eta;
+    real_t residual = ((x - 8.0)*x + 8.0*(3.0 - 2.0*xi2))*x - 16.0*(1.0 - xi2);
+    if(!(eta > 0.0 && eta < 1.0) || fabs(residual) > 1e-8){
+        real_t a = 0.0, b = 1.0;
+        for(size_t i = 0; i < 60; ++i){
+            x = 0.5*(a + b);
+            real_t f = ((x - 8.0)*x + 8.0*(3.0 - 2.0*xi2))*x - 16.0*(1.0 - xi2);
+            if(f > 0.0){
+                b = x;
+            } else {
+                a = x;
+            }
+        }
+        eta = sqrt(0.5*(a + b));
+    }
     return eta * vs;
 }
 
@@ -661,20 +673,20 @@ static void get_secular_roots_single_freq(MODEL1D_STATE *mstat, EIGENV_INFO *eig
     real_t freq = creal(mstat->omega)/PI2;
     real_t cmin=eigmet->cmin + eigmet->vgap;
     real_t cmax=eigmet->cmax - eigmet->vgap;
-    real_t realN = grt_get_approx_nroots(mstat, freq, wtype, cmax) + 1;
+    real_t realN = grt_get_approx_nroots(mstat->mod1d, freq, wtype, cmax) + 1;
     real_t dc = (cmax - cmin) / realN;
     real_t c1, c2, rn1, rn2;
     c1 = cmin;
-    rn1 = grt_get_approx_nroots(mstat, freq, wtype, cmin);
+    rn1 = grt_get_approx_nroots(mstat->mod1d, freq, wtype, cmin);
     c2 = cmax;
     while(c1 < cmax){
         cpred = GRT_SAFE_REALLOC(cpred, sizeof(real_t)*(npred+1));
         cpred[npred++] = c1;
         c2 = GRT_MIN(c1 + dc, cmax);
-        rn2 = grt_get_approx_nroots(mstat, freq, wtype, c2);
+        rn2 = grt_get_approx_nroots(mstat->mod1d, freq, wtype, c2);
         while(rn2 > 0.0 && fabs(rn2 - rn1) > 0.5){
             c2 = c1 + (c2 - c1)*0.5;
-            rn2 = grt_get_approx_nroots(mstat, freq, wtype, c2);
+            rn2 = grt_get_approx_nroots(mstat->mod1d, freq, wtype, c2);
         }
         c1 = c2; rn1 = rn2;
     }
@@ -728,7 +740,7 @@ static void get_secular_roots_single_freq(MODEL1D_STATE *mstat, EIGENV_INFO *eig
         goto FINISH;
     }
 
-    size_t iref = 0; // 使用哪一层的secular function
+    size_t iref = 0; // 指定 GRT 久期函数的参考层
 
     size_t nlay = mstat->mod1d->n;
     real_t *Va = mstat->mod1d->Va;
@@ -807,6 +819,40 @@ void grt_get_secular_roots(MODEL1D *mod1d, EIGENV_INFO *eigmet, const bool print
         searchfunc = grt_adaptive_step_secular_roots;
     }
 
+    bool use_opt = eigmet->use_opt;
+    for(size_t i = 0; i < mod1d->n; ++i){
+        use_opt = use_opt && !mod1d->isLiquid[i];
+    }
+
+    // 仅 GRT 久期函数支持指定参考层，索引对应未插入虚拟层的原模型
+    if(eigmet->manual_iref){
+        if(use_opt){
+            GRTRaiseError("A reference layer (-X+i) requires the GRT secular function. Add -G for solid models.");
+        }
+        if(eigmet->iref >= mod1d->n){
+            GRTRaiseError("iref(%zu) is out of bound, requires iref < layers (%zu).",
+                eigmet->iref, mod1d->n);
+        }
+        if(eigmet->wtype == GRT_DISPERSION_LOVE && mod1d->isLiquid[eigmet->iref]){
+            GRTRaiseError("iref(%zu) is in liquid, which is illegal for Love waves.", eigmet->iref);
+        }
+    }
+
+    // GRT 搜根已确定参考层，始终保留并输出；优化算法才由调用方选择是否补建
+    if(!use_opt){
+        eigmet->build_iref = true;
+    }
+
+    if(eigmet->satol == 0.0){
+        eigmet->satol = use_opt ? GRT_EIGENV_DELTA_SATOL : GRT_EIGENV_SATOL;
+    }
+    if(eigmet->cgap == 0.0){
+        eigmet->cgap = use_opt ? GRT_EIGENV_DELTA_CGAP : GRT_EIGENV_CGAP;
+    }
+    if(!(eigmet->satol > 0.0 && eigmet->satol < 1.0) || !(eigmet->cgap > 0.0)){
+        GRTRaiseError("Adaptive tolerance must be between zero and one, and root gap must be positive.");
+    }
+
     mod1d->omgref = PI2*freqs[nf-1];
     
     // 进度条变量 
@@ -814,11 +860,16 @@ void grt_get_secular_roots(MODEL1D *mod1d, EIGENV_INFO *eigmet, const bool print
 
 #define __CALL_SECULAR_ROOT(mstat, iw) \
     grt_update_mod1d_state_omega(mstat, PI2*freqs[iw], true); \
-    get_secular_roots_single_freq(mstat, eigmet, eigmet->eigv+iw, searchfunc);
+    if(!use_opt){ \
+        get_secular_roots_single_freq(mstat, eigmet, eigmet->eigv+iw, searchfunc); \
+    } else { \
+        grt_delta_roots_single_freq(mstat, eigmet, eigmet->eigv+iw); \
+    }
 
     if(eigmet->print_sec){
         MODEL1D_STATE *mstat = grt_init_mod1d_state(mod1d);
         __CALL_SECULAR_ROOT(mstat, 0);
+        eigmet->neval = mstat->neval;
         grt_free_mod1d_state(mstat);
         goto FINISH;
     }
@@ -855,6 +906,10 @@ void grt_compute_eigenv(MODEL1D *mod1d, EIGENV_INFO *eigmet, bool print_progress
     if(mod1d->topbound != GRT_BOUND_FREE || mod1d->botbound != GRT_BOUND_HALFSPACE){
         GRTRaiseError("Surface waves require a free surface and a halfspace bottom.");
     }
+    bool use_opt = eigmet->use_opt;
+    for(size_t i = 0; i < mod1d->n; ++i){
+        use_opt = use_opt && !mod1d->isLiquid[i];
+    }
     if(eigmet->manual_crange){
         if(eigmet->cmin < 0.0 || eigmet->cmin >= eigmet->cmax){
             GRTRaiseError("Invalid phase-velocity search range.");
@@ -881,26 +936,19 @@ void grt_compute_eigenv(MODEL1D *mod1d, EIGENV_INFO *eigmet, bool print_progress
             }
         }
 
-        if(vbmin >= vbn){
+        if(use_opt && eigmet->wtype == GRT_DISPERSION_RAYL){
+            // Rayleigh 基阶可低于所有层的 Vs，均匀半空间同样允许计算
+            for(size_t i = 0; i < mod1d->n; ++i){
+                vbmin = GRT_MIN(vbmin, 0.95*grt_halfspace_Rayleigh_croot(&(MODEL1D_STATE){.mod1d = mod1d}, i));
+            }
+        }
+
+        if(vbmin >= vbn && !use_opt){
             GRTRaiseError("minimum velocity (vbmin=%f) >= halfspace velocity (vbn=%f).", vbmin, vbn);
         }
 
         eigmet->cmin = vbmin;
         eigmet->cmax = vbn;
-    }
-
-    // 检查手动给定的 iref 是否合法
-    if(eigmet->manual_iref){
-        // 根据之前的设置，模型层中未插入虚拟层，即 mod1d->n 为真实层数
-        // iref 是否越界
-        if(eigmet->iref >= mod1d->n){
-            GRTRaiseError("iref(%zu) is out of bound, requires iref < layers (%zu).",
-                eigmet->iref, mod1d->n);
-        }
-        // iref 是否对于 Love 波在液体层中
-        if(eigmet->wtype == GRT_DISPERSION_LOVE && mod1d->isLiquid[eigmet->iref]){
-            GRTRaiseError("iref(%zu) is in liquid, which is illegal for Love waves.", eigmet->iref);
-        }
     }
 
     grt_get_secular_roots(mod1d, eigmet, print_progressbar);

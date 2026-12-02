@@ -432,13 +432,13 @@ def read_sensitivity(path: PathLike) -> dict:
 
 def read_secfunc(path: PathLike) -> list[dict]:
     """
-    Read a secular-function text file produced by ``grt eigenv -X``.
+    Read secular function samples written by ``grt eigenv -X``.
 
-    Each comment line starting with ``#`` begins a new secular function
-    (typically one layer ``iref``). Data lines have three columns: phase
-    velocity (km/s), real part and imaginary part.
+    Each header line starting with ``#`` begins a new set of samples.
+    The columns are phase velocity (km/s), real part and imaginary part.
+    Fast Delta Matrix outputs zero in the imaginary column.
 
-    :param    path:               Path to the secular-function text file.
+    :param    path:               Path to the text file from ``grt eigenv -X``.
 
     :return: A list of dictionaries. Each item contains ``c``, ``real``,
              ``imag``, and header fields such as ``iref`` and ``freq``.
@@ -486,7 +486,7 @@ def read_secfunc(path: PathLike) -> list[dict]:
             line = line.strip()
             if not line:
                 continue
-            # 以 # 开头的注释行分隔不同层的久期函数
+            # 以 # 开头的注释行标记一组新的函数采样值
             if line.startswith("#"):
                 flush()
                 header = parse_header(line)
