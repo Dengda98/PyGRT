@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 from typing import Optional, Union
 
-from .cli import format_float, run_grt
+from .cli import _format_reference_point, run_grt
 
 
 PathLike = Union[str, os.PathLike]
@@ -32,18 +32,7 @@ def _run_coordinate_transform(
         raise ValueError("Specify exactly one of ingrid and qfile.")
     if outgrid is None:
         raise ValueError("outgrid is required.")
-    if lat0 is None or lon0 is None:
-        raise ValueError("lat0 and lon0 are required.")
-
-    try:
-        lat0 = float(lat0)
-        lon0 = float(lon0)
-    except (TypeError, ValueError):
-        raise ValueError("lat0 and lon0 must be numbers.") from None
-    if not (-90.0 < lat0 < 90.0):
-        raise ValueError("lat0 must be in (-90, 90).")
-    if not (-180.0 <= lon0 <= 180.0):
-        raise ValueError("lon0 must be in [-180, 180].")
+    reference = _format_reference_point(lat0, lon0)
 
     input_path = Path(ingrid if ingrid is not None else qfile)
     if not input_path.is_file():
@@ -56,7 +45,7 @@ def _run_coordinate_transform(
         module,
         input_option,
         f"-O{output_path}",
-        f"-C{format_float(lat0)}/{format_float(lon0)}",
+        f"-R{reference}",
     ])
 
 
@@ -74,7 +63,7 @@ def xy2geo(
     Specify exactly one of ``ingrid`` and ``qfile``. ``ingrid`` is a static
     NetCDF input file, while ``qfile`` is a text coordinate file. For a text
     input, only the first two columns are converted and the remaining text is
-    preserved. The reference point is passed as ``-Clat0/lon0``.
+    preserved. The reference point is passed as ``-Rlat0/lon0``.
 
     :param    ingrid: Static NetCDF input file for the ``-G`` option.
     :param    qfile: Text coordinate input file for the ``-Q`` option.
@@ -100,7 +89,7 @@ def geo2xy(
     input file with ``lat``/``lon`` coordinates, while ``qfile`` is a text
     coordinate file. For a text input, only the first two columns are
     converted and the remaining text is preserved. The reference point is
-    passed as ``-Clat0/lon0``.
+    passed as ``-Rlat0/lon0``.
 
     :param    ingrid: NetCDF input file for the ``-G`` option.
     :param    qfile: Text coordinate input file for the ``-Q`` option.

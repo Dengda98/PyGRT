@@ -22,6 +22,8 @@ typedef struct {
     real_t north;               ///< 北向坐标，km
     real_t east;                ///< 东向坐标，km
     real_t depth;               ///< 深度，km
+    real_t lat;                 ///< 台站纬度，度
+    real_t lon;                 ///< 台站经度，度
 } NOISE_RECEIVER;
 
 typedef struct {
@@ -54,6 +56,11 @@ typedef struct {
         bool active;
         char *path;             ///< 输出目录
     } O;
+    struct {
+        bool active;
+        real_t lat0;            ///< 局部坐标原点的纬度，度
+        real_t lon0;            ///< 局部坐标原点的经度，度
+    } R;
     struct {
         bool active;
         char *option;           ///< 传给 modsum 的完整阶数选项
@@ -101,7 +108,7 @@ printf("\n"
 "Usage:\n"
 "----------------------------------------------------------------\n"
 "    grt synnoise -M<model> -C<sfile> -U<rfile> -O<dir>\n"
-"                 [-N[<n1>[/<n2>[/<dn>]]]] [-P<nprocs>] [-s] [-h]\n"
+"                 [-R<lat0>/<lon0>] [-N[<n1>[/<n2>[/<dn>]]]] [-P<nprocs>] [-s] [-h]\n"
 "\n"
 "\n"
 "Options:\n"
@@ -130,6 +137,13 @@ printf("\n"
 "                     the model, phase{R,L}.nc, group{R,L}.nc and source/receiver logs.\n"
 "                     SAC headers unused6 and unused7 store receiver North and East coordinates (km).\n"
 "                     The elevation header stel stores -1000 * depth (m), with depth in km.\n"
+"\n"
+"    -R<lat0>/<lon0>  Reference latitude/longitude (degrees) of the local coordinate origin.\n"
+"                     Latitude must be in (-90, 90) and longitude in [-180, 180].\n"
+"                     Uses the xy2geo tangent-plane approximation to fill SAC headers stla and stlo.\n"
+"                     To match SAC coordinates to observed stations, you can put the north/east\n"
+"                     coordinates (km) from geo2xy in the receiver file (-U) and use the same -R\n"
+"                     reference point in both commands.\n"
 "\n"
 "    -N[n1[/n2[/dn]]] Mode selection. Default -N0; bare -N selects all modes.\n"
 "\n"
@@ -184,7 +198,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
     Ctrl->N.option = strdup("-N0");
     int opt;
     char extra;
-    while((opt = getopt(argc, argv, ":M:C:U:O:N::P:sh")) != -1) {
+    while((opt = getopt(argc, argv, ":M:C:U:O:R:N::P:sh")) != -1) {
         switch(opt) {
             // -M<model>
             case 'M':
@@ -208,6 +222,20 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
             case 'O':
                 Ctrl->O.active = true;
                 Ctrl->O.path = strdup(optarg);
+                break;
+
+            // -R<lat0>/<lon0>
+            case 'R':
+                if(sscanf(optarg, "%lf/%lf %c", &Ctrl->R.lat0, &Ctrl->R.lon0, &extra) != 2) {
+                    GRTBadOptionError(R, "Expect <latitude>/<longitude>.");
+                }
+                if(!(Ctrl->R.lat0 > -90.0 && Ctrl->R.lat0 < 90.0)) {
+                    GRTBadOptionError(R, "Latitude must be in (-90, 90).");
+                }
+                if(!(Ctrl->R.lon0 >= -180.0 && Ctrl->R.lon0 <= 180.0)) {
+                    GRTBadOptionError(R, "Longitude must be in [-180, 180].");
+                }
+                Ctrl->R.active = true;
                 break;
 
             // -N[n1[/n2[/dn]]]
@@ -366,6 +394,10 @@ static void read_noise_points(GRT_MODULE_CTRL *Ctrl, bool source)
         if(source) {
             Ctrl->C.sources[count] = (NOISE_SOURCE){.id = point.id, .north = point.north, .east = point.east, .depth = point.depth};
         } else {
+            if(Ctrl->R.active) {
+                // 读取台站时即完成地理坐标转换，避免在生成输出后才发现越界坐标
+                grt_xy2geo(point.north, point.east, Ctrl->R.lat0, Ctrl->R.lon0, &point.lat, &point.lon);
+            }
             Ctrl->U.receivers[count] = point;
         }
         ++count;
@@ -621,6 +653,10 @@ static void initialize_noise_station(const GRT_MODULE_CTRL *Ctrl, const NOISE_RE
     snprintf(hd.kstnm, sizeof(hd.kstnm), "%.8s", rcv->id);
     GRT_SACHEAD_SET_RCV_NORTH(&hd, rcv->north);
     GRT_SACHEAD_SET_RCV_EAST(&hd, rcv->east);
+    if(Ctrl->R.active) {
+        hd.stla = rcv->lat;
+        hd.stlo = rcv->lon;
+    }
 
     for(int c = 0; c < 3; ++c) {
         char *path = NULL;

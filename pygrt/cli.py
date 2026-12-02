@@ -130,6 +130,24 @@ def format_range(values: Iterable[float], name: str) -> str:
     return "/".join(format_float(value) for value in values)
 
 
+def _format_reference_point(lat0: Optional[float], lon0: Optional[float]) -> str:
+    """校验局部坐标原点的纬度和经度，格式化为斜杠分隔的 CLI 参数"""
+    if lat0 is None or lon0 is None:
+        raise ValueError("lat0 and lon0 are required.")
+
+    try:
+        lat0 = float(lat0)
+        lon0 = float(lon0)
+    except (TypeError, ValueError):
+        raise ValueError("lat0 and lon0 must be numbers.") from None
+    if not (-90.0 < lat0 < 90.0):
+        raise ValueError("lat0 must be in (-90, 90).")
+    if not (-180.0 <= lon0 <= 180.0):
+        raise ValueError("lon0 must be in [-180, 180].")
+
+    return f"{format_float(lat0)}/{format_float(lon0)}"
+
+
 @contextmanager
 def _temporary_array_option(values: Optional[np.ndarray], flag: str):
     """将多值数组通过临时文件传给 CLI 选项，退出上下文时自动清理"""

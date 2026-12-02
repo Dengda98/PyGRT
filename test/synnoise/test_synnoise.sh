@@ -26,12 +26,14 @@ INPUT
 
 grt synnoise -h
 grt synnoise -M../milrow -Cnoise_sources.txt -Unoise_receivers.txt -Onoise_cli -P2
-# 短记录只保留首个事件，同时覆盖阶数范围和静默选项
+# 短记录只保留首个事件，同时覆盖地理参考点、阶数范围和静默选项
 sed 's/LENGTH  2/LENGTH  0.4/' noise_receivers.txt > noise_short.txt
-grt synnoise -M../milrow -Cnoise_sources.txt -Unoise_short.txt -Onoise_clipped -N0/1 -P1 -s
+grt synnoise -M../milrow -Cnoise_sources.txt -Unoise_short.txt -Onoise_clipped -R35/105 -N0/1 -P1 -s
 
 # 未指定模型
 expect_fail grt synnoise -Cnoise_sources.txt -Unoise_receivers.txt -Oinvalid
+# 参考点纬度必须在 (-90, 90) 内
+expect_fail grt synnoise -M../milrow -Cnoise_sources.txt -Unoise_receivers.txt -Oinvalid -R90/105
 # 起始阶数不可大于结束阶数
 expect_fail grt synnoise -M../milrow -Cnoise_sources.txt -Unoise_receivers.txt -Oinvalid -N1/0
 # 记录长度必须对应整数采样点

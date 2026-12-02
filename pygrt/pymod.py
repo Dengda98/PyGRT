@@ -19,7 +19,7 @@ import numpy as np
 import numpy.ctypeslib as npct
 from numpy.typing import NDArray
 
-from .cli import _dynamic_geometry_options, _resolve_rcv_points, _temporary_array_option, format_float, format_range, run_grt
+from .cli import _dynamic_geometry_options, _format_reference_point, _resolve_rcv_points, _temporary_array_option, format_float, format_range, run_grt
 
 
 PathLike = Union[str, os.PathLike]
@@ -768,6 +768,8 @@ class PyModel1D:
         source_file: PathLike,
         receiver_file: PathLike,
         output_path: PathLike,
+        lat0: Optional[float] = None,
+        lon0: Optional[float] = None,
         modes: Optional[IntOrSequence] = 0,
         nthreads: Optional[int] = None,
         print_log: bool = True,
@@ -779,9 +781,16 @@ class PyModel1D:
         Saves Rayleigh and Love phase/group dispersion as ``phaseR.nc``,
         ``phaseL.nc``, ``groupR.nc`` and ``groupL.nc`` in ``output_path``.
 
+        Providing both ``lat0`` and ``lon0`` writes station latitude and longitude to SAC
+        headers ``stla`` and ``stlo``. To match those coordinates to observed stations,
+        you can prepare the receiver file using north/east coordinates (km) from
+        :func:`pygrt.coord.geo2xy` with the same reference point.
+
         :param    source_file:   Source coordinates and random sampling parameters.
         :param    receiver_file: Sampling interval, record length and receiver coordinates.
         :param    output_path:   New or empty output directory.
+        :param    lat0:          Reference latitude in degrees, in (-90, 90).
+        :param    lon0:          Reference longitude in degrees, in [-180, 180].
         :param    modes:         Mode index or ``(n1, n2[, dn])``; ``None`` selects all modes.
         :param    nthreads:      Positive parallel worker count; ``None`` uses all available cores.
         :param    print_log:     Whether to print regular progress messages.
@@ -794,6 +803,8 @@ class PyModel1D:
         # 复用命令参数格式化，输入文件和采样约束由 C 模块检查
         command = ["synnoise", f"-M{self.modelpath}", f"-C{Path(source_file)}", f"-U{Path(receiver_file)}", f"-O{Path(output_path)}",
                    "-N" if modes is None else f"-N{_format_mode_option(modes)}"]
+        if lat0 is not None or lon0 is not None:
+            command.append(f"-R{_format_reference_point(lat0, lon0)}")
         threads = _nthreads_option(nthreads)
         if threads is not None:
             command.append(threads)
