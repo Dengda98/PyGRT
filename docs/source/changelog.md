@@ -1,6 +1,25 @@
 Changelog
 ====================
 
+## PyGRT v0.19.1
+
+### Big Improvements on Surface-wave Dispersion Calculation!
+
+- `eigenv` now uses the **Fast Delta Matrix method** by default for Rayleigh and Love waves in all-solid layered models. Models with fluid layers automatically use the GRT method, which can also be selected with `-G`.
+- New C APIs expose dispersion and eigenfunction calculations. `eigenfn` can recompute at shifted frequencies to estimate group-velocity sensitivity kernels.
+- `synnoise` accepts a geographic reference point (`-R` in the CLI, `lat0` and `lon0` in Python) and writes station latitude and longitude to the SAC headers.
+- Gallery example 07 now compares full-wave and Rayleigh-wave synthetic records in a thin-layer model.
+
+### Pull requests
+* FEAT: expose modal C APIs and shifted-frequency group kernels by [@Dengda98](https://github.com/Dengda98) in [#446](https://github.com/Dengda98/PyGRT/pull/446)
+* FEAT: use Fast Delta Matrix for surface-wave dispersion in solid models by [@Dengda98](https://github.com/Dengda98) in [#447](https://github.com/Dengda98/PyGRT/pull/447)
+* DOC: add Rayleigh-wave records to gallery example ex07 by [@Dengda98](https://github.com/Dengda98) in [#448](https://github.com/Dengda98/PyGRT/pull/448)
+* REFAC: share model depth gaps and separate SAFIM sampling from DCM by [@Dengda98](https://github.com/Dengda98) in [#449](https://github.com/Dengda98/PyGRT/pull/449)
+* FEAT: add reference point lat0/lon0 for `synnoise` by [@Dengda98](https://github.com/Dengda98) in [#450](https://github.com/Dengda98/PyGRT/pull/450)
+
+
+**Full Changelog**: [v0.19.0...v0.19.1](https://github.com/Dengda98/PyGRT/compare/v0.19.0...v0.19.1)
+
 ## PyGRT v0.19.0
 
 This release reorganizes the **Python API** and introduces **surface-wave ambient noise simulation**. Existing Python scripts may need updates before use.
