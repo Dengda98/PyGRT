@@ -32,9 +32,9 @@ typedef struct {
     // 参考点经纬度
     struct {
         bool active;
-        real_t lat0;
-        real_t lon0;
-    } C;
+        real_t lat0;        ///< 局部坐标原点的纬度，度
+        real_t lon0;        ///< 局部坐标原点的经度，度
+    } R;
 } GRT_MODULE_CTRL;
 
 /** 输入 NetCDF 文件中的坐标布局信息 */
@@ -93,8 +93,8 @@ printf(
 "\n\n"
 "Usage:\n"
 "----------------------------------------------------------------\n"
-"    grt %s -G<ingrid> -O<outgrid> -C<lat0>/<lon0> [-h]\n"
-"    grt %s -Q<infile> -O<outfile> -C<lat0>/<lon0> [-h]\n"
+"    grt %s -G<ingrid> -O<outgrid> -R<lat0>/<lon0> [-h]\n"
+"    grt %s -Q<infile> -O<outfile> -R<lat0>/<lon0> [-h]\n"
 "\n"
 "Options:\n"
 "----------------------------------------------------------------\n"
@@ -108,7 +108,7 @@ printf(
 "    -O<outfile>   Output NetCDF or text file path. The output file\n"
 "                  must be different from the input file.\n"
 "\n"
-"    -C<lat0>/<lon0>\n"
+"    -R<lat0>/<lon0>\n"
 "                  Reference latitude/longitude in degree. The\n"
 "                  latitude must be in (-90, 90).\n"
 "                  longitude must be in [-180, 180].\n"
@@ -130,17 +130,17 @@ static void parse_reference(GRT_MODULE_CTRL *Ctrl, const char *arg)
     real_t lat0, lon0;
     char extra;
     if(sscanf(arg, "%lf/%lf %c", &lat0, &lon0, &extra) != 2){
-        GRTBadOptionError(C, "Expect <latitude>/<longitude>.");
+        GRTBadOptionError(R, "Expect <latitude>/<longitude>.");
     }
     if((lat0 <= -90.0) || (lat0 >= 90.0)){
-        GRTBadOptionError(C, "Latitude must be in (-90, 90).");
+        GRTBadOptionError(R, "Latitude must be in (-90, 90).");
     }
     if((lon0 < -180.0) || (lon0 > 180.0)){
-        GRTBadOptionError(C, "Longitude must be in [-180, 180].");
+        GRTBadOptionError(R, "Longitude must be in [-180, 180].");
     }
-    Ctrl->C.active = true;
-    Ctrl->C.lon0 = lon0;
-    Ctrl->C.lat0 = lat0;
+    Ctrl->R.active = true;
+    Ctrl->R.lon0 = lon0;
+    Ctrl->R.lat0 = lat0;
 }
 
 
@@ -159,7 +159,7 @@ static void getopt_from_command(
     int opt;
 
     optind = 1;
-    while((opt = getopt(argc, argv, ":G:Q:O:C:h")) != -1){
+    while((opt = getopt(argc, argv, ":G:Q:O:R:C:h")) != -1){
         switch(opt){
             case 'G':
                 Ctrl->G.active = true;
@@ -179,7 +179,12 @@ static void getopt_from_command(
                 Ctrl->O.s_path = strdup(optarg);
                 break;
 
+            // -R<lat0>/<lon0>，兼容旧选项 -C
+            case 'R':
             case 'C':
+                if(opt == 'C'){
+                    GRTRaiseWarning("Option -C is deprecated. Use -R<lat0>/<lon0>.");
+                }
                 parse_reference(Ctrl, optarg);
                 break;
 
@@ -201,7 +206,7 @@ static void getopt_from_command(
 
     GRTCheckOptionSet(argc > 1);
     GRTCheckOptionActive(Ctrl, O);
-    GRTCheckOptionActive(Ctrl, C);
+    GRTCheckOptionActive(Ctrl, R);
     if((Ctrl->G.active && Ctrl->Q.active)){
         GRTRaiseError("Options \"-G\" and \"-Q\" are mutually exclusive.\n");
     }
@@ -343,15 +348,15 @@ static void convert_output_coordinates(
     for(size_t i = 0; i < info->first_count; ++i){
         real_t first, second;
         transform_coordinate_pair(
-            firsts[i], 0.0, Ctrl->C.lon0, Ctrl->C.lat0,
+            firsts[i], 0.0, Ctrl->R.lon0, Ctrl->R.lat0,
             direction, &first, &second);
         firsts[i] = first;
     }
     for(size_t i = 0; i < info->second_count; ++i){
         real_t first, second;
         transform_coordinate_pair(
-            direction == GRT_XY2GEO ? 0.0 : Ctrl->C.lat0, seconds[i],
-            Ctrl->C.lon0, Ctrl->C.lat0, direction, &first, &second);
+            direction == GRT_XY2GEO ? 0.0 : Ctrl->R.lat0, seconds[i],
+            Ctrl->R.lon0, Ctrl->R.lat0, direction, &first, &second);
         seconds[i] = second;
     }
 
@@ -424,9 +429,9 @@ static void write_reference_and_rename_coordinates(
 
     NC_CHECK(nc_redef(ncid));
     NC_CHECK(NC_FUNC_REAL(nc_put_att)(
-        ncid, NC_GLOBAL, "lat0", NC_REAL, 1, &Ctrl->C.lat0));
+        ncid, NC_GLOBAL, "lat0", NC_REAL, 1, &Ctrl->R.lat0));
     NC_CHECK(NC_FUNC_REAL(nc_put_att)(
-        ncid, NC_GLOBAL, "lon0", NC_REAL, 1, &Ctrl->C.lon0));
+        ncid, NC_GLOBAL, "lon0", NC_REAL, 1, &Ctrl->R.lon0));
     if(layout == GRT_RCV_NC_LAYOUT_GRID){
         NC_CHECK(nc_rename_dim(ncid, first_dimid, target_first));
         NC_CHECK(nc_rename_dim(ncid, second_dimid, target_second));
@@ -505,7 +510,7 @@ static void convert_text_file(
         GRTFileOpenError(output_path);
     }
 
-    if(fprintf(out, "# %.15g %.15g\n", Ctrl->C.lat0, Ctrl->C.lon0) < 0){
+    if(fprintf(out, "# %.15g %.15g\n", Ctrl->R.lat0, Ctrl->R.lon0) < 0){
         GRTRaiseError("Failed to write converted coordinate text file.");
     }
 
@@ -530,7 +535,7 @@ static void convert_text_file(
 
         real_t out_first, out_second;
         transform_coordinate_pair(
-            first, second, Ctrl->C.lon0, Ctrl->C.lat0,
+            first, second, Ctrl->R.lon0, Ctrl->R.lat0,
             direction, &out_first, &out_second);
         size_t prefix_len = (size_t)(first_start - line);
         size_t separator_len = (size_t)(second_start - first_end);
