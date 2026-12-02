@@ -455,7 +455,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
 
 /** 计算一个震源深度和台站深度组合的面波格林函数 */
 static void compute_modsum_one(
-    GRT_MODULE_CTRL *Ctrl, MODEL1D *mod1d, EIGENV_INFO *eigmet)
+    GRT_MODULE_CTRL *Ctrl, MODEL1D *mod1d, EIGENV_INFO *eigmet, EIGENFN_INFO *eigfnmet)
 {
     // 不再插入虚拟层，直接记录震源和台站所在的真实层位
     mod1d->depsrc = Ctrl->D.depsrc;
@@ -472,31 +472,6 @@ static void compute_modsum_one(
     // 程序结束前会输出对应警告
     if(mod1d->isLiquid[mod1d->isrc]){
         Ctrl->G.doHF = Ctrl->G.doVF = Ctrl->G.doDC = false;
-    }
-
-    // 根据命令行参数确定出所需的部分频散信息
-    EIGENFN_INFO *eigfnmet = GRT_SAFE_CALLOC(1, sizeof(EIGENFN_INFO));
-    grt_filter_eigenfn_info(
-        Ctrl->F.nf, Ctrl->F.freqs, true,
-        Ctrl->N.nmode, Ctrl->N.modes, eigmet, eigfnmet);
-    // 使用模型层计算能量积分
-    eigfnmet->cpar_nz = mod1d->n;
-    
-    // 如果要计算面波格林函数，对生成频散文件的参数有限制，在 eigenv 必须以 -F0/fmax/df 的形式使用
-    // 不能只传入一个频率值
-    if(eigfnmet->nf <= 1){
-        GRTRaiseError("Modal summation need at least two sampled freqs, but only found %zu.\n", eigfnmet->nf);
-    }
-    // 原频散文件中，起始频率必须等于频率间隔，且不能以周期的形式给定
-    if(fabs(2.0*eigmet->freqs[0] - eigmet->freqs[1]) > 1e-8){
-        GRTRaiseError("Modal summation need dispersion file generated like `grt eigenv -F0/fmax/df`.\n");
-    }
-
-    // 初始化 eigfn
-    eigfnmet->eigfn = GRT_SAFE_CALLOC(eigfnmet->nf, sizeof(EIGENFN *));
-    for(size_t iw = 0; iw < eigfnmet->nf; ++iw){
-        size_t cnum = eigfnmet->eigv[iw].n;
-        eigfnmet->eigfn[iw] = GRT_SAFE_CALLOC(cnum, sizeof(EIGENFN));
     }
 
     // FFT需要的参数，包括零频和区域外的（从原频散文件确定，因此本模块中 -F 的作用仅用于筛选频段）
@@ -605,7 +580,6 @@ static void compute_modsum_one(
     GRT_SAFE_FREE_PTR(begintimes);
     GRT_SAFE_FREE_PTR(grn->freqs);
     grt_grnspec_free_u(grn);
-    grt_free_eigenfn_info(eigfnmet);
     grt_destroy_fftw_holder(fh);
 }
 
@@ -621,6 +595,26 @@ int modsum_main(int argc, char **argv){
     MODEL1D *mod1d = NULL;
     EIGENV_INFO *eigmet = GRT_SAFE_CALLOC(1, sizeof(EIGENV_INFO));
     grt_read_dispersion(Ctrl->C.s_filepath, eigmet, &mod1d);
+
+    // 仅筛选一次，多个深度组合复用同一份频散和按需建立的 GRT 参考层
+    EIGENFN_INFO *eigfnmet = GRT_SAFE_CALLOC(1, sizeof(EIGENFN_INFO));
+    grt_filter_eigenfn_info(
+        Ctrl->F.nf, Ctrl->F.freqs, true,
+        Ctrl->N.nmode, Ctrl->N.modes, eigmet, eigfnmet);
+    eigfnmet->cpar_nz = mod1d->n;
+
+    // 模态叠加要求至少两个频点，且原频散文件以 -F0/fmax/df 定义等间隔频率
+    if(eigfnmet->nf <= 1){
+        GRTRaiseError("Modal summation need at least two sampled freqs, but only found %zu.\n", eigfnmet->nf);
+    }
+    if(fabs(2.0*eigmet->freqs[0] - eigmet->freqs[1]) > 1e-8){
+        GRTRaiseError("Modal summation need dispersion file generated like `grt eigenv -F0/fmax/df`.\n");
+    }
+
+    eigfnmet->eigfn = GRT_SAFE_CALLOC(eigfnmet->nf, sizeof(EIGENFN *));
+    for(size_t iw = 0; iw < eigfnmet->nf; ++iw){
+        eigfnmet->eigfn[iw] = GRT_SAFE_CALLOC(eigfnmet->eigv[iw].n, sizeof(EIGENFN));
+    }
 
     // 建立保存目录并检查已有内容
     GRTCheckMakeDir(Ctrl->O.s_output_dir);
@@ -663,10 +657,11 @@ int modsum_main(int argc, char **argv){
             GRT_SAFE_FREE_PTR(Ctrl->D.s_deprcv);
             GRT_SAFE_ASPRINTF(&Ctrl->D.s_depsrc, "%.17g", Ctrl->D.depsrc);
             GRT_SAFE_ASPRINTF(&Ctrl->D.s_deprcv, "%.17g", Ctrl->D.deprcv);
-            compute_modsum_one(Ctrl, mod1d, eigmet);
+            compute_modsum_one(Ctrl, mod1d, eigmet, eigfnmet);
         }
     }
 
+    grt_free_eigenfn_info(eigfnmet);
     grt_free_mod1d(mod1d);
     grt_free_eigenv_info(eigmet);
     free_Ctrl(Ctrl);
