@@ -14,6 +14,95 @@
 #include "grt/common/search.h"
 #include "grt/common/const.h"
 
+/*
+ * Adapted from SciPy scipy/optimize/Zeros/brentq.c, written by Charles Harris
+ * https://github.com/scipy/scipy/blob/main/scipy/optimize/Zeros/brentq.c
+ *
+ * 复用端点函数值，插值时局部压幅，避免微小振幅的乘积下溢
+ */
+bool grt_brent_root(real_t (*function)(real_t, void *), void *context,
+    real_t a, real_t b, real_t fa, real_t fb, real_t xtol, size_t maxiter, real_t *root)
+{
+    if(function == NULL || root == NULL || !(a <= b) || !(xtol > 0.0)){
+        return false;
+    }
+    *root = a;
+    if(fa == 0.0){
+        return true;
+    }
+    *root = b;
+    if(fb == 0.0){
+        return true;
+    }
+    if(signbit(fa) == signbit(fb)){
+        return false;
+    }
+
+    real_t xpre = a;
+    real_t xcur = b;
+    real_t xblk = a;
+    real_t fpre = fa;
+    real_t fcur = fb;
+    real_t fblk = fa;
+    real_t spre = b - a;
+    real_t scur = spre;
+    for(size_t i = 0; i < maxiter; ++i){
+        if(fpre != 0.0 && fcur != 0.0 && signbit(fpre) != signbit(fcur)){
+            xblk = xpre;
+            fblk = fpre;
+            spre = scur = xcur - xpre;
+        }
+        if(fabs(fblk) < fabs(fcur)){
+            xpre = xcur;
+            xcur = xblk;
+            xblk = xpre;
+            fpre = fcur;
+            fcur = fblk;
+            fblk = fpre;
+        }
+
+        real_t delta = 0.5*xtol;
+        real_t sbis = 0.5*(xblk - xcur);
+        *root = xcur;
+        if(fcur == 0.0 || fabs(sbis) <= delta){
+            return true;
+        }
+        if(fabs(spre) > delta && fabs(fcur) < fabs(fpre)){
+            // 只缩放插值所用的数值，保留原函数值用于符号和零值判断
+            real_t scale = fmax(fabs(fpre), fmax(fabs(fcur), fabs(fblk)));
+            real_t fp = fpre/scale;
+            real_t fc = fcur/scale;
+            real_t fl = fblk/scale;
+            real_t stry;
+            if(xpre == xblk){
+                stry = -fc*(xcur - xpre)/(fc - fp);
+            } else {
+                real_t dpre = (fp - fc)/(xpre - xcur);
+                real_t dblk = (fl - fc)/(xblk - xcur);
+                stry = -fc*(fl*dblk - fp*dpre)/(dblk*dpre*(fl - fp));
+            }
+            if(2.0*fabs(stry) < fmin(fabs(spre), 3.0*fabs(sbis) - delta)){
+                spre = scur;
+                scur = stry;
+            } else {
+                spre = scur = sbis;
+            }
+        } else {
+            spre = scur = sbis;
+        }
+
+        xpre = xcur;
+        fpre = fcur;
+        xcur += fabs(scur) > delta ? scur : copysign(delta, sbis);
+        if(xcur == xpre){
+            return false;
+        }
+        fcur = function(xcur, context);
+    }
+    *root = xcur;
+    return false;
+}
+
 // 定义 X 宏，为多个类型定义查找函数
 #define __FOR_EACH_REAL \
     X(real_t)  X(float)  X(double)
