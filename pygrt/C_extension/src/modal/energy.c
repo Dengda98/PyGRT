@@ -126,6 +126,14 @@ static cplx_t _solve_typical_integral_Love(
     cplx_t ex2b = exb*exb;
 
     cplx_t b = k*xb;
+    cplx_t bH = b*H;
+    cplx_t int_exp;
+    // 有限层在 |bH| 很小时使用三阶展开，避免 b=0 除零和指数相减损失精度
+    if(H >= 0.0 && cabs(bH) < 1e-4){
+        int_exp = H*(1.0 - bH*(1.0 - bH*(2.0/3.0 - bH/3.0)));
+    } else {
+        int_exp = (1.0 - ex2b)/(2.0*b);
+    }
 
     c11 = M[0][0];    c12 = M[0][1];    
     c21 = M[1][0];    c22 = M[1][1];   
@@ -134,7 +142,7 @@ static cplx_t _solve_typical_integral_Love(
     y1 = potRaylLove[0];
     y2 = potRaylLove[1];
 
-    cplx_t res = H*(c12*x1*y2 + c21*x2*y1)*exb + 0.5*c11*x1*y1/b*(1.0 - ex2b) + 0.5*c22*x2*y2/b*(1.0 - ex2b);
+    cplx_t res = H*(c12*x1*y2 + c21*x2*y1)*exb + (c11*x1*y1 + c22*x2*y2)*int_exp;
 
     return res;
 }
