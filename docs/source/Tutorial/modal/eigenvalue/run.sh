@@ -8,13 +8,17 @@ grt eigenv -Mmod2 -SR -F0/5/0.01 -N -Cphase_R.nc
 grt eigenv -Mmod2 -SL -F0/5/0.01 -N -Cphase_L.nc
 # END DISPERSION
 
-# BEGIN SECFUNC
-freq=1
-# Output Rayleigh-wave secular function
-grt eigenv -Mmod2 -SR -X$freq+c3.0/5.5+i0  > secfunc_R
-# Output Love-wave secular function
-grt eigenv -Mmod2 -SL -X$freq+c3.0/5.5+i0  > secfunc_L
-# END SECFUNC
+# BEGIN SECFUNC GRT
+# Sample both GRT secular functions on a uniform grid for plotting
+grt eigenv -Mmod2 -SR -G -X1+c3.0/4.7+i0 -T+u4 > secfunc_GRT_R
+grt eigenv -Mmod2 -SL -G -X1+c3.0/4.7+i0 -T+u4 > secfunc_GRT_L
+# END SECFUNC GRT
+
+# BEGIN SECFUNC FDM
+# Sample both FDM secular functions on a uniform grid for plotting
+grt eigenv -Mmod2 -SR -X1+c3.0/4.7 -T+u4 > secfunc_FDM_R
+grt eigenv -Mmod2 -SL -X1+c3.0/4.7 -T+u4 > secfunc_FDM_L
+# END SECFUNC FDM
 
 python run.py
 python plot_dispersion.py

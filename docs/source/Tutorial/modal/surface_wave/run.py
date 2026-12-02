@@ -7,8 +7,8 @@ pymod = pygrt.PyModel1D(grn="GRN", modelpath="milrow")
 pymod.greenfn(depsrc=2.0, deprcv=0.0, dists=100.0, nt=200, dt=0.5, upsampling_n=5, calc_upar=True)
 
 # Calculate Surface-wave
-pymod.eigenv(wtype="R", freqs=(0.0, 1.0, 0.01), phase_path="phase_R.nc", all_modes=True)
-pymod.eigenv(wtype="L", freqs=(0.0, 1.0, 0.01), phase_path="phase_L.nc", all_modes=True)
+pymod.eigenv(wtype="R", freqs=(0.0, 1.0, 0.01), phase_path="phase_R.nc", all_modes=True, build_iref=True)
+pymod.eigenv(wtype="L", freqs=(0.0, 1.0, 0.01), phase_path="phase_L.nc", all_modes=True, build_iref=True)
 
 # 0th order
 pymod.modsum(phase_path="phase_R.nc", depsrc=2.0, deprcv=0.0, dists=100.0, modes=0, output_path="GRN_NM_0", upsampling_n=5, calc_upar=True)

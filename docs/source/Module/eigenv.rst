@@ -20,6 +20,8 @@ eigenv
 [ |-N|\ [*max_order*] ]
 [ |-X|\ *freq*\ [**+c**\ *cmin*/\ *cmax*][**+i**\ *iref*] ]
 [ |-T|\ [**+t**\ *tol*][**+c**\ *cgap*][**+r**\ *thrd*][**+v**\ *vgap*][**+u**\ *dc*] ]
+[ |-G| ]
+[ |-I| ]
 [ |-P|\ *nthreads* ]
 [ **-s** ]
 [ **-h** ]
@@ -28,7 +30,14 @@ eigenv
 描述
 --------
 
-通过搜索由广义反射透射系数矩阵法定义的久期函数的零点来计算层状介质的面波相速度频散曲线，
+给定层状介质模型和频率后，久期函数以相速度为自变量，其零点给出该频率下各阶面波的相速度。
+一些文献亦称其为频散函数。
+
+在全固体层状介质中，对于 Rayleigh 波和 Love 波，本模块默认均使用 Fast Delta Matrix（FDM）来定义久期函数 (|buchen1996|)。
+Rayleigh 波默认通过自适应采样确定含根区间 (|ars2026|)。
+Love 波在久期函数求值时，还根据 Sturm-Liouville 理论由位移节点数得到累计零点数，
+以区间两端的计数之差确定其中有几个零点，再用通用搜根算法定位零点。
+含液体层时自动使用广义反射透射系数矩阵（GRT）久期函数，也可通过 |-G| 手动切换到 GRT。
 结果保存为 |NetCDF| 网格格式。
 如果使用 ``ncdump -h`` 命令查看该文件的基本信息，结果类似于：
 ::
@@ -46,7 +55,6 @@ eigenv
             int mode(mode) ;
             double model(layer, model_param) ;
             double c(freqmode) ;
-            int ciref(freqmode) ;
 
     // global attributes:
                     :command = "grt eigenv -Mmod2 -SR -F0/5/0.01 -N -Cphase_R.nc" ;
@@ -76,7 +84,7 @@ eigenv
         + ``mode`` - 各阶的阶号，本模块写出为从 0 起的连续编号。
           第 *i* 个频率的频散点对应 ``mode`` 的前 ``cnum[i]`` 个值
         + ``c`` - 每个频散点的相速度 (km/s)
-        + ``ciref`` - 搜索对应相速度使用的久期函数层位
+        + ``ciref`` - 每个相速度对应的 GRT 参考层索引，GRT 搜根始终保存，优化算法则使用 |-I| 时保存
         + ``model`` - 模型矩阵（Thk/Va/Vb/Rho/Qa/Qb）
     
     .. grid-item:: **全局属性（global attributes）**
@@ -128,33 +136,44 @@ eigenv
 .. _-X:
 
 **-X**\ *freq*\ [**+c**\ *cmin*/\ *cmax*][**+i**\ *iref*]
-    该选项常用于 debug，可输出频率为 *freq* Hz，相速度范围在 [\ *cmin*, *cmax*] 之间的第 *iref* 层的久期函数。
-    此时 **-F** 和 **-C** 不必再设置，久期函数结果将输出到标准输出，包含三列，分别为相速度、久期函数实部、久期函数虚部。
+    在频率 *freq* Hz 和相速度区间 [\ *cmin*, *cmax*] 内，输出久期函数的采样值。
+    FDM 仅在相速度低于半空间 P 波和 S 波速度时采样。
+    **+i** 用于指定 GRT 参考层 *iref*，全固体模型须同时使用 |-G|，含液体模型会自动选用 GRT。
+    使用该选项时省略 **-F** 和 **-C**。标准输出依次为相速度、函数实部和函数虚部，FDM 的虚部列为零。
     采样间隔受搜根方法控制，详见 |-T| 。
 
 .. _-T:
 
 **-T**\ [**+t**\ *tol*][**+c**\ *cgap*][**+r**\ *thrd*][**+v**\ *vgap*][**+u**\ *dc*]
     设置搜根过程中的一些参数，绝大多数情况下默认参数即可。
-    默认情况下， :doc:`eigenv` 模块使用自适应采样久期函数的方式进行搜根 (|ars2026|)，
-    其依赖参数：
 
-    + **+t**\ *tol* - 自适应策略的收敛容差 :math:`10^{-\it \text{tol}}` ， *tol* 默认为 3。
-    
-    作为测试，也可使用等相速度间隔的方式进行搜根，其依赖参数：
+    + **+t**\ *tol* - 自适应采样的误差阈值 :math:`10^{-\it \text{tol}}`，
+      FDM 久期函数的自适应采样默认为 2，GRT 方法默认为 3。Love 波默认由零点计数确定搜索区间。
+    + **+c**\ *cgap* - 同频率下相邻零点的最小相速度间隔 :math:`10^{-\it \text{cgap}}` km/s，
+      FDM 搜根默认为 9，GRT 搜根默认为 7。
+    + **+r**\ *thrd* - GRT 搜根及 |-I| 选取参考层的久期函数振幅阈值
+      :math:`10^{-\it \text{thrd}}`，默认为 4。
+    + **+v**\ *vgap* - 零点位置与模型速度的最小间隔 :math:`10^{-\it \text{vgap}}` km/s，
+      默认为 7，仅用于 GRT 搜根。
+    + **+u**\ *dc* - 改用固定相速度间隔 :math:`10^{-\it \text{dc}}` km/s 采样，
+      也适用于 |-X| 输出。FDM 搜根时，两种波均使用网格上相邻采样点的函数符号变化确定含根区间。
 
-    + **+u**\ *dc* - 等间隔搜索的相速度间隔，单位 km/s 。
+.. _-G:
 
-    搜根过程也依赖以下参数：
+**-G**
+    改用 GRT 久期函数进行搜根。
 
-    + **+c**\ *cgap* - 同频率下相邻零点的最小相速度间隔 :math:`10^{-\it \text{cgap}}` ， *cgap* 默认为 7。
-    + **+r**\ *thrd* - 识别为零点的久期函数振幅阈值 :math:`10^{-\it \text{thrd}}` ， *thrd* 默认为 4。
-    + **+v**\ *vgap* - 零点位置与模型速度的最小间隔 :math:`10^{-\it \text{vgap}}` ， *vgap* 默认为 7。
-    
+.. _-I:
+
+**-I**
+    建立 GRT 参考层索引，并保存为频散 NetCDF 文件中的变量 *ciref*，
+    供后续 :doc:`eigenfn` 和 :doc:`modsum` 模块使用，避免它们重复建立该变量。
+    仅对优化方法生效；GRT 方法始终保存索引。
+
 .. include:: explain_-P.rst_
 .. 
     
-    :doc:`eigenv` 模块会自动并行搜索不同频率的频散结果，提高计算效率。
+    :doc:`eigenv` 模块基于 OpenMP 会自动并行搜索不同频率的频散结果，提高计算效率。
 
 .. include:: explain_-silent.rst_
 
@@ -166,3 +185,10 @@ eigenv
 
 + :doc:`/Tutorial/modal/eigenvalue/eigenvalue`
 
+
+参考文献
+------------
+
++ Buchen, P. W., and Ben-Hador, R. (1996). Free-mode surface-wave computations.
+  Geophysical Journal International, 124(3), 869–887.
+  doi: `10.1111/j.1365-246X.1996.tb05642.x <https://doi.org/10.1111/j.1365-246X.1996.tb05642.x>`_

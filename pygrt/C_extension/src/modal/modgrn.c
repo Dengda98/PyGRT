@@ -242,6 +242,7 @@ void grt_modsum_grn(
 
 void grt_modsum_grn_spec(MODEL1D *mod1d, const DISPER_TYPE wtype, EIGENFN_INFO *eigfnmet, GRNSPEC *grn)
 {
+    grt_prepare_eigenfn_iref(mod1d, eigfnmet, true);
     real_t fft_df = grn->freqs[1];
     size_t fft_offset = round(eigfnmet->freqs[0] / fft_df);
 

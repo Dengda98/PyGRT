@@ -3,9 +3,9 @@ set -euo pipefail
 
 # BEGIN DISPERSION
 # Calculate Rayleigh-wave dispersion
-grt eigenv -Mmod2 -SR -F0/5/0.01 -N -Cphase_R.nc
+grt eigenv -Mmod2 -SR -F0/5/0.01 -N -Cphase_R.nc -I
 # Calculate Love-wave dispersion
-grt eigenv -Mmod2 -SL -F0/5/0.01 -N -Cphase_L.nc
+grt eigenv -Mmod2 -SL -F0/5/0.01 -N -Cphase_L.nc -I
 # END DISPERSION
 
 # BEGIN EIGENFN

@@ -11,6 +11,23 @@
 #include <stdbool.h>
 #include "grt/common/const.h"
 
+/**
+ * Brent 法细化一个连续实函数的异号区间，复用已知端点值
+ *
+ * @param[in]      function     实函数回调，参数依次为自变量和上下文
+ * @param[in,out]  context      回调上下文
+ * @param[in]      a            区间左端点
+ * @param[in]      b            区间右端点
+ * @param[in]      fa           左端点函数值
+ * @param[in]      fb           右端点函数值
+ * @param[in]      xtol         允许的绝对区间宽度，正数
+ * @param[in]      maxiter      最大迭代次数
+ * @param[out]     root         零点估计，失败时保留最后估计
+ * @return        true 表示达到区间宽度容差或函数值恰为零，false 表示输入无效或未收敛
+ */
+bool grt_brent_root(real_t (*function)(real_t, void *), void *context,
+    real_t a, real_t b, real_t fa, real_t fb, real_t xtol, size_t maxiter, real_t *root);
+
 // 定义 X 宏，为多个类型定义查找函数
 #define __FOR_EACH_REAL \
     X(real_t)  X(float)  X(double)

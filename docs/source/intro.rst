@@ -125,6 +125,10 @@
 
 + Aki, Keiiti, and Richards P. G. 2009. Quantitative Seismology (2nd edition). 
 
++ Buchen, P. W., and Ben-Hador, R. (1996). Free-mode surface-wave computations.
+  Geophysical Journal International, 124(3), 869–887.
+  doi: `10.1111/j.1365-246X.1996.tb05642.x <https://doi.org/10.1111/j.1365-246X.1996.tb05642.x>`_
+
 + Kennett, B. L. N., and Kerry N. J., 1979. Seismic waves in a stratified half space. Geophysical Journal International, 57(3), 557–583. `(link) <https://academic.oup.com/gji/article/57/3/557/681409>`__
 
 + Bouchon M. 1981. A simple method to calculate Green's functions for elastic layered media. Bulletin of the Seismological Society of America, 71(4), 959–971. `(link) <https://pubs.geoscienceworld.org/ssa/bssa/article-abstract/71/4/959/102036>`__

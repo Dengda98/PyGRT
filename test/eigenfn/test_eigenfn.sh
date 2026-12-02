@@ -10,6 +10,10 @@ grt eigenfn -Cphase.nc -F2+p -N0 -Wegn.nc+z1
 grt eigenfn -Cphase.nc -F0.2/0.5 -N -Ugroup.nc
 grt disp2asc -Ugroup.nc -N > group.txt
 grt eigenfn -Cphase.nc -F0.2/0.5 -N0/2 -K+uusens.nc+s0.001+z1
+grt eigenv -M../milrow -SR -I -F0/0.5/0.1 -N -Cphase.nc
+grt eigenfn -Cphase.nc -F0.5 -N0/2 -Wegn.nc -Ugroup.nc
+grt eigenv -M../milrow -SL -F0.5 -N -Cphase.nc
+grt eigenfn -Cphase.nc -N -Wegn.nc -Ugroup.nc -K+xenergy.nc
 
 # 深度采样间隔不可为零或负数
 expect_fail grt eigenfn -Cphase.nc -Wegn.nc+z0/10/0

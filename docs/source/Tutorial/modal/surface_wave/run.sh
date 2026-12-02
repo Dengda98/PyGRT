@@ -13,8 +13,8 @@ n="5"
 grt greenfn -M$M -D$D -R$R -N200/0.5+n$n -OGRN -e
 
 # Calculate Surface-wave
-grt eigenv -M$M -F0/1/0.01 -SR -N -Cphase_R.nc 
-grt eigenv -M$M -F0/1/0.01 -SL -N -Cphase_L.nc 
+grt eigenv -M$M -F0/1/0.01 -SR -N -Cphase_R.nc -I
+grt eigenv -M$M -F0/1/0.01 -SL -N -Cphase_L.nc -I
 
 # 0th order
 grt modsum -Cphase_R.nc -D$D -R$R -N0 -OGRN_NM_0 -W$n -e

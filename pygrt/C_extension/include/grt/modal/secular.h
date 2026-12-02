@@ -11,6 +11,19 @@
 
 #include "grt/common/const.h"
 #include "grt/common/model.h"
+#include "grt/modal/modal_def.h"
+
+/**
+ * 为当前频率补建缺失的 GRT 参考层索引，优先选择低于相速度且最接近的层速度对应层位
+ * 固体层使用 S 波速度，液体层使用 P 波速度；同速时优先较浅层，无较低速度时取首个适用层
+ * 候选层久期函数模小于 rtol 时直接采用，否则回退到久期函数模最小的适用层位
+ *
+ * @param[in,out]  mstat        已更新角频率的模型状态，累计久期函数计算次数
+ * @param[in]      wtype        面波类型
+ * @param[in]      rtol         候选层久期函数模的接受阈值
+ * @param[in,out]  eigv         当前频率的本征值，已有参考层索引时直接返回
+ */
+void grt_build_eigenv_iref(MODEL1D_STATE *mstat, DISPER_TYPE wtype, real_t rtol, EIGENV *eigv);
 
 /** 
  * 计算所有层位的两个 P-SV 广义矩阵： RD_RL, RU_FR 
@@ -82,3 +95,36 @@ void grt_secular_function_potential(
 /** 只求久期函数值，即在 secular_function_potential 中设置 ppot=NULL, ppotUp=NULL */
 void grt_secular_function(
     MODEL1D_STATE *mstat, real_t cphase, const size_t iref, const DISPER_TYPE wtype, cplx_t *psec);
+
+/**
+ * 计算全固体模型中 Rayleigh 波或 Love 波的 Fast Delta Matrix 久期函数
+ *
+ * @param[in]      mod1d        模型结构体指针
+ * @param[in]      omega        实数角频率
+ * @param[in]      cphase       相速度，必须低于半空间的 P、S 波速度
+ * @param[in]      wtype        面波类型
+ * @return        带符号的实数久期函数值
+ */
+real_t grt_delta_secular(const MODEL1D *mod1d, real_t omega, real_t cphase, DISPER_TYPE wtype);
+
+/**
+ * 计算 Love 波的 Fast Delta Matrix 久期函数，并按需利用同一次递推统计位移节点
+ * 根据 Sturm-Liouville 理论，位移节点数给出试探相速度以下的累计零点数
+ *
+ * @param[in]      mod1d        全固体模型
+ * @param[in]      omega        角频率
+ * @param[in]      cphase       相速度，必须低于半空间 S 波速度
+ * @param[out]     count        给定相速度以下的根数，不需要则传 NULL
+ * @return        带符号的实数久期函数值
+ */
+real_t grt_delta_love_secular(const MODEL1D *mod1d, real_t omega, real_t cphase, size_t *count);
+
+/**
+ * 根据 Sturm-Liouville 理论，由 Love 波位移节点数得到试探相速度以下的累计零点数
+ *
+ * @param[in]      mod1d        全固体模型
+ * @param[in]      omega        角频率
+ * @param[in]      cphase       相速度，必须低于半空间 S 波速度
+ * @return        给定相速度以下的根数
+ */
+size_t grt_delta_love_count(const MODEL1D *mod1d, real_t omega, real_t cphase);

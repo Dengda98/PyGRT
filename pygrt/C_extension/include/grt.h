@@ -58,6 +58,7 @@
 #include "grt/modal/modal_util.h"
 #include "grt/modal/modgrn.h"
 #include "grt/modal/root.h"
+#include "grt/modal/root_delta.h"
 #include "grt/modal/secular.h"
 
 

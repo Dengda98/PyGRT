@@ -2,8 +2,8 @@ import pygrt
 
 # BEGIN DISPERSION
 pymod = pygrt.PyModel1D(modelpath="mod2")
-pymod.eigenv(wtype="R", freqs=(0.0, 5.0, 0.01), phase_path="phase_R.nc", all_modes=True)
-pymod.eigenv(wtype="L", freqs=(0.0, 5.0, 0.01), phase_path="phase_L.nc", all_modes=True)
+pymod.eigenv(wtype="R", freqs=(0.0, 5.0, 0.01), phase_path="phase_R.nc", all_modes=True, build_iref=True)
+pymod.eigenv(wtype="L", freqs=(0.0, 5.0, 0.01), phase_path="phase_L.nc", all_modes=True, build_iref=True)
 # END DISPERSION
 
 # BEGIN EIGENFN

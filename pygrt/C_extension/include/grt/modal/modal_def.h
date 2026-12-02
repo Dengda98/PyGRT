@@ -12,16 +12,19 @@
 
 #include "grt/common/const.h"
 
-#define GRT_EIGENV_SATOL  1e-3   ///< 自适应搜根的默认收敛容差
-#define GRT_EIGENV_CGAP   1e-7   ///< 默认相速度根间隔，km/s
-#define GRT_EIGENV_RTOL   1e-4   ///< 默认久期函数振幅阈值
-#define GRT_EIGENV_VGAP   1e-7   ///< 根与模型速度的默认最小间隔，km/s
+#define GRT_EIGENV_DELTA_SATOL 1e-2   ///< 优化方法自适应采样的默认拟合误差阈值
+#define GRT_EIGENV_DELTA_CGAP  1e-9   ///< 优化方法的默认相速度根间隔，km/s
+#define GRT_EIGENV_DELTA_XTOL  1e-12  ///< 优化方法零点定位的相对区间容差，以 max(1, c) 为尺度
+#define GRT_EIGENV_SATOL   1e-3  ///< GRT 自适应采样的默认拟合误差阈值
+#define GRT_EIGENV_CGAP    1e-7  ///< GRT 默认相速度根间隔，km/s
+#define GRT_EIGENV_RTOL    1e-4  ///< 默认久期函数振幅阈值
+#define GRT_EIGENV_VGAP    1e-7  ///< 根与模型速度的默认最小间隔，km/s
 
 /** 某频率的频散值 */
 typedef struct {
     real_t *c_roots;       ///< 本征值
     real_t *u_roots;
-    size_t *c_roots_iref;  ///< 每个本征值来自哪层的久期函数
+    size_t *c_roots_iref;  ///< 每个本征值的 GRT 参考层，NULL 表示尚未建立
     size_t n;              ///< 每个频率下找到的零点数量
 } EIGENV;
 
@@ -32,23 +35,25 @@ typedef struct {
     size_t nmode;
     size_t *modes;
     DISPER_TYPE wtype;
-    bool print_sec;  ///< 仅打印单一频率的久期函数，不搜根
+    bool use_opt;    ///< 使用 Fast Delta Matrix 久期函数搜根，含液体模型自动回退到 GRT
+    bool build_iref; ///< 优化算法是否补建 GRT 参考层，默认不补建；GRT 搜根时自动置为 true
+    bool print_sec;  ///< 仅打印单一频率的 GRT 久期函数或 Fast Delta Matrix 久期函数
 
     real_t cmin;   ///< 搜根范围
     real_t cmax;
     bool manual_crange;  ///< 是否手动给定了相速度范围
     size_t iref;
-    bool manual_iref;   ///< 是否手动给定了某层的久期函数
+    bool manual_iref;   ///< 是否手动指定 GRT 久期函数的参考层
     
     // 两个搜根方法的参数
-    real_t satol;  ///< 自适应方法的精度
+    real_t satol;  ///< 自适应采样误差阈值，0 表示按实际使用的方法选取默认值
     real_t uniform_dc;  ///< 固定间隔方法的搜索间隔
 
-    real_t cgap;   ///< 搜根时限制不同阶之间相速度最小间隔
-    real_t rtol;   ///< 极小值处判断为零点的久期函数幅值的阈值
+    real_t cgap;   ///< 搜根时限制不同阶之间相速度最小间隔，0 表示按实际使用的方法选取默认值
+    real_t rtol;   ///< GRT 搜根及接受候选参考层的久期函数幅值阈值
     real_t vgap;   ///< 零点与模型速度值之间的最小间隔
 
-    size_t neval;  ///< 计算久期函数次数
+    size_t neval;  ///< 函数求值次数
 
     EIGENV *eigv;  ///< 不同频率的频散
 } EIGENV_INFO;

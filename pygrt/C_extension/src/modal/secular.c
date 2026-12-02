@@ -548,3 +548,69 @@ void grt_secular_function(
 {
     grt_secular_function_potential(mstat, cphase, iref, wtype, psec, NULL, NULL);
 }
+
+
+void grt_build_eigenv_iref(MODEL1D_STATE *mstat, DISPER_TYPE wtype, real_t rtol, EIGENV *eigv)
+{
+    if(eigv->c_roots_iref != NULL || eigv->n == 0){
+        return;
+    }
+    MODEL1D *mod1d = mstat->mod1d;
+    eigv->c_roots_iref = GRT_SAFE_CALLOC(eigv->n, sizeof(size_t));
+
+    // 优先按速度选层，仅在候选层久期函数未达阈值时遍历其余适用层
+    bool high_precision = GRT_USE_HIGH_PRECISION;
+    GRT_USE_HIGH_PRECISION = true;
+    for(size_t ic = 0; ic < eigv->n; ++ic){
+        real_t cphase = eigv->c_roots[ic];
+        real_t vbest = 0.0;
+        size_t candidate = mod1d->n;
+        for(size_t iref = 0; iref < mod1d->n; ++iref){
+            if(wtype == GRT_DISPERSION_LOVE && mod1d->isLiquid[iref]){
+                continue;
+            }
+            if(cphase <= grt_secular_function_cbegin(mstat, iref, wtype)){
+                continue;
+            }
+            // 无更近的较低层速度时保留首个适用层，全固体 Rayleigh 波对应自由表面
+            if(candidate == mod1d->n){
+                candidate = iref;
+            }
+            real_t velocity = mod1d->isLiquid[iref] ? mod1d->Va[iref] : mod1d->Vb[iref];
+            if(velocity < cphase && velocity > vbest){
+                vbest = velocity;
+                candidate = iref;
+            }
+        }
+        if(candidate == mod1d->n){
+            continue;
+        }
+
+        cplx_t candidate_sec;
+        grt_secular_function(mstat, cphase, candidate, wtype, &candidate_sec);
+        if(cabs(candidate_sec) < rtol){
+            eigv->c_roots_iref[ic] = candidate;
+            continue;
+        }
+
+        // 回退到久期函数模最小的适用层，复用已计算的候选层结果
+        real_t best = 9e30;
+        for(size_t iref = 0; iref < mod1d->n; ++iref){
+            if(wtype == GRT_DISPERSION_LOVE && mod1d->isLiquid[iref]){
+                continue;
+            }
+            if(cphase <= grt_secular_function_cbegin(mstat, iref, wtype)){
+                continue;
+            }
+            cplx_t sec = candidate_sec;
+            if(iref != candidate){
+                grt_secular_function(mstat, cphase, iref, wtype, &sec);
+            }
+            if(cabs(sec) < best){
+                best = cabs(sec);
+                eigv->c_roots_iref[ic] = iref;
+            }
+        }
+    }
+    GRT_USE_HIGH_PRECISION = high_precision;
+}

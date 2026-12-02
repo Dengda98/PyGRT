@@ -28,8 +28,8 @@ EIGENV_INFO *grt_init_eigenv_info(size_t nf, const real_t *freqs, DISPER_TYPE wt
     memcpy(result->freqs, freqs, sizeof(real_t) * nf);
     result->nmode = nmode;
     result->wtype = wtype;
-    result->satol = GRT_EIGENV_SATOL;
-    result->cgap = GRT_EIGENV_CGAP;
+    result->use_opt = true;
+    // satol 和 cgap 留零，待确定实际方法及含液体回退后设置默认值
     result->rtol = GRT_EIGENV_RTOL;
     result->vgap = GRT_EIGENV_VGAP;
     result->eigv = GRT_SAFE_CALLOC(nf, sizeof(EIGENV));
@@ -154,12 +154,14 @@ void grt_filter_eigenfn_info(
 
         // 写入频散
         EIGENV *eigvtmp = &eigfnmet->eigv[eigfnmet->nf];
+        const EIGENV *in_eigv = &eigmet->eigv[iw];
         eigvtmp->c_roots = GRT_SAFE_CALLOC(eigmet->nmode, sizeof(real_t));
         eigvtmp->u_roots  = GRT_SAFE_CALLOC(eigmet->nmode, sizeof(real_t));
-        eigvtmp->c_roots_iref = GRT_SAFE_CALLOC(eigmet->nmode, sizeof(size_t));
+        if(in_eigv->c_roots_iref != NULL){
+            eigvtmp->c_roots_iref = GRT_SAFE_CALLOC(eigmet->nmode, sizeof(size_t));
+        }
         eigvtmp->n = 0;
 
-        const EIGENV *in_eigv = &eigmet->eigv[iw];
         // 第 iw 频只有前 in_eigv->n 个根，对应原 mode 数组下标 0 .. n-1
         // idxs_modes 随原数组递增，一旦越界则后续阶在该频均不存在
         for(size_t i = 0; i < eigfnmet->nmode; ++i){
@@ -168,13 +170,17 @@ void grt_filter_eigenfn_info(
 
             eigvtmp->c_roots[eigvtmp->n] = in_eigv->c_roots[idx];
             eigvtmp->u_roots[eigvtmp->n] = in_eigv->u_roots ? in_eigv->u_roots[idx] : 0.0;
-            eigvtmp->c_roots_iref[eigvtmp->n] = in_eigv->c_roots_iref[idx];
+            if(eigvtmp->c_roots_iref != NULL){
+                eigvtmp->c_roots_iref[eigvtmp->n] = in_eigv->c_roots_iref[idx];
+            }
 
             eigvtmp->n++;
         }
         eigvtmp->c_roots = GRT_SAFE_REALLOC(eigvtmp->c_roots, sizeof(real_t)*eigvtmp->n);
         eigvtmp->u_roots  = GRT_SAFE_REALLOC(eigvtmp->u_roots, sizeof(real_t)*eigvtmp->n);
-        eigvtmp->c_roots_iref = GRT_SAFE_REALLOC(eigvtmp->c_roots_iref, sizeof(size_t)*eigvtmp->n);
+        if(eigvtmp->c_roots_iref != NULL){
+            eigvtmp->c_roots_iref = GRT_SAFE_REALLOC(eigvtmp->c_roots_iref, sizeof(size_t)*eigvtmp->n);
+        }
 
         eigfnmet->nf++;
     }

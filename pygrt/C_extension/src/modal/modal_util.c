@@ -126,7 +126,7 @@ void grt_output_cdisp(
 
     int ncid, f_dimid, fm_dimid;
     int f_varid, mode_varid;
-    int c_varid, ciref_varid, cnum_varid;
+    int c_varid, ciref_varid = -1, cnum_varid;
     int layer_dimid, param_dimid, model_varid;
 
     EIGENV *eigv = eigmet->eigv;
@@ -152,7 +152,9 @@ void grt_output_cdisp(
         NC_CHECK(nc_def_var(ncid, "model", NC_REAL, 2, model_dimids, &model_varid));
     }
     NC_CHECK(nc_def_var(ncid, "c", NC_REAL, 1, &fm_dimid, &c_varid));
-    NC_CHECK(nc_def_var(ncid, "ciref", NC_INT, 1, &fm_dimid, &ciref_varid));
+    if(eigmet->build_iref){
+        NC_CHECK(nc_def_var(ncid, "ciref", NC_INT, 1, &fm_dimid, &ciref_varid));
+    }
 
     nc_put_isRayl(ncid, eigmet->wtype);
 
@@ -620,7 +622,7 @@ void grt_read_dispersion(
     int *mode_vals = GRT_SAFE_CALLOC(nmode, sizeof(int));
     real_t *c_flat = GRT_SAFE_CALLOC(nfm, sizeof(real_t));
     real_t *u_flat = isGroup ? GRT_SAFE_CALLOC(nfm, sizeof(real_t)) : NULL;
-    int *ciref_flat = (!isGroup) ? GRT_SAFE_CALLOC(nfm, sizeof(int)) : NULL;
+    int *ciref_flat = NULL;
 
     NC_CHECK(nc_inq_varid(ncid, "mode", &mode_varid));
     NC_CHECK(NC_FUNC_INT(nc_get_var)(ncid, mode_varid, mode_vals));
@@ -630,9 +632,15 @@ void grt_read_dispersion(
         NC_CHECK(nc_inq_varid(ncid, "u", &u_varid));
         NC_CHECK(NC_FUNC_REAL(nc_get_var)(ncid, u_varid, u_flat));
     } else {
-        NC_CHECK(nc_inq_varid(ncid, "ciref", &ciref_varid));
-        NC_CHECK(NC_FUNC_INT(nc_get_var)(ncid, ciref_varid, ciref_flat));
+        int ret = nc_inq_varid(ncid, "ciref", &ciref_varid);
+        if(ret == NC_NOERR){
+            ciref_flat = GRT_SAFE_CALLOC(nfm, sizeof(int));
+            NC_CHECK(NC_FUNC_INT(nc_get_var)(ncid, ciref_varid, ciref_flat));
+        } else if(ret != NC_ENOTVAR){
+            NC_CHECK(ret);
+        }
     }
+    eigmet->build_iref = ciref_flat != NULL;
 
     eigmet->eigv = GRT_SAFE_CALLOC(eigmet->nf, sizeof(EIGENV));
 
@@ -642,13 +650,15 @@ void grt_read_dispersion(
         eigmet->eigv[iw].n = (size_t)cnum[iw];
         eigmet->eigv[iw].c_roots = GRT_SAFE_CALLOC(cnum[iw], sizeof(real_t));
         eigmet->eigv[iw].u_roots = GRT_SAFE_CALLOC(cnum[iw], sizeof(real_t));
-        eigmet->eigv[iw].c_roots_iref = GRT_SAFE_CALLOC(cnum[iw], sizeof(size_t));
+        if(ciref_flat != NULL){
+            eigmet->eigv[iw].c_roots_iref = GRT_SAFE_CALLOC(cnum[iw], sizeof(size_t));
+        }
 
         for(int ic = 0; ic < cnum[iw]; ++ic){
             eigmet->eigv[iw].c_roots[ic] = c_flat[k];
             if(isGroup){
                 eigmet->eigv[iw].u_roots[ic] = u_flat[k];
-            } else {
+            } else if(ciref_flat != NULL){
                 eigmet->eigv[iw].c_roots_iref[ic] = (size_t)ciref_flat[k];
             }
             k++;

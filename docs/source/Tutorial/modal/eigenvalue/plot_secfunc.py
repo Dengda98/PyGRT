@@ -1,5 +1,9 @@
 import pygrt
 
-sec_R = pygrt.io.read_secfunc("secfunc_R")
-sec_L = pygrt.io.read_secfunc("secfunc_L")
-pygrt.plot.plot_secfunc({"Rayleigh": sec_R[0], "Love": sec_L[0]}, outpath="secfunc.svg")
+for method in ("GRT", "FDM"):
+    rayleigh = pygrt.io.read_secfunc(f"secfunc_{method}_R")[0]
+    love = pygrt.io.read_secfunc(f"secfunc_{method}_L")[0]
+    fig, axs = pygrt.plot.plot_secfunc({f"Rayleigh — {method}": rayleigh, f"Love — {method}": love})
+    axs[0].legend(loc="lower left" if method == "GRT" else "upper left")
+    axs[1].legend(loc="lower left")
+    fig.savefig(f"{method.lower()}_secfunc.svg")

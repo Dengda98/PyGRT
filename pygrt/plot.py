@@ -581,7 +581,7 @@ def plot_secfunc(
     outpath: Optional[PathLike] = None,
 ):
     """
-    Plot the real and imaginary parts of secular functions.
+    Plot the real and imaginary columns of secular function samples.
 
     :param    data:               One dictionary from the list returned by
                                   :func:`read_secfunc <pygrt.io.read_secfunc>`
