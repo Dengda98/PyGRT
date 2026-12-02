@@ -53,8 +53,6 @@ typedef struct {
     real_t k3[3];
     cplxChnlGrid F3[3]; 
     cplxChnlGrid Fz3[3]; 
-    cplxChnlGrid F3_raw[3];
-    cplxChnlGrid Fz3_raw[3];
 } KInterval;
 
 // 区间栈结构体
@@ -150,7 +148,7 @@ static void get_maxabsQWV(const cplxChnlGrid F, real_t maxabsF[GRT_GTYPES_MAX]){
 /** 检查区间是否符合要求，返回True表示通过 */
 static bool check_fit(
     const KInterval *ptKitv, const KInterval *ptKitvL, const KInterval *ptKitvR, real_t kref,
-    bool isuiz, real_t maxabsQWV[GRT_GTYPES_MAX], real_t tol)
+    bool isuiz, const real_t maxabsQWV[GRT_GTYPES_MAX], real_t tol)
 {
     // 计算积分差异
     cplx_t S11, S12, S21, S22;
@@ -201,7 +199,7 @@ static bool check_fit(
             S_ref = fabs(S11 + S12 + S21 + S22);
         }
         S_dif = fabs(S11 + S12 - S21 - S22);
-        badtol = badtol || (S_dif/S_ref > tol);  // 有一个不合格就继续采样
+        badtol = badtol || (S_dif > tol*S_ref);  // 有一个不合格就继续采样
         if(badtol){
             goto BEFORE_RETURN;
         }
@@ -212,7 +210,7 @@ static bool check_fit(
             S_ref = fabs(S11 + S21);
         }
         S_dif = fabs(S11 - S21);
-        badtol = badtol || (S_dif/S_ref > tol);  // 有一个不合格就继续采样
+        badtol = badtol || (S_dif > tol*S_ref);  // 有一个不合格就继续采样
         if(badtol){
             goto BEFORE_RETURN;
         }
@@ -223,7 +221,7 @@ static bool check_fit(
             S_ref = fabs(S12 + S22);
         }
         S_dif = fabs(S12 - S22);
-        badtol = badtol || (S_dif/S_ref > tol);  // 有一个不合格就继续采样
+        badtol = badtol || (S_dif > tol*S_ref);  // 有一个不合格就继续采样
         if(badtol){
             goto BEFORE_RETURN;
         }
@@ -311,22 +309,11 @@ real_t grt_sa_filon_integ(
             kmax
         }, 
         .F3 = {{{0}}}, 
-        .Fz3 = {{{0}}},
-        .F3_raw = {{{0}}},
-        .Fz3_raw = {{{0}}}
+        .Fz3 = {{{0}}}
     };
     for(int i=0; i<3; ++i) {
         kerfunc(mstat, Kitv.k3[i], Kitv.F3[i], K->calc_upar, Kitv.Fz3[i]);
         if(mstat->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
-
-        memcpy(Kitv.F3_raw[i], Kitv.F3[i], sizeof(cplxChnlGrid));
-        if(K->calc_upar){
-            memcpy(Kitv.Fz3_raw[i], Kitv.Fz3[i], sizeof(cplxChnlGrid));
-        }
-
-        if(K->applyDCM){
-            grt_int_dcm_revision(kmax, Kitv.k3[i], Kitv.F3[i], K->QWV_kmax, K->calc_upar, Kitv.Fz3[i], K->QWVz_kmax);
-        }
     }
     stack_push(&stack, Kitv);
 
@@ -337,9 +324,9 @@ real_t grt_sa_filon_integ(
     real_t maxabsQWV_uiz[GRT_GTYPES_MAX]={0};
 
     // 记录第一个值
-    if(fstats!=NULL)  grt_write_stats(fstats, Kitv.k3[0], (K->calc_upar)? Kitv.Fz3_raw[0] : Kitv.F3_raw[0]);
+    if(fstats!=NULL)  grt_write_stats(fstats, Kitv.k3[0], (K->calc_upar)? Kitv.Fz3[0] : Kitv.F3[0]);
 
-    // 自适应采样
+    // 始终使用原核函数进行自适应采样
     while(stack.size > 0) {
         Kitv = stack_pop(&stack);
 
@@ -351,9 +338,7 @@ real_t grt_sa_filon_integ(
                 Kitv.k3[1]
             }, 
             .F3 = {{{0}}}, 
-            .Fz3 = {{{0}}},
-            .F3_raw = {{{0}}},
-            .Fz3_raw = {{{0}}}
+            .Fz3 = {{{0}}}
         };
         KInterval Kitv_right = { 
             .k3 = {
@@ -362,47 +347,24 @@ real_t grt_sa_filon_integ(
                 Kitv.k3[2]
             }, 
             .F3 = {{{0}}}, 
-            .Fz3 = {{{0}}},
-            .F3_raw = {{{0}}},
-            .Fz3_raw = {{{0}}}
+            .Fz3 = {{{0}}}
         };
         memcpy(Kitv_left.F3[0], Kitv.F3[0], sizeof(cplxChnlGrid));
         memcpy(Kitv_left.F3[2], Kitv.F3[1], sizeof(cplxChnlGrid));
         memcpy(Kitv_right.F3[0], Kitv.F3[1], sizeof(cplxChnlGrid));
         memcpy(Kitv_right.F3[2], Kitv.F3[2], sizeof(cplxChnlGrid));
-        memcpy(Kitv_left.F3_raw[0], Kitv.F3_raw[0], sizeof(cplxChnlGrid));
-        memcpy(Kitv_left.F3_raw[2], Kitv.F3_raw[1], sizeof(cplxChnlGrid));
-        memcpy(Kitv_right.F3_raw[0], Kitv.F3_raw[1], sizeof(cplxChnlGrid));
-        memcpy(Kitv_right.F3_raw[2], Kitv.F3_raw[2], sizeof(cplxChnlGrid));
         if(K->calc_upar){
             memcpy(Kitv_left.Fz3[0], Kitv.Fz3[0], sizeof(cplxChnlGrid));
             memcpy(Kitv_left.Fz3[2], Kitv.Fz3[1], sizeof(cplxChnlGrid));
             memcpy(Kitv_right.Fz3[0], Kitv.Fz3[1], sizeof(cplxChnlGrid));
             memcpy(Kitv_right.Fz3[2], Kitv.Fz3[2], sizeof(cplxChnlGrid));
-            memcpy(Kitv_left.Fz3_raw[0], Kitv.Fz3_raw[0], sizeof(cplxChnlGrid));
-            memcpy(Kitv_left.Fz3_raw[2], Kitv.Fz3_raw[1], sizeof(cplxChnlGrid));
-            memcpy(Kitv_right.Fz3_raw[0], Kitv.Fz3_raw[1], sizeof(cplxChnlGrid));
-            memcpy(Kitv_right.Fz3_raw[2], Kitv.Fz3_raw[2], sizeof(cplxChnlGrid));
         }
         
         kerfunc(mstat, Kitv_left.k3[1], Kitv_left.F3[1], K->calc_upar, Kitv_left.Fz3[1]);
         if(mstat->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
-        memcpy(Kitv_left.F3_raw[1], Kitv_left.F3[1], sizeof(cplxChnlGrid));
-        if(K->calc_upar){
-            memcpy(Kitv_left.Fz3_raw[1], Kitv_left.Fz3[1], sizeof(cplxChnlGrid));
-        }
 
         kerfunc(mstat, Kitv_right.k3[1], Kitv_right.F3[1], K->calc_upar, Kitv_right.Fz3[1]);
         if(mstat->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
-        memcpy(Kitv_right.F3_raw[1], Kitv_right.F3[1], sizeof(cplxChnlGrid));
-        if(K->calc_upar){
-            memcpy(Kitv_right.Fz3_raw[1], Kitv_right.Fz3[1], sizeof(cplxChnlGrid));
-        }
-
-        if(K->applyDCM){
-            grt_int_dcm_revision(kmax, Kitv_left.k3[1], Kitv_left.F3[1], K->QWV_kmax, K->calc_upar, Kitv_left.Fz3[1], K->QWVz_kmax);
-            grt_int_dcm_revision(kmax, Kitv_right.k3[1], Kitv_right.F3[1], K->QWV_kmax, K->calc_upar, Kitv_right.Fz3[1], K->QWVz_kmax);
-        }
 
         // 增加新值，并比较QWV最大绝对值
         for(int i=0; i<3; ++i){
@@ -431,13 +393,18 @@ real_t grt_sa_filon_integ(
             // 记录后四个采样值
             if(fstats!=NULL){
                 for(int i=1; i<3; ++i){
-                    grt_write_stats(fstats, Kitv_left.k3[i], (K->calc_upar)? Kitv_left.Fz3_raw[i] : Kitv_left.F3_raw[i]);
+                    grt_write_stats(fstats, Kitv_left.k3[i], (K->calc_upar)? Kitv_left.Fz3[i] : Kitv_left.F3[i]);
                 }
                 for(int i=1; i<3; ++i){
-                    grt_write_stats(fstats, Kitv_right.k3[i], (K->calc_upar)? Kitv_right.Fz3_raw[i] : Kitv_right.F3_raw[i]);
+                    grt_write_stats(fstats, Kitv_right.k3[i], (K->calc_upar)? Kitv_right.Fz3[i] : Kitv_right.F3[i]);
                 }
             }
-            // 计算积分
+            // 区间已经确定，扣除 DCM 提取项后再累加积分
+            if(K->applyDCM){
+                for(int i=0; i<3; ++i){
+                    grt_int_dcm_revision(kmax, Kitv.k3[i], Kitv.F3[i], K->QWV_kmax, K->calc_upar, Kitv.Fz3[i], K->QWVz_kmax);
+                }
+            }
             interv_integ(&Kitv, nr, rs, K2);
         }
     } // END sampling
