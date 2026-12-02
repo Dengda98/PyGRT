@@ -696,7 +696,7 @@ static void compute_stgrnlib_to_nc(
 
             // 拷贝模板，避免 integ 改写 cvgmet/dk 等影响后续深度
             K_INTEG_PROCESS local_K = *Kproc;
-            real_t hs = GRT_MAX(fabs(zs - zr), GRT_MIN_DEPTH_GAP_SRC_RCV);
+            real_t hs = GRT_MAX(mod1d->depgap, GRT_MIN_DEPTH_GAP_SRC_RCV);
             local_K.k0 = k0 * PI / hs;
 
             memset(grn, 0, nr * sizeof(*grn));

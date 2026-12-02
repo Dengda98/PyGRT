@@ -892,7 +892,7 @@ static void prepare_grn_spec(
     // 自动选择积分间隔；rmax=0 时保留默认值
     if(Length == 0.0){
         Length = 15.0;
-        real_t jus = GRT_SQUARE(vmax * tmax) - GRT_SQUARE(mod1d->deprcv - mod1d->depsrc);
+        real_t jus = GRT_SQUARE(vmax * tmax) - GRT_SQUARE(mod1d->depgap);
         if(jus >= 0.0 && !GRT_IS_ZERO(rmax)){
             Length = GRT_MAX(1.0 + sqrt(jus) / rmax + 0.5, Length); // +0.5为保守值
         }
@@ -919,7 +919,7 @@ static void prepare_grn_spec(
 
     memset(Kproc, 0, sizeof(*Kproc));
     {
-        real_t hs = GRT_MAX(fabs(mod1d->depsrc - mod1d->deprcv), GRT_MIN_DEPTH_GAP_SRC_RCV);
+        real_t hs = GRT_MAX(mod1d->depgap, GRT_MIN_DEPTH_GAP_SRC_RCV);
         Kproc->k0 = k0 * PI / hs;
         Kproc->use_kmax_ref = use_kmax_ref;
         Kproc->ampk = ampk;

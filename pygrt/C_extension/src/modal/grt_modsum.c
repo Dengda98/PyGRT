@@ -458,9 +458,7 @@ static void compute_modsum_one(
     GRT_MODULE_CTRL *Ctrl, MODEL1D *mod1d, EIGENV_INFO *eigmet, EIGENFN_INFO *eigfnmet)
 {
     // 不再插入虚拟层，直接记录震源和台站所在的真实层位
-    mod1d->depsrc = Ctrl->D.depsrc;
-    mod1d->deprcv = Ctrl->D.deprcv;
-    mod1d->ircvup = (Ctrl->D.depsrc >= Ctrl->D.deprcv);
+    grt_set_mod1d_depths(mod1d, Ctrl->D.depsrc, Ctrl->D.deprcv);
     for(mod1d->isrc=0; mod1d->isrc < mod1d->n-1; ++mod1d->isrc){
         if(mod1d->Dep[mod1d->isrc+1] >= Ctrl->D.depsrc)  break; 
     }

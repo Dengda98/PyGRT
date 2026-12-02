@@ -76,6 +76,14 @@ MODEL1D * grt_init_mod1d(size_t n, const char *modelname)
     return mod1d;
 }
 
+void grt_set_mod1d_depths(MODEL1D *mod1d, real_t depsrc, real_t deprcv)
+{
+    mod1d->depsrc    = depsrc;
+    mod1d->deprcv    = deprcv;
+    mod1d->depgap    = fabs(depsrc - deprcv);
+    mod1d->ircvup    = (depsrc >= deprcv);
+}
+
 MODEL1D * grt_copy_mod1d(const MODEL1D *mod1d1)
 {
     MODEL1D *mod1d2 = GRT_SAFE_CALLOC(1, sizeof(MODEL1D));
@@ -305,13 +313,13 @@ MODEL1D * grt_read_mod1d_from_modarr(
 
     MODEL1D *mod1d = grt_init_mod1d(1, modelname);
     mod1d->io_depth = false;  // 已在 read_modarr 中转为厚度
+    grt_set_mod1d_depths(mod1d, depsrc, deprcv);
 
     real_t h, va, vb, rho, qa, qb;
     size_t isrc=0, ircv=0;
     size_t *pmin_idx, *pmax_idx, *pimg_idx;
     real_t depth = 0.0, depmin, depmax, depimg;
-    bool ircvup = (depsrc >= deprcv);
-    if(ircvup){
+    if(mod1d->ircvup){
         pmin_idx = &ircv;
         pmax_idx = &isrc;
         depmin = deprcv;
@@ -386,10 +394,7 @@ MODEL1D * grt_read_mod1d_from_modarr(
 
     mod1d->isrc = (depsrc >= 0.0)? isrc : nlay; // 使用明显越界的索引，表明没有插入震源层或台站层
     mod1d->ircv = (deprcv >= 0.0)? ircv : nlay;
-    mod1d->ircvup = ircvup;
     mod1d->n = nlay;
-    mod1d->depsrc = depsrc;
-    mod1d->deprcv = deprcv;
     mod1d->srcrcv_isInserted = (depsrc >= 0.0 && deprcv >= 0.0)? true : false;
 
     // 记录每层是否为液体层

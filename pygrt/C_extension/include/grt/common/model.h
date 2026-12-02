@@ -17,8 +17,9 @@
 /** 1D 模型结构体，包括多个水平层，以及复数形式的弹性参数 */
 typedef struct {
     size_t n;  ///< 层数，注意包括了震源和接收点的虚拟层，(n>=3)
-    real_t depsrc; ///< 震源深度 km
-    real_t deprcv; ///< 接收点深度 km
+    real_t depsrc;     ///< 震源深度 km
+    real_t deprcv;     ///< 接收点深度 km
+    real_t depgap;     ///< 震源与接收点的深度差绝对值 km
     size_t isrc; ///< 震源所在虚拟层位, isrc>=1
     size_t ircv; ///< 接收点所在虚拟层位, ircv>=1, ircv != isrc
     bool ircvup; ///< 接收点位于浅层, ircv < isrc
@@ -94,6 +95,17 @@ typedef struct {
  * 
  */
 MODEL1D * grt_init_mod1d(size_t n, const char *modelname);
+
+/**
+ * 设置震源和接收点的深度，并更新深度差及相对上下位置
+ *
+ * 虚拟层和层位索引由调用方按需处理
+ *
+ * @param[in,out]   mod1d    模型结构体指针
+ * @param[in]       depsrc   震源深度 km
+ * @param[in]       deprcv   接收点深度 km
+ */
+void grt_set_mod1d_depths(MODEL1D *mod1d, real_t depsrc, real_t deprcv);
 
 /**
  * 复制 `MODEL1D` 结构体
