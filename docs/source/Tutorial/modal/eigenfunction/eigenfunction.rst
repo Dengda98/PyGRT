@@ -15,7 +15,30 @@
 命令行中使用 :doc:`/Module/eigenfn` 模块，Python 中对应 :meth:`PyModel1D.eigenfn() <pygrt.pymod.PyModel1D.eigenfn>`，
 计算将基于 :doc:`/Module/eigenv` 模块的频散结果及其内嵌的模型。
 
-以下示例基于 :doc:`/Tutorial/modal/eigenvalue/eigenvalue` 部分计算的相速度频散结果。
+首先计算频散，详见上一节 :doc:`/Tutorial/modal/eigenvalue/eigenvalue` 。
+
+.. tabs::
+
+    .. group-tab:: CLI
+
+        如果要多次调用本模块，建议在调用 :doc:`/Module/eigenv` 模块时添加 **-I**，
+        避免重复建立计算所需的 GRT 参考层索引（ NetCDF 文件中的 *ciref* 变量）。
+
+        .. literalinclude:: run.sh
+            :language: bash
+            :start-after: BEGIN DISPERSION
+            :end-before: END DISPERSION
+
+    .. group-tab:: Python
+
+        如果要多次调用本函数，建议在调用 :meth:`eigenv() <pygrt.pymod.PyModel1D.eigenv>` 时指定 *build_iref=True*，
+        避免重复建立计算所需的 GRT 参考层索引（ NetCDF 文件中的 *ciref* 变量）。
+
+        .. literalinclude:: run.py
+            :language: python
+            :start-after: BEGIN DISPERSION
+            :end-before: END DISPERSION
+
 
 本征函数
 ------------------

@@ -44,7 +44,7 @@ Rayleigh 波提供 Z、R 分量，Love 波提供 T 分量，最后得到完整�
 
 .. warning::
 
-   :doc:`/Module/eigenv` 模块计算频散时必须用 ``-Ff1/f2/df`` 生成等间隔频率，不能使用周期形式的 ``+p``。
+   此时 :doc:`/Module/eigenv` 模块计算频散时必须用 ``-Ff1/f2/df`` 生成等间隔频率，不能使用周期形式的 ``+p``。
    这是 :doc:`/Module/modsum` 模块进行逆傅里叶变换的前提。
 
 应用有限断层

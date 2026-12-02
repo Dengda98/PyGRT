@@ -10,7 +10,14 @@
     :download:`eigenvalue.tar.gz <eigenvalue.tar.gz>` |
     解压后进入示例目录，运行 ``bash run.sh`` 即可复现本页示例。
 
-频散曲线上每个点对应的相速度被称为面波本征值。具体地，这里我们使用自适应搜根方法 (|ars2026|) 计算面波相速度频散曲线，
+.. note::
+
+    自 v0.19.1 起，全固体模型中的 Rayleigh 波和 Love 波默认使用 Fast Delta Matrix（FDM）来定义久期函数 (|buchen1996|)。
+    其中 Rayleigh 波使用自适应搜根（|ars2026|），Love 波则利用 Sturm-Liouville 理论，由位移节点计数确定区间内有几个零点，
+    再用通用搜根算法定位零点。
+    含液体层的模型仍使用 GRT 久期函数。
+
+频散曲线上每个点对应的相速度被称为面波本征值。计算面波相速度频散曲线时，
 命令行中使用 :doc:`/Module/eigenv` 模块，Python 中对应 :meth:`PyModel1D.eigenv() <pygrt.pymod.PyModel1D.eigenv>`。
 
 以下示例使用如下层状模型，文件命名为 :file:`mod2` :
@@ -54,9 +61,11 @@
 绘制久期函数
 ---------------------
 
-计算本征值的过程可以转变为搜索久期函数零点的过程 (|yao2026|)。
-如果感兴趣，可以使用 :doc:`/Module/eigenv` 模块导出搜根过程中对应久期函数幅值。
-例如，以上述程序为例，导出频率 1 Hz 处 Rayleigh 波和 Love 波的久期函数，相速度范围在 [3.0, 5.5] km/s :
+面波本征值可通过搜索久期函数的零点得到 (|yao2026|)。
+以下使用 :doc:`/Module/eigenv` 模块，绘制频率 1 Hz 处 Rayleigh 波和 Love 波各自的 GRT 与 FDM 久期函数。
+这里通过使用 **-T+u4** 进行均匀采样来用于绘图。
+
+GRT 久期函数为复数，使用 **-G** （Python 中设置 *use_opt=False*）导出：
 
 .. tabs::
 
@@ -64,17 +73,40 @@
 
         .. literalinclude:: run.sh
             :language: bash
-            :start-after: BEGIN SECFUNC
-            :end-before: END SECFUNC
+            :start-after: BEGIN SECFUNC GRT
+            :end-before: END SECFUNC GRT
 
     .. group-tab:: Python
 
         .. literalinclude:: run.py
             :language: python
-            :start-after: BEGIN SECFUNC
-            :end-before: END SECFUNC
+            :start-after: BEGIN SECFUNC GRT
+            :end-before: END SECFUNC GRT
 
-        可使用 :func:`read_secfunc() <pygrt.io.read_secfunc>` 读取久期函数结果。
+.. figure:: grt_secfunc.svg
+    :align: center
 
+    Rayleigh 波和 Love 波的 GRT 久期函数
 
-.. figure:: secfunc.svg
+FDM 久期函数为实数，使用默认设置导出：
+
+.. tabs::
+
+    .. group-tab:: CLI
+
+        .. literalinclude:: run.sh
+            :language: bash
+            :start-after: BEGIN SECFUNC FDM
+            :end-before: END SECFUNC FDM
+
+    .. group-tab:: Python
+
+        .. literalinclude:: run.py
+            :language: python
+            :start-after: BEGIN SECFUNC FDM
+            :end-before: END SECFUNC FDM
+
+.. figure:: fdm_secfunc.svg
+    :align: center
+
+    Rayleigh 波和 Love 波的 FDM 久期函数，虚部为零

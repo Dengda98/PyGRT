@@ -29,6 +29,9 @@
 
     .. group-tab:: CLI
 
+        如果要多次调用本模块，建议在调用 :doc:`/Module/eigenv` 模块时添加 **-I**，
+        避免重复建立计算所需的 GRT 参考层索引（ NetCDF 文件中的 *ciref* 变量）。
+
         .. literalinclude:: run.sh
             :language: bash
             :start-after: BEGIN
@@ -39,6 +42,9 @@
         :meth:`modsum() <pygrt.pymod.PyModel1D.modsum>` 未显式传入 *output_path* 时，会将结果写入构造
         :class:`~pygrt.pymod.PyModel1D` 时指定的 *grn* 根目录。
         下例与 CLI 一样为不同阶数指定了各自的输出目录。
+
+        如果要多次调用本函数，建议在调用 :meth:`eigenv() <pygrt.pymod.PyModel1D.eigenv>` 时指定 *build_iref=True*，
+        避免重复建立计算所需的 GRT 参考层索引（ NetCDF 文件中的 *ciref* 变量）。
 
         .. literalinclude:: run.py
             :language: python
