@@ -302,7 +302,19 @@ static size_t delta_search_model(MODEL1D_STATE *mstat, const EIGENV_INFO *eigmet
     real_t omega = creal(mstat->omega);
     size_t last = mod1d->n - 1;
     real_t lo = eigmet->cmin;
-    real_t hi = GRT_MIN(eigmet->cmax, GRT_MIN(mod1d->Va[last], mod1d->Vb[last]));
+    real_t hi = eigmet->cmax;
+    if(mod1d->topbound == GRT_BOUND_HALFSPACE){
+        hi = GRT_MIN(hi, mod1d->Vb[0]);
+        if(eigmet->wtype == GRT_DISPERSION_RAYL){
+            hi = GRT_MIN(hi, mod1d->Va[0]);
+        }
+    }
+    if(mod1d->botbound == GRT_BOUND_HALFSPACE){
+        hi = GRT_MIN(hi, mod1d->Vb[last]);
+        if(eigmet->wtype == GRT_DISPERSION_RAYL){
+            hi = GRT_MIN(hi, mod1d->Va[last]);
+        }
+    }
     hi = nextafter(hi, 0.0);
     if(lo <= 0.0){
         lo = mod1d->Vb[0]*1e-3;
@@ -386,7 +398,8 @@ static size_t delta_search_model(MODEL1D_STATE *mstat, const EIGENV_INFO *eigmet
     // 在层速度处分段，覆盖垂直波数由实数变为虚数时的局部形态变化
     // Rayleigh 波补入 Vp 和 Vs，Love 波只补入 Vs；相同层速度只保留一次
     initial = GRT_SAFE_REALLOC(initial, (ni + 2*mod1d->n)*sizeof(*initial));
-    for(size_t i = 0; i < mod1d->n; ++i){
+    size_t nmaterial = mod1d->botbound == GRT_BOUND_HALFSPACE ? mod1d->n : last;
+    for(size_t i = 0; i < nmaterial; ++i){
         real_t vp = mod1d->Va[i];
         real_t vs = mod1d->Vb[i];
         if(eigmet->wtype == GRT_DISPERSION_RAYL && vp > lo && vp < hi){

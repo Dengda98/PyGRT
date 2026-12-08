@@ -458,6 +458,12 @@ static void compute_modsum_one(
     GRT_MODULE_CTRL *Ctrl, MODEL1D *mod1d, EIGENV_INFO *eigmet, EIGENFN_INFO *eigfnmet)
 {
     // 不再插入虚拟层，直接记录震源和台站所在的真实层位
+    bool bottom_halfspace = mod1d->botbound == GRT_BOUND_HALFSPACE;
+    bool source_below_bottom = Ctrl->D.depsrc > mod1d->Dep[mod1d->n - 1];
+    bool receiver_below_bottom = Ctrl->D.deprcv > mod1d->Dep[mod1d->n - 1];
+    if(!bottom_halfspace && (source_below_bottom || receiver_below_bottom)){
+        GRTRaiseError("Source or receiver depth exceeds the finite bottom.");
+    }
     grt_set_mod1d_depths(mod1d, Ctrl->D.depsrc, Ctrl->D.deprcv);
     for(mod1d->isrc=0; mod1d->isrc < mod1d->n-1; ++mod1d->isrc){
         if(mod1d->Dep[mod1d->isrc+1] >= Ctrl->D.depsrc)  break; 
@@ -539,8 +545,9 @@ static void compute_modsum_one(
             Ctrl->D.s_depsrc, Ctrl->D.s_deprcv, Ctrl->R.s_rs[ir]);
 
         // 计算理论走时
-        travtPS[ir][0] = grt_compute_travt1d(mod1d->Thk, mod1d->Va, mod1d->n, mod1d->isrc, mod1d->ircv, dist);
-        travtPS[ir][1] = grt_compute_travt1d(mod1d->Thk, mod1d->Vb, mod1d->n, mod1d->isrc, mod1d->ircv, dist);
+        size_t nmaterial = bottom_halfspace ? mod1d->n : mod1d->n - 1;
+        travtPS[ir][0] = grt_compute_travt1d(mod1d->Thk, mod1d->Va, nmaterial, mod1d->isrc, mod1d->ircv, dist);
+        travtPS[ir][1] = grt_compute_travt1d(mod1d->Thk, mod1d->Vb, nmaterial, mod1d->isrc, mod1d->ircv, dist);
 
         // 时间延迟
         {

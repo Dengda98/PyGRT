@@ -19,6 +19,18 @@ typedef struct {
         char *s_modelpath;        ///< 模型路径
         MODEL1D *mod1d;         ///< 模型结构体指针
     } M;
+    /** 顶底边界 */
+    struct {
+        bool active;
+        GRT_BOUND_TYPE topbound;  ///< 顶界面条件
+        GRT_BOUND_TYPE botbound;  ///< 底界面条件
+    } B;
+    /** 相速度搜索区间 */
+    struct {
+        bool active;
+        real_t cmin;  ///< 相速度下限
+        real_t cmax;  ///< 相速度上限
+    } V;
     /* 相速度频散结果输出路径 */
     struct {
         bool active;
@@ -108,7 +120,7 @@ printf("\n"
 "    grt eigenv -M<model> -C<path> -SR|L -F<f1>[/<f2>/<df>][+p]\n"
 "         [-N[<max_order>]] [-X<freq>[+c<cmin>/<cmax>][+i<iref>]] \n"
 "         [-T[+t<tol>][+c<cgap>][+r<thrd>][+v<vgap>][+u<dc>]] \n"
-"         [-G] [-I] [-P<nthreads>] [-s] [-h]\n"
+"         [-Bf|F|r|R|h|H] [-V<cmin>/<cmax>] [-G] [-I] [-P<nthreads>] [-s] [-h]\n"
 "\n\n"
 "Options:\n"
 "----------------------------------------------------------------\n"
@@ -149,7 +161,7 @@ printf("\n"
 "\n"
 "    -X<freq>[+c<cmin>/<cmax>][+i<iref>]\n"
 "                Output secular function samples at <freq> over [<cmin>, <cmax>].\n"
-"                Fast Delta Matrix samples only below the halfspace P- and S-wave speeds.\n"
+"                Halfspace wave speeds limit the sampling range.\n"
 "                +i specifies a GRT reference layer. Add -G with +i for solid models.\n"
 "                Omit -F and -C.\n"
 "\n"
@@ -171,6 +183,19 @@ printf("\n"
 "                         fixed-interval searching and -X output. For Fast\n"
 "                         Delta Matrix, fixed sampling uses sign changes\n"
 "                         to bracket roots for both wave types.\n"); printf(
+"\n"
+"    -Bf|F|r|R|h|H\n"
+"                 Boundary condition of top layer (lowercase) and\n"
+"                 bottom layer (uppercase).\n"
+"                 f|F: Free boundary.\n"
+"                 r|R: Rigid boundary.\n"
+"                 h|H: Halfspace.\n"
+"                 Requires an all-solid model.\n"
+"\n"
+"    -V<cmin>/<cmax>\n"
+"                 Phase-velocity search range (km/s).\n"
+"                 Required when neither boundary is a halfspace.\n"
+
 "\n"
 "    -G           Use the GRT secular function for either wave type.\n"
 "                 Models with fluids automatically use GRT.\n"
@@ -200,12 +225,38 @@ printf("\n"
 /** 从命令行中读取选项，处理后记录到全局变量中 */
 static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     // 先为个别参数设置非0初始值
+    Ctrl->B.topbound = GRT_BOUND_FREE;
+    Ctrl->B.botbound = GRT_BOUND_HALFSPACE;
     Ctrl->T.rtol = GRT_EIGENV_RTOL;
     Ctrl->T.vgap = GRT_EIGENV_VGAP;
 
     int opt;
-    while ((opt = getopt(argc, argv, ":M:C:S:N::F:X:T:P:GIsh")) != -1) {
+    while ((opt = getopt(argc, argv, ":M:C:S:N::F:X:T:P:B:V:GIsh")) != -1) {
         switch(opt) {
+            // 顶底边界，-Bf|F|r|R|h|H
+            case 'B':
+                Ctrl->B.active = true;
+                for(char *p = optarg; *p != '\0'; ++p){
+                    switch(*p){
+                        case 'f': Ctrl->B.topbound = GRT_BOUND_FREE; break;
+                        case 'r': Ctrl->B.topbound = GRT_BOUND_RIGID; break;
+                        case 'h': Ctrl->B.topbound = GRT_BOUND_HALFSPACE; break;
+                        case 'F': Ctrl->B.botbound = GRT_BOUND_FREE; break;
+                        case 'R': Ctrl->B.botbound = GRT_BOUND_RIGID; break;
+                        case 'H': Ctrl->B.botbound = GRT_BOUND_HALFSPACE; break;
+                        default: GRTBadOptionError(B, "unsupported -B%s.", optarg);
+                    }
+                }
+                break;
+
+            // 相速度搜索范围，-V<cmin>/<cmax>
+            case 'V':
+                Ctrl->V.active = true;
+                if(2 != sscanf(optarg, "%lf/%lf", &Ctrl->V.cmin, &Ctrl->V.cmax)){
+                    GRTBadOptionError(V, "");
+                }
+                break;
+
             // 模型路径，其中每行分别为 
             //      厚度(km)  Vp(km/s)  Vs(km/s)  Rho(g/cm^3)  Qp   Qs
             // 互相用空格隔开即可
@@ -495,6 +546,19 @@ int eigenv_main(int argc, char **argv){
     // 读入模型
     Ctrl->M.mod1d = grt_read_mod1d_from_file(Ctrl->M.s_modelpath, -1.0, -1.0, true, !Ctrl->X.active);
     MODEL1D *mod1d = Ctrl->M.mod1d;
+    // 频散模型没有震源和台站，不调用依赖虚拟层索引的边界设置函数
+    mod1d->topbound = Ctrl->B.topbound;
+    mod1d->botbound = Ctrl->B.botbound;
+    if(Ctrl->B.active){
+        for(size_t i = 0; i < mod1d->n; ++i){
+            if(mod1d->isLiquid[i]){
+                GRTBadOptionError(B, "Boundary options require an all-solid model.");
+            }
+        }
+    }
+    if(Ctrl->V.active && Ctrl->X.manual_crange){
+        GRTBadOptionError(V, "Cannot combine -V with -X+c.");
+    }
 
     // 命令行和 C 接口共用参数初始化、搜索范围及搜根流程
     EIGENV_INFO *eigmet = grt_init_eigenv_info(Ctrl->F.nf, Ctrl->F.freqs, Ctrl->S.wtype, Ctrl->N.nmode);
@@ -506,9 +570,9 @@ int eigenv_main(int argc, char **argv){
     eigmet->cgap = Ctrl->T.cgap;
     eigmet->rtol = Ctrl->T.rtol;
     eigmet->vgap = Ctrl->T.vgap;
-    eigmet->manual_crange = Ctrl->X.manual_crange;
-    eigmet->cmin = Ctrl->X.cmin;
-    eigmet->cmax = Ctrl->X.cmax;
+    eigmet->manual_crange = Ctrl->V.active || Ctrl->X.manual_crange;
+    eigmet->cmin = Ctrl->V.active ? Ctrl->V.cmin : Ctrl->X.cmin;
+    eigmet->cmax = Ctrl->V.active ? Ctrl->V.cmax : Ctrl->X.cmax;
     eigmet->manual_iref = Ctrl->X.manual_iref;
     eigmet->iref = Ctrl->X.iref;
     grt_compute_eigenv(mod1d, eigmet, !Ctrl->s.active);

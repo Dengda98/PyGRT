@@ -357,6 +357,7 @@ void grt_energy_integrals_Rayl(
     real_t eigenK = creal(mstat->k);
     size_t cpar_nz = eigfnmet->cpar_nz;
     size_t nlay = mstat->mod1d->n;
+    bool bottom_halfspace = mstat->mod1d->botbound == GRT_BOUND_HALFSPACE;
 
     // 如果没有定义cpar系列数组，则表示使用模型数组，
     // 此时要求 cpar_nz == mod1d->n
@@ -367,6 +368,10 @@ void grt_energy_integrals_Rayl(
     for(size_t iz = 0; iz < cpar_nz; ++iz){
         ziref = (eigfnmet->cpar_z_irefs!=NULL)? eigfnmet->cpar_z_irefs[iz] : iz;
 
+        // 有限底边界以下没有介质，末行只保留为输出中的占位层
+        if(ziref + 1 == nlay && !bottom_halfspace){
+            continue;
+        }
         // 应用深度有序的性质
         if(ziref != last_ziref){
             xa = mstat->xa[ziref];
@@ -390,6 +395,11 @@ void grt_energy_integrals_Rayl(
             h = 0.0;
         }
 
+        bool top_halfspace = ziref == 0 && mstat->mod1d->topbound == GRT_BOUND_HALFSPACE;
+        if(!bottom_halfspace && (dz < 0.0 || h + dz > thk)){
+            dz = thk - h;
+        }
+
         // 为薄层重新定义上行和下行垂直波函数
         cplx_t E[GRT_RAYL_DIM][GRT_RAYL_DIM] = {0};
         E[0][0] = (iz < cpar_nz-1)? exp( - eigenK * xa * (thk - h - dz)) : 0.0;
@@ -398,6 +408,11 @@ void grt_energy_integrals_Rayl(
         E[3][3] = exp( - eigenK * xb * h);
         grt_cmatmx1_mul(GRT_RAYL_DIM, GRT_RAYL_DIM, E, potRaylLove_bak, potRaylLove);
 
+        if(top_halfspace){
+            memcpy(potRaylLove, mod_potRaylLove_Up[1], sizeof(cplx_t)*2);
+            potRaylLove[2] = potRaylLove[3] = 0.0;
+            dz = -1.0;
+        }
         // 计算能量积分所需的子项, 这里负厚度用于表示正无穷
         cplx_t sub_egyint[6];
         energy_integrals_single_layer_Rayl(mstat, ziref, dz, potRaylLove, sub_egyint);
@@ -463,6 +478,7 @@ void grt_energy_integrals_Love(
     real_t eigenK = creal(mstat->k);
     size_t cpar_nz = eigfnmet->cpar_nz;
     size_t nlay = mstat->mod1d->n;
+    bool bottom_halfspace = mstat->mod1d->botbound == GRT_BOUND_HALFSPACE;
 
     // 如果没有定义cpar系列数组，则表示使用模型数组，
     // 此时要求 cpar_nz == mod1d->n
@@ -473,6 +489,10 @@ void grt_energy_integrals_Love(
     for(size_t iz=0; iz<cpar_nz; ++iz){
         ziref = (eigfnmet->cpar_z_irefs!=NULL)? eigfnmet->cpar_z_irefs[iz] : iz;
 
+        // 有限底边界以下没有介质，末行只保留为输出中的占位层
+        if(ziref + 1 == nlay && !bottom_halfspace){
+            continue;
+        }
         // 应用深度有序的性质
         if(ziref != last_ziref){
             xb = mstat->xb[ziref];
@@ -498,12 +518,22 @@ void grt_energy_integrals_Love(
         }
         
 
+        bool top_halfspace = ziref == 0 && mstat->mod1d->topbound == GRT_BOUND_HALFSPACE;
+        if(!bottom_halfspace && (dz < 0.0 || h + dz > thk)){
+            dz = thk - h;
+        }
+
         // 为薄层重新定义上行和下行垂直波函数
         cplx_t E[2][2] = {0};
         E[0][0] = (iz < cpar_nz-1)? exp( - eigenK * xb * (thk - h - dz)) : 0.0;
         E[1][1] = exp( - eigenK * xb * h);
         grt_cmat2x1_mul(E, potRaylLove_bak, potRaylLove);
 
+        if(top_halfspace){
+            potRaylLove[0] = mod_potRaylLove_Up[1][0];
+            potRaylLove[1] = 0.0;
+            dz = -1.0;
+        }
         // 计算能量积分所需的子项
         cplx_t sub_egyint[2] = {0};
         energy_integrals_single_layer_Love(mstat, ziref, dz, potRaylLove, sub_egyint);

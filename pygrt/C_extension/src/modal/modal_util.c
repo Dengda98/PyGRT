@@ -143,6 +143,13 @@ void grt_output_cdisp(
     NC_CHECK(nc_put_att_text(ncid, NC_GLOBAL, "command", strlen(full_command), full_command));
     NC_CHECK(nc_put_att_text(ncid, NC_GLOBAL, "modelname", strlen(mod1d->modelname), mod1d->modelname));
 
+    NC_CHECK(NC_FUNC_REAL(nc_put_att)(ncid, NC_GLOBAL, "cmin", NC_REAL, 1, &eigmet->cmin));
+    NC_CHECK(NC_FUNC_REAL(nc_put_att)(ncid, NC_GLOBAL, "cmax", NC_REAL, 1, &eigmet->cmax));
+    int topbound = mod1d->topbound;
+    int botbound = mod1d->botbound;
+    NC_CHECK(nc_put_att_int(ncid, NC_GLOBAL, "topbound", NC_INT, 1, &topbound));
+    NC_CHECK(nc_put_att_int(ncid, NC_GLOBAL, "botbound", NC_INT, 1, &botbound));
+
     // 定义维度和变量
     nc_def_freq_freqmode(ncid, eigmet->nf, nfm, nmode, &f_dimid, &fm_dimid, &f_varid, &cnum_varid, &mode_varid);
     NC_CHECK(nc_def_dim(ncid, "layer", nlayer, &layer_dimid));
@@ -559,6 +566,17 @@ void grt_read_dispersion(
         if(pt_mod1d != NULL){
             *pt_mod1d = grt_read_mod1d_from_modarr(
                 nlayer, modarr, modelname, -1.0, -1.0, true);
+            int topbound = GRT_BOUND_FREE, botbound = GRT_BOUND_HALFSPACE;
+            int status = nc_get_att_int(ncid, NC_GLOBAL, "topbound", &topbound);
+            if(status != NC_ENOTATT){
+                NC_CHECK(status);
+            }
+            status = nc_get_att_int(ncid, NC_GLOBAL, "botbound", &botbound);
+            if(status != NC_ENOTATT){
+                NC_CHECK(status);
+            }
+            (*pt_mod1d)->topbound = topbound;
+            (*pt_mod1d)->botbound = botbound;
         }
         GRT_SAFE_FREE_PTR(modelname);
         GRT_SAFE_FREE_PTR(modarr);
@@ -571,6 +589,15 @@ void grt_read_dispersion(
         }
     }
 
+    // 旧文件没有搜索范围属性，保留零初始化，半空间模型仍可自动确定范围
+    int range_status = NC_FUNC_REAL(nc_get_att)(ncid, NC_GLOBAL, "cmin", &eigmet->cmin);
+    if(range_status != NC_ENOTATT){
+        NC_CHECK(range_status);
+    }
+    range_status = NC_FUNC_REAL(nc_get_att)(ncid, NC_GLOBAL, "cmax", &eigmet->cmax);
+    if(range_status != NC_ENOTATT){
+        NC_CHECK(range_status);
+    }
     // Rayleigh or Love
     {
         int isRayl_int = 0;

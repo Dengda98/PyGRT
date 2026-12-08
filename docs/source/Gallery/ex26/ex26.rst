@@ -1,0 +1,56 @@
+:author: 朱邓达
+:date: 2026-12-08
+
+(26) 不同顶底边界条件下的频散与本征函数
+------------------------------------------------------
+
+下载示例： :download:`ex26.tar.gz`
+
+本例使用 :doc:`/Module/eigenv` 和 :doc:`/Module/eigenfn` 模块，
+比较不同边界条件下 Rayleigh 波和 Love 波的频散曲线及位移本征函数。
+
+本征函数统一取 **4 Hz**，每阶最大位移幅值均归一为 1，并以横轴对应阶次为中心按相同比例展开。
+Rayleigh 波的水平、竖直分量保持相对幅度。
+
+多层模型：改变顶部边界
+============================
+
+模型如下：
+
+.. literalinclude:: multilayer
+    :language: text
+
+底部始终为半空间，顶部依次取自由、刚性和半空间条件。
+
+.. figure:: multilayer_dispersion.svg
+    :align: center
+
+    Rayleigh 波和 Love 波的频散曲线，灰色虚线为半空间的 S 波速度上限。
+
+.. figure:: multilayer_eigenfunctions.svg
+    :align: center
+
+    Rayleigh 波和 Love 波的位移本征函数。
+
+均匀单层：改变两端边界
+============================
+
+模型如下：
+
+.. literalinclude:: single_layer
+    :language: text
+
+层厚 **1 km**，比较自由—自由、自由—刚性、刚性—自由、刚性—刚性四种组合。
+此时 Rayleigh、Love 类型分别对应板层中的 P-SV、SH 导波。
+接近非零截止频率时，导波的水平波数趋于零，因此相速度可超过介质的 P、S 波速度，
+但这不表示能量以该相速度传播。
+
+.. figure:: single_layer_dispersion.svg
+    :align: center
+
+    Rayleigh 类型和 Love 类型波的频散曲线，灰色点线和虚线分别为 Vs、Vp。
+
+.. figure:: single_layer_eigenfunctions.svg
+    :align: center
+
+    Rayleigh 类型和 Love 类型波的位移本征函数。

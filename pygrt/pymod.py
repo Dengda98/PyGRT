@@ -61,6 +61,7 @@ def _format_slash_option(
     *,
     kind: str,
     period: bool = False,
+    signed: bool = False,
 ) -> str:
     """将标量或起止(/间隔)序列格式化为斜杠分隔的 CLI 值
 
@@ -77,12 +78,12 @@ def _format_slash_option(
         sizes = ", ".join(str(size) for size in allowed_sizes)
         raise ValueError(f"{name} must contain {sizes} value(s).")
 
-    # 单值必须为正；区间起点可为 0，终点和间隔必须为正
+    # 频率和周期单值必须为正，区间起点可为 0；深度的边界限制交由读取模型后的 C 接口检查
     if arr.size == 1:
-        if arr[0] <= 0.0:
+        if not signed and arr[0] <= 0.0:
             raise ValueError(f"{name} must contain a positive {kind}.")
     else:
-        if arr[0] < 0.0 or arr[1] <= 0.0:
+        if not signed and (arr[0] < 0.0 or arr[1] <= 0.0):
             raise ValueError(f"{name} must contain a nonnegative start and positive end {kind}.")
         if arr[0] > arr[1]:
             raise ValueError(f"{name} start must not exceed its end.")
@@ -338,6 +339,10 @@ class PyModel1D:
         writes a NetCDF dispersion file to ``phase_path``. Set ``secular_freq``
         to print secular function samples. Omit ``freqs``, ``periods`` and
         ``phase_path`` in this mode.
+        Boundary conditions follow ``topbound`` and ``botbound`` in the constructor.
+        Nondefault boundary settings require solid layers.
+        A finite bottom lies at the top of the last model row; that row's material is ignored.
+        A top halfspace ignores the first row's thickness.
         Search control ``vgap`` applies only to GRT.
         ``thrd`` also controls reference-layer acceptance with ``build_iref``.
         All arguments must be passed by keyword.
@@ -369,9 +374,10 @@ class PyModel1D:
                                    to avoid rebuilding indices in repeated eigenfn/modsum runs.
         :param    secular_freq:    Debug frequency in Hz. When set, pass ``-X``
                                    instead of ``-F`` and ``-C``.
-        :param    cmin:            Lower phase-velocity bound in km/s for debug output.
-        :param    cmax:            Upper phase-velocity bound in km/s for debug output.
-                                   Fast Delta Matrix samples only below the halfspace P- and S-wave speeds.
+        :param    cmin:            Lower phase-velocity search bound in km/s.
+        :param    cmax:            Upper phase-velocity search bound in km/s.
+                                   Required with ``cmin`` when neither boundary is a halfspace.
+                                   Halfspace boundaries limit the range to trapped modes.
         :param    iref:            Reference layer for GRT secular-function output. Set ``use_opt=False``
                                    for solid models. Models containing fluids already use GRT.
         :param    ctrl_kw:         Optional dict of search-control parameters
@@ -453,6 +459,14 @@ class PyModel1D:
         if max_order is not None and all_modes:
             raise ValueError("max_order and all_modes are mutually exclusive.")
 
+        if (cmin is None) != (cmax is None):
+            raise ValueError("cmin and cmax must be supplied together.")
+        if cmin is not None:
+            cmin = float(cmin)
+            cmax = float(cmax)
+            if cmin < 0.0 or cmax <= cmin:
+                raise ValueError("cmin and cmax must satisfy 0 <= cmin < cmax.")
+
         is_secular = secular_freq is not None
         if is_secular:
             if freqs is not None or periods is not None or phase_path is not None:
@@ -463,34 +477,29 @@ class PyModel1D:
                 raise TypeError("secular_freq must be a positive number.") from None
             if secular_freq <= 0.0:
                 raise ValueError("secular_freq must be positive.")
-            if (cmin is None) != (cmax is None):
-                raise ValueError("cmin and cmax must be supplied together.")
-            if cmin is not None:
-                cmin = float(cmin)
-                cmax = float(cmax)
-                if cmin < 0.0 or cmax <= cmin:
-                    raise ValueError("cmin and cmax must satisfy 0 <= cmin < cmax.")
             if iref is not None:
                 iref = _normalize_integer(iref, "iref")
         else:
             if phase_path is None:
                 raise ValueError("phase_path is required unless secular_freq is set.")
-            if cmin is not None or cmax is not None or iref is not None:
-                raise ValueError("cmin, cmax and iref require secular_freq.")
+            if iref is not None:
+                raise ValueError("iref requires secular_freq.")
 
         command = {
             "subcommand": "eigenv",
             "M": f"-M{self.modelpath}",
             "S": f"-S{wtype.upper()}",
         }
+        if self.topbound != "free" or self.botbound != "halfspace":
+            command["B"] = f"-B{self._boundary_option()}"
+        if cmin is not None:
+            command["V"] = f"-V{format_float(cmin)}/{format_float(cmax)}"
         if not use_opt:
             command["G"] = "-G"
         if build_iref:
             command["I"] = "-I"
         if is_secular:
             option = format_float(secular_freq)
-            if cmin is not None:
-                option += f"+c{format_float(cmin)}/{format_float(cmax)}"
             if iref is not None:
                 option += f"+i{iref}"
             command["X"] = f"-X{option}"
@@ -535,7 +544,7 @@ class PyModel1D:
         r"""
         Compute modal eigenfunctions and derived quantities with ``grt eigenfn``.
 
-        The model path is read from the NetCDF dispersion file generated by
+        The model and boundary conditions are read from the NetCDF dispersion file generated by
         :meth:`eigenv`. Set one or more output paths to request eigenfunctions,
         group velocity, energy integrals, or phase/group-velocity sensitivity
         kernels. All arguments must be passed by keyword.
@@ -553,7 +562,7 @@ class PyModel1D:
                                    with ``modes``.
         :param    eigenfn_path:    Output NetCDF eigenfunction path.
         :param    depths:          Optional one- or three-value depth selection
-                                   for ``eigenfn_path`` in km.
+                                   for ``eigenfn_path`` in km. Negative depths require an upper halfspace.
         :param    group_path:      Output NetCDF group-velocity dispersion path.
         :param    csens_path:      Output phase-velocity sensitivity path.
         :param    usens_path:      Output group-velocity sensitivity path.
@@ -596,7 +605,7 @@ class PyModel1D:
             _ensure_parent(eigenfn_path)
             option = str(Path(eigenfn_path))
             if depths is not None:
-                depth_option = _format_slash_option(depths, "depths", (1, 3), kind="depth")
+                depth_option = _format_slash_option(depths, "depths", (1, 3), kind="depth", signed=True)
                 option += f"+z{depth_option}"
             command["W"] = f"-W{option}"
         if group_path is not None:

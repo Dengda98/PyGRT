@@ -71,7 +71,7 @@ real_t grt_secular_function_cbegin(const MODEL1D_STATE *mstat, const size_t iref
  * @param[in]      iref         当前层位
  * @param[out]     psec         久期函数值
  * @param[out]     ppot         对应z+处垂直波函数，不需要则设置为NULL
- * @param[out]     ppotUp       对应z-处垂直波函数，不需要则设置为NULL【这个仅在液固界面才会用到】
+ * @param[out]     ppotUp       参考层上侧的垂直波函数，有限底界面参考层时改存本层底面波函数，不需要则设置为 NULL
  */
 void grt_secular_function_potential_Rayl(
     MODEL1D_STATE *mstat, const real_t cphase, const size_t iref, cplx_t *psec, cplx_t ppot[GRT_RAYL_DIM], cplx_t ppotUp[GRT_RAYL_DIM]);
@@ -101,7 +101,7 @@ void grt_secular_function(
  *
  * @param[in]      mod1d        模型结构体指针
  * @param[in]      omega        实数角频率
- * @param[in]      cphase       相速度，必须低于半空间的 P、S 波速度
+ * @param[in]      cphase       相速度，Rayleigh 波须低于各半空间的 P、S 波速度
  * @param[in]      wtype        面波类型
  * @return        带符号的实数久期函数值
  */
@@ -113,7 +113,7 @@ real_t grt_delta_secular(const MODEL1D *mod1d, real_t omega, real_t cphase, DISP
  *
  * @param[in]      mod1d        全固体模型
  * @param[in]      omega        角频率
- * @param[in]      cphase       相速度，必须低于半空间 S 波速度
+ * @param[in]      cphase       相速度，须低于各半空间的 S 波速度
  * @param[out]     count        给定相速度以下的根数，不需要则传 NULL
  * @return        带符号的实数久期函数值
  */
@@ -124,7 +124,7 @@ real_t grt_delta_love_secular(const MODEL1D *mod1d, real_t omega, real_t cphase,
  *
  * @param[in]      mod1d        全固体模型
  * @param[in]      omega        角频率
- * @param[in]      cphase       相速度，必须低于半空间 S 波速度
+ * @param[in]      cphase       相速度，须低于各半空间的 S 波速度
  * @return        给定相速度以下的根数
  */
 size_t grt_delta_love_count(const MODEL1D *mod1d, real_t omega, real_t cphase);

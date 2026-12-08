@@ -225,7 +225,7 @@ void grt_modsum_grn(
 
     // 对一些特殊情况的修正
     // 当震源和场点均位于地表时，可理论验证DS分量恒为0，这里直接赋0以避免后续的精度干扰
-    if(mstat->mod1d->depsrc == 0.0 && mstat->mod1d->deprcv == 0.0)
+    if(mstat->mod1d->topbound == GRT_BOUND_FREE && mstat->mod1d->depsrc == 0.0 && mstat->mod1d->deprcv == 0.0)
     {
         for(size_t ir = 0; ir < grn->nr; ++ir){
             for(int c = 0; c < GRT_CHANNEL_NUM; ++c){

@@ -75,7 +75,9 @@ void grt_GRT_matrix_allLayer_Rayl(MODEL1D_STATE *mstat, const cplx_t k, RT_MATRI
     }
 
     // 递推 RD_RL
-    grt_botbound_RD_PSV(mstat);
+    if(nlay > 1){
+        grt_botbound_RD_PSV(mstat);
+    }
     for(size_t iy = 0; iy < nlay-1; ++iy){
         grt_recursion_RD_PSV(&Mall_RL[iy], M_bot, &Mall_RL[iy]);
     }
@@ -136,7 +138,9 @@ void grt_GRT_matrix_allLayer_Love(MODEL1D_STATE *mstat, const cplx_t k, RT_MATRI
     }
 
     // 递推 RD_RL
-    grt_botbound_RD_SH(mstat);
+    if(nlay > 1){
+        grt_botbound_RD_SH(mstat);
+    }
     for(size_t iy = 0; iy < nlay-1; ++iy){
         grt_recursion_RD_SH(&Mall_RL[iy], M_bot, &Mall_RL[iy]);
     }
@@ -212,7 +216,9 @@ void grt_GRT_matrix_Rayl(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref
     if(M_FA->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
 
     // 递推 RD_RL
-    grt_botbound_RD_PSV(mstat);
+    if(nlay > 1){
+        grt_botbound_RD_PSV(mstat);
+    }
     if(M_bot->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
     grt_recursion_RD_PSV(M_BL, M_bot, M_BL);
     if(M_BL->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
@@ -292,7 +298,9 @@ void grt_GRT_matrix_Love(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref
     if(M_FA->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
 
     // 递推 RD_RL
-    grt_botbound_RD_SH(mstat);
+    if(nlay > 1){
+        grt_botbound_RD_SH(mstat);
+    }
     if(M_bot->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
     grt_recursion_RD_SH(M_BL, M_bot, M_BL);
     if(M_BL->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
@@ -308,6 +316,10 @@ real_t grt_secular_function_cbegin(const MODEL1D_STATE *mstat, const size_t iref
     real_t *Va = mstat->mod1d->Va;
     real_t *Vb = mstat->mod1d->Vb;
 
+    bool default_boundary = mstat->mod1d->topbound == GRT_BOUND_FREE && mstat->mod1d->botbound == GRT_BOUND_HALFSPACE;
+    if(!default_boundary){
+        return 0.0;
+    }
     if(wtype == GRT_DISPERSION_RAYL){
         // 逻辑应与 grt_secular_function_potential_Rayl 函数相互呼应
         // 界面两侧均为固体
@@ -329,23 +341,127 @@ real_t grt_secular_function_cbegin(const MODEL1D_STATE *mstat, const size_t iref
 void grt_secular_function_potential_Rayl(
     MODEL1D_STATE *mstat, const real_t cphase, const size_t iref, cplx_t *psec, cplx_t ppot[GRT_RAYL_DIM], cplx_t ppotUp[GRT_RAYL_DIM])
 {
+    MODEL1D *mod1d = mstat->mod1d;
+    bool top_free = mod1d->topbound == GRT_BOUND_FREE;
+    bool top_halfspace = mod1d->topbound == GRT_BOUND_HALFSPACE;
+    bool bottom_halfspace = mod1d->botbound == GRT_BOUND_HALFSPACE;
+    bool single_upper_halfspace = mod1d->n == 2 && top_halfspace;
     real_t k = creal(mstat->omega)/cphase;
+    // 没有有限夹层时，直接对半空间衰减势施加界面连续条件或有限边界条件
+    if(single_upper_halfspace){
+        grt_update_mod1d_state_k(mstat, k);
+        cplx_t upper[4][4], lower[4][4], match[4][4] = {0};
+        grt_get_layer_D(mstat, 0, false, 1, upper);
+        size_t dim = 2;
+        size_t row = mod1d->botbound == GRT_BOUND_FREE ? 2 : 0;
+        if(bottom_halfspace){
+            dim = 4;
+            row = 0;
+            grt_get_layer_D(mstat, 1, false, 1, lower);
+        }
+        for(size_t j = 0; j < dim; ++j){
+            for(size_t l = 0; l < 2; ++l){
+                match[j][l] = upper[row + j][l];
+                if(dim == 4){
+                    match[j][l + 2] = -lower[j][l + 2];
+                }
+            }
+        }
+        // 列归一化消除位势幅值及波数的影响，再用主元消去计算行列式
+        for(size_t l = 0; l < dim; ++l){
+            real_t norm = 0.0;
+            for(size_t j = 0; j < dim; ++j){
+                norm = hypot(norm, cabs(match[j][l]));
+            }
+            if(norm > 0.0){
+                for(size_t j = 0; j < dim; ++j){
+                    match[j][l] /= norm;
+                }
+            }
+        }
+        *psec = 1.0;
+        for(size_t l = 0; l < dim; ++l){
+            size_t pivot = l;
+            for(size_t j = l + 1; j < dim; ++j){
+                if(cabs(match[j][l]) > cabs(match[pivot][l])){
+                    pivot = j;
+                }
+            }
+            if(match[pivot][l] == 0.0){
+                *psec = 0.0;
+                break;
+            }
+            if(pivot != l){
+                for(size_t j = l; j < dim; ++j){
+                    cplx_t temp = match[l][j];
+                    match[l][j] = match[pivot][j];
+                    match[pivot][j] = temp;
+                }
+                *psec = -*psec;
+            }
+            *psec *= match[l][l];
+            for(size_t j = l + 1; j < dim; ++j){
+                cplx_t factor = match[j][l]/match[l][l];
+                for(size_t m = l + 1; m < dim; ++m){
+                    match[j][m] -= factor*match[l][m];
+                }
+            }
+        }
+        // 这类退化模型的本征势由 grt_get_mod_potential_Up_Down_Rayl 直接匹配
+        if(ppot != NULL){
+            memset(ppot, 0, sizeof(cplx_t)*GRT_RAYL_DIM);
+        }
+        return;
+    }
     grt_GRT_matrix_Rayl(mstat, k, iref);
 
-    bool *isLiquid = mstat->mod1d->isLiquid;
-    real_t *Va = mstat->mod1d->Va;
-    real_t *Vb = mstat->mod1d->Vb;
-    real_t *Thk = mstat->mod1d->Thk;
+    bool *isLiquid = mod1d->isLiquid;
+    real_t *Va = mod1d->Va;
+    real_t *Vb = mod1d->Vb;
+    real_t *Thk = mod1d->Thk;
     real_t cref = 0.0;
 
     // 界面两侧均为固体
     if(! isLiquid[iref] && (iref==0 || (! isLiquid[iref-1]))){
         cplx_t Det[2][2] = GRT_INIT_ZERO_2x2_MATRIX;
         cref = Vb[0];
-        if(iref==0 && cphase < cref) {
-            // !! WARNING
-            // 这里这种改写仅适用于顶层为自由表面边界条件的情况
-            // 例如对于刚性条件就需要使用 D11 和 D12 矩阵
+        bool last_finite_layer = iref + 2 == mod1d->n && !bottom_halfspace;
+        bool bottom_reference = last_finite_layer && !(iref == 0 && top_free);
+        bool top_reference = iref == 0 && !top_halfspace;
+        if(bottom_reference){
+            // 从本层底面施加边界条件，避免底面局域模态落在反射矩阵的极点上
+            cplx_t upper[2][2], lower[2][2], delayed[2][2];
+            cplx_t factors[2] = {exp(-k*Thk[iref]*mstat->xa[iref]), exp(-k*Thk[iref]*mstat->xb[iref])};
+            for(size_t j = 0; j < 2; ++j){
+                for(size_t l = 0; l < 2; ++l){
+                    delayed[j][l] = factors[j]*mstat->M_FA.RU[j][l]*factors[l];
+                }
+            }
+            if(mod1d->botbound == GRT_BOUND_FREE){
+                grt_get_layer_D21(mstat, iref, upper);
+                grt_get_layer_D22(mstat, iref, lower);
+            } else {
+                grt_get_layer_D11(mstat, iref, upper);
+                grt_get_layer_D12(mstat, iref, lower);
+            }
+            grt_cmat2x2_mul(lower, delayed, Det);
+            grt_cmat2x2_add(upper, Det, Det);
+            *psec = Det[0][0]*Det[1][1] - Det[0][1]*Det[1][0];
+            if(ppot != NULL && ppotUp != NULL){
+                size_t row = hypot(cabs(Det[0][0]), cabs(Det[0][1])) >= hypot(cabs(Det[1][0]), cabs(Det[1][1])) ? 0 : 1;
+                real_t norm = hypot(cabs(Det[row][0]), cabs(Det[row][1]));
+                ppotUp[0] = -Det[row][1]/norm;
+                ppotUp[1] =  Det[row][0]/norm;
+                grt_cmat2x1_mul(delayed, ppotUp, ppotUp + 2);
+                for(size_t j = 0; j < 2; ++j){
+                    ppot[j] = factors[j]*ppotUp[j];
+                }
+                grt_cmat2x1_mul(mstat->M_FA.RU, ppot, ppot + 2);
+            }
+            return;
+        }
+        if(top_reference && cphase < cref) {
+            // 直接施加顶面约束，避免自由表面反射矩阵在 Rayleigh 波速处出现极点
 
             // 对于首层，改为 D21*RD_RL + D22
             // 计算顶层的D22 
@@ -364,6 +480,10 @@ void grt_secular_function_potential_Rayl(
             D22[0][0] = 1.0 - 0.5*top_cbcb;   D22[0][1] = - top_xb;
             D22[1][0] = - top_xa;             D22[1][1] = 1.0 - 0.5*top_cbcb;
 
+            if(mod1d->topbound == GRT_BOUND_RIGID){
+                grt_get_layer_D11(mstat, 0, D21);
+                grt_get_layer_D12(mstat, 0, D22);
+            }
             grt_cmat2x2_mul(D21, mstat->M_BL.RD, Det);
             grt_cmat2x2_add(D22, Det, Det);
             *psec = Det[0][0]*Det[1][1] - Det[0][1]*Det[1][0];
@@ -379,8 +499,10 @@ void grt_secular_function_potential_Rayl(
         // 返回对应的垂直波函数
         if(ppot != NULL){
             // 假设一个比例
-            ppot[2] = - Det[0][1] / hypot( fabs(Det[0][0]), fabs(Det[0][1]) ); 
-            ppot[3] = + Det[0][0] / hypot( fabs(Det[0][0]), fabs(Det[0][1]) );
+            size_t row = hypot(cabs(Det[0][0]), cabs(Det[0][1])) >= hypot(cabs(Det[1][0]), cabs(Det[1][1])) ? 0 : 1;
+            real_t norm = hypot(cabs(Det[row][0]), cabs(Det[row][1]));
+            ppot[2] = -Det[row][1]/norm;
+            ppot[3] =  Det[row][0]/norm;
             grt_cmat2x1_mul(mstat->M_BL.RD, ppot+2, ppot);
         }
     }
@@ -556,6 +678,9 @@ void grt_build_eigenv_iref(MODEL1D_STATE *mstat, DISPER_TYPE wtype, real_t rtol,
         return;
     }
     MODEL1D *mod1d = mstat->mod1d;
+    bool default_boundary = mod1d->topbound == GRT_BOUND_FREE && mod1d->botbound == GRT_BOUND_HALFSPACE;
+    size_t first_reference = mod1d->topbound == GRT_BOUND_HALFSPACE && mod1d->n > 2 ? 1 : 0;
+    size_t nreference = !default_boundary && mod1d->n > 1 ? mod1d->n - 1 : mod1d->n;
     eigv->c_roots_iref = GRT_SAFE_CALLOC(eigv->n, sizeof(size_t));
 
     // 优先按速度选层，仅在候选层久期函数未达阈值时遍历其余适用层
@@ -565,7 +690,7 @@ void grt_build_eigenv_iref(MODEL1D_STATE *mstat, DISPER_TYPE wtype, real_t rtol,
         real_t cphase = eigv->c_roots[ic];
         real_t vbest = 0.0;
         size_t candidate = mod1d->n;
-        for(size_t iref = 0; iref < mod1d->n; ++iref){
+        for(size_t iref = first_reference; iref < nreference; ++iref){
             if(wtype == GRT_DISPERSION_LOVE && mod1d->isLiquid[iref]){
                 continue;
             }
@@ -595,7 +720,7 @@ void grt_build_eigenv_iref(MODEL1D_STATE *mstat, DISPER_TYPE wtype, real_t rtol,
 
         // 回退到久期函数模最小的适用层，复用已计算的候选层结果
         real_t best = 9e30;
-        for(size_t iref = 0; iref < mod1d->n; ++iref){
+        for(size_t iref = first_reference; iref < nreference; ++iref){
             if(wtype == GRT_DISPERSION_LOVE && mod1d->isLiquid[iref]){
                 continue;
             }

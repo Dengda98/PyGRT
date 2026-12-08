@@ -31,7 +31,7 @@ void grt_prepare_eigenfn_iref(MODEL1D *mod1d, EIGENFN_INFO *result, bool warn_mi
  * @param[in,out]  mstat                模型结构体指针
  * @param[in]      iref                 已知垂直波函数的层位
  * @param[in]      potRaylLove          已知 z_iref+ 垂直波函数
- * @param[in]      potRaylLoveUp        已知 z_iref- 垂直波函数
+ * @param[in]      potRaylLoveUp        参考层上侧垂直波函数，有限底界面参考层时为本层底面波函数
  * @param[out]     mod_potRaylLove_Down 每层 z_j+ 的垂直波函数
  * @param[out]     mod_potRaylLove_Up   每层 z_j- 的垂直波函数
  * 
