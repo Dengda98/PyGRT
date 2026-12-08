@@ -22,7 +22,7 @@
     
     .. raw:: html
 
-        <strong style="font-size: 1.5em;">动态解</strong>
+        <strong style="font-size: 1.5em;">动态解（全波解）</strong>
         <br><br>
 
     .. grid:: 4
@@ -64,7 +64,16 @@
         {{ card('23')  | indent(8, first=true) }}
 
         {{ card('24')  | indent(8, first=true) }}
-        
+
+    .. raw:: html
+
+        <strong style="font-size: 1.5em;">动态解（面波解）</strong>
+        <br><br>
+
+    .. grid:: 4
+
+        {{ card('07')  | indent(8, first=true) }}
+
         {{ card('25')  | indent(8, first=true) }}
 
         {{ card('26')  | indent(8, first=true) }}
