@@ -367,9 +367,6 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                                 if( !(nscan == 1 || nscan == 3)){
                                     GRTBadOptionError(Z, "");
                                 };
-                                if(nscan == 1 && a1 <= 0.0){
-                                    GRTBadOptionError(Z, "Can't set a single nonpositive value.");
-                                }
                                 if(nscan == 1){
                                     a2 = a1;
                                     dif = 1;
@@ -377,9 +374,6 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                                 else if(nscan == 3){
                                     if(dif <= 0){
                                         GRTBadOptionError(Z, "Can't set nonpositive dz(%lf).", dif);
-                                    }
-                                    if(a1 < 0.0 || a2 <= 0.0){
-                                        GRTBadOptionError(Z, "Can't set nonpositive z1(%lf), z2(%lf)", a1, a2);
                                     }
                                     if(a1 > a2){
                                         GRTBadOptionError(Z, "z1(%lf) > z2(%lf).", a1, a2);

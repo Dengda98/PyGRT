@@ -62,8 +62,13 @@ static real_t fdm_love(const MODEL1D *mod1d, real_t omega, real_t cphase, size_t
     real_t k = omega/cphase;
     size_t last = mod1d->n - 1;
     size_t nodes = 0;
-    real_t u = 1.0, t = 0.0;
-    for(size_t i = 0; i < last; ++i){
+    real_t u = mod1d->topbound == GRT_BOUND_RIGID ? 0.0 : 1.0;
+    real_t t = mod1d->topbound == GRT_BOUND_RIGID ? 1.0 : 0.0;
+    if(mod1d->topbound == GRT_BOUND_HALFSPACE){
+        real_t ratio = cphase/mod1d->Vb[0];
+        t = mod1d->Rho[0]*GRT_SQUARE(mod1d->Vb[0])*sqrt((1.0 - ratio)*(1.0 + ratio));
+    }
+    for(size_t i = mod1d->topbound == GRT_BOUND_HALFSPACE ? 1 : 0; i < last; ++i){
         real_t C, S1, S2;
         delta_factors(cphase/mod1d->Vb[i], k*mod1d->Thk[i], &C, &S1, &S2);
         real_t mu = mod1d->Rho[i]*GRT_SQUARE(mod1d->Vb[i]);
@@ -95,11 +100,18 @@ static real_t fdm_love(const MODEL1D *mod1d, real_t omega, real_t cphase, size_t
         u = unew;
         t = tnew;
     }
+    if(mod1d->botbound == GRT_BOUND_RIGID){
+        if(count != NULL){
+            *count = nodes;
+        }
+        return u;
+    }
     real_t mu = mod1d->Rho[last]*GRT_SQUARE(mod1d->Vb[last]);
-    real_t s = sqrt((1.0 - cphase/mod1d->Vb[last])*(1.0 + cphase/mod1d->Vb[last]));
+    real_t s = mod1d->botbound == GRT_BOUND_HALFSPACE ?
+        sqrt((1.0 - cphase/mod1d->Vb[last])*(1.0 + cphase/mod1d->Vb[last])) : 0.0;
     real_t secular = t + mu*s*u;
     if(count != NULL){
-        // 半空间中至多再出现一个节点，其有无由增长项与界面位移的符号决定
+        // 自由底界面由应力符号修正计数，半空间由增长项符号修正计数
         bool negative_u = signbit(u == 0.0 ? t : u);
         if(negative_u != (signbit(secular) != 0)){
             ++nodes;
@@ -123,7 +135,7 @@ size_t grt_delta_love_count(const MODEL1D *mod1d, real_t omega, real_t cphase)
 }
 
 /**
- * 用 Fast Delta Matrix（Buchen and Ben-Hador, 1996）计算 Rayleigh 波久期函数，从自由表面向下递推五维向量
+ * 用 Fast Delta Matrix（Buchen and Ben-Hador, 1996）计算 Rayleigh 波久期函数，从顶界面向下递推五维向量
  * 使用 FDM 自身的幅值约定，仅保留传播因子的指数稳定缩放，不作逐层向量归一化
  *
  * @param[in]      mod1d        全固体模型
@@ -135,25 +147,37 @@ static real_t fdm_rayleigh(const MODEL1D *mod1d, real_t omega, real_t cphase)
 {
     size_t last = mod1d->n - 1;
     real_t k = omega/cphase;
-    // 自由表面条件保留原算法的 mu0^2 幅值因子
+    // 自由表面条件保留原算法中 mu0^2 幅值因子
     real_t t0 = 2.0 - GRT_SQUARE(cphase/mod1d->Vb[0]);
     real_t mu0 = mod1d->Rho[0]*GRT_SQUARE(mod1d->Vb[0]);
     real_t X[5] = {2.0*t0, -t0*t0, 0.0, 0.0, -4.0};
     for(size_t j = 0; j < 5; ++j){
         X[j] *= mu0*mu0;
     }
+    // 令 a、b 为 P 势及其无量纲导数，c、d 为 SV 势及其无量纲导数
+    // 用 ab 表示两组解的二阶子式，X 的分量依次为 ab、bd、bc、-ad、-ac，且 cd = -ab
+    // 自由条件为 2b-tc = ta-2d = 0，刚性条件为 a-d = b-c = 0
+    if(mod1d->topbound == GRT_BOUND_RIGID){
+        X[0] = 1.0;  X[1] = -1.0;  X[2] = 0.0;  X[3] = 0.0;  X[4] = -1.0;
+    } else if(mod1d->topbound == GRT_BOUND_HALFSPACE){
+        real_t r = sqrt((1.0 - cphase/mod1d->Va[0])*(1.0 + cphase/mod1d->Va[0]));
+        real_t s = sqrt((1.0 - cphase/mod1d->Vb[0])*(1.0 + cphase/mod1d->Vb[0]));
+        X[0] = 0.0;  X[1] = r*s;  X[2] = r;  X[3] = -s;  X[4] = -1.0;
+    }
+    // 顶部半空间的厚度不参与传播，但仍需转换至下一层的势函数坐标
     for(size_t i = 0; i < last; ++i){
+        real_t kh = mod1d->topbound == GRT_BOUND_HALFSPACE && i == 0 ? 0.0 : k*mod1d->Thk[i];
         real_t Ca, Cb, Sa1, Sa2, Sb1, Sb2;
-        real_t qa = delta_factors(cphase/mod1d->Va[i], k*mod1d->Thk[i], &Ca, &Sa1, &Sa2);
-        real_t qb = delta_factors(cphase/mod1d->Vb[i], k*mod1d->Thk[i], &Cb, &Sb1, &Sb2);
+        real_t qa = delta_factors(cphase/mod1d->Va[i], kh, &Ca, &Sa1, &Sa2);
+        real_t qb = delta_factors(cphase/mod1d->Vb[i], kh, &Cb, &Sb1, &Sb2);
         real_t exponent = qa + qb;
         real_t a0 = exponent < 50.0 ? exp(-exponent) : 0.0;
-        real_t eps = mod1d->Rho[i + 1]/mod1d->Rho[i];
-        real_t eta = 2.0*(GRT_SQUARE(mod1d->Vb[i]/cphase) - eps*GRT_SQUARE(mod1d->Vb[i + 1]/cphase));
+        // 有限底界面位于末行顶面，末行物性不参与计算，终止前保持当前层坐标
+        size_t next = i + 1 == last && mod1d->botbound != GRT_BOUND_HALFSPACE ? i : i + 1;
+        real_t eps = mod1d->Rho[next]/mod1d->Rho[i];
+        real_t eta = 2.0*(GRT_SQUARE(mod1d->Vb[i]/cphase) - eps*GRT_SQUARE(mod1d->Vb[next]/cphase));
         real_t a = eps + eta;
-        real_t ap = a - 1.0;
         real_t b = 1.0 - eta;
-        real_t bp = b - 1.0;
         // 先作 S、P 层内传播，再以密度比和速度参数转换到下一层
         real_t p1 = Cb*X[1] + Sb1*X[2];
         real_t p2 = Cb*X[3] + Sb1*X[4];
@@ -165,15 +189,27 @@ static real_t fdm_rayleigh(const MODEL1D *mod1d, real_t omega, real_t cphase)
         real_t q4 = Ca*p2 - Sa2*p1;
         // 不含传播函数的交叉项也必须乘同一个公共指数因子
         real_t x0 = X[0]*a0;
-        real_t y1 = a*q1 + ap*x0;
-        real_t y2 = ap*q2 + a*x0;
-        real_t z1 = bp*q1 + b*x0;
-        real_t z2 = b*q2 + bp*x0;
-        X[0] = bp*y1 + b*y2;
-        X[1] = a*y1 + ap*y2;
+        // 按 Ivansson (1998) 利用 a'=a-1、b'=b-1 重排，七处双乘法各省去一次乘法
+        real_t q1x = q1 + x0;
+        real_t q2x = q2 + x0;
+        real_t y1 = a*q1x - x0;
+        real_t y2 = a*q2x - q2;
+        real_t z1 = b*q1x - q1;
+        real_t z2 = b*q2x - x0;
+        real_t ysum = y1 + y2;
+        X[0] = b*ysum - y1;
+        X[1] = a*ysum - y2;
         X[2] = eps*q3;
         X[3] = eps*q4;
-        X[4] = bp*z1 + b*z2;
+        X[4] = b*(z1 + z2) - z1;
+    }
+    // 对自由底界面的应力、刚性底界面的位移分别取二阶行列式
+    if(mod1d->botbound == GRT_BOUND_FREE){
+        real_t t = 2.0 - GRT_SQUARE(cphase/mod1d->Vb[last - 1]);
+        return -4.0*t*X[0] - 4.0*X[1] - t*t*X[4];
+    }
+    if(mod1d->botbound == GRT_BOUND_RIGID){
+        return 2.0*X[0] + X[1] + X[4];
     }
     // 半空间衰减条件给出最终久期函数，不再换算至 RDM 的幅值约定
     real_t r = sqrt((1.0 - cphase/mod1d->Va[last])*(1.0 + cphase/mod1d->Va[last]));

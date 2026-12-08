@@ -85,7 +85,9 @@ typedef struct {
     real_t *cpar_zs;
     size_t *cpar_z_irefs;
 
-    EIGENV *eigv;     ///< （筛选后）不同频率的频散
+    real_t cmin;     ///< 原频散的相速度搜索下限
+    real_t cmax;     ///< 原频散的相速度搜索上限
+    EIGENV *eigv;    ///< （筛选后）不同频率的频散
     EIGENFN **eigfn;  // [nf][cnum]
 } EIGENFN_INFO;
 

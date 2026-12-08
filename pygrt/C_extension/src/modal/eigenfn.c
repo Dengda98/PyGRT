@@ -39,6 +39,24 @@ static void grt_potential_propagate_UpDown_Rayl(
     const MODEL1D_STATE *mstat, const size_t iy, const RT_MATRIX *M_RL,
     const cplx_t potRaylLove1[GRT_RAYL_DIM], cplx_t potRaylLove2[GRT_RAYL_DIM], cplx_t potRaylLove2_Up[GRT_RAYL_DIM])
 {
+    if(iy + 1 == mstat->mod1d->n && mstat->mod1d->botbound != GRT_BOUND_HALFSPACE){
+        cplx_t D[4][4], reflection[2][2], incoming[2], inverse[2][2], outgoing[2][2];
+        grt_get_layer_D(mstat, iy - 1, false, 1, D);
+        size_t row = mstat->mod1d->botbound == GRT_BOUND_FREE ? 2 : 0;
+        for(size_t j = 0; j < 2; ++j){
+            incoming[j] = potRaylLove1[j + 2]*exp(-mstat->k*mstat->mod1d->Thk[iy - 1]*
+                (j == 0 ? mstat->xa[iy - 1] : mstat->xb[iy - 1]));
+            for(size_t l = 0; l < 2; ++l){
+                inverse[j][l] = D[row + j][l];
+                outgoing[j][l] = -D[row + j][l + 2];
+            }
+        }
+        grt_cmat2x2_inv(inverse, inverse);
+        grt_cmat2x2_mul(inverse, outgoing, reflection);
+        grt_cmat2x1_mul(reflection, incoming, potRaylLove2_Up);
+        memcpy(potRaylLove2_Up + 2, incoming, sizeof(incoming));
+        return;
+    }
     RT_MATRIX *M = &(RT_MATRIX){};
     grt_reset_RT_matrix_PSV(M);
 
@@ -87,6 +105,11 @@ static void grt_potential_propagate_UpDown_Love(
     const MODEL1D_STATE *mstat, const size_t iy, const RT_MATRIX *M_RL,
     const cplx_t potRaylLove1[GRT_LOVE_DIM], cplx_t potRaylLove2[GRT_LOVE_DIM], cplx_t potRaylLove2_Up[GRT_LOVE_DIM])
 {
+    if(iy + 1 == mstat->mod1d->n && mstat->mod1d->botbound != GRT_BOUND_HALFSPACE){
+        potRaylLove2_Up[1] = potRaylLove1[1]*exp(-mstat->k*mstat->mod1d->Thk[iy - 1]*mstat->xb[iy - 1]);
+        potRaylLove2_Up[0] = (mstat->mod1d->botbound == GRT_BOUND_FREE ? 1.0 : -1.0)*potRaylLove2_Up[1];
+        return;
+    }
     RT_MATRIX *M = &(RT_MATRIX){};
     grt_reset_RT_matrix_SH(M);
 
@@ -225,15 +248,83 @@ void grt_get_mod_potential_Up_Down_Rayl(
     MODEL1D_STATE *mstat, const size_t iref, const cplx_t potRaylLove[GRT_RAYL_DIM], const cplx_t potRaylLoveUp[GRT_RAYL_DIM], 
     cplx_t (*mod_potRaylLove_Down)[GRT_RAYL_DIM], cplx_t (*mod_potRaylLove_Up)[GRT_RAYL_DIM])
 {
-    size_t nlay = mstat->mod1d->n;
+    MODEL1D *mod1d = mstat->mod1d;
+    bool top_free = mod1d->topbound == GRT_BOUND_FREE;
+    bool top_halfspace = mod1d->topbound == GRT_BOUND_HALFSPACE;
+    bool bottom_halfspace = mod1d->botbound == GRT_BOUND_HALFSPACE;
+    bool bottom_rigid = mod1d->botbound == GRT_BOUND_RIGID;
+    size_t nlay = mod1d->n;
 
     // 先置零
     memset(mod_potRaylLove_Down, 0, sizeof(cplx_t)*GRT_RAYL_DIM*nlay);
     memset(mod_potRaylLove_Up,   0, sizeof(cplx_t)*GRT_RAYL_DIM*nlay);
 
+    bool single_upper_halfspace = nlay == 2 && top_halfspace;
+    // 没有有限夹层时，直接匹配两个半空间的衰减势，或在上半空间底面施加有限边界
+    if(single_upper_halfspace){
+        cplx_t upper[4][4], lower[4][4], amplitude[4] = {0};
+        grt_get_layer_D(mstat, 0, false, 1, upper);
+        if(bottom_halfspace){
+            grt_get_layer_D(mstat, 1, false, 1, lower);
+            cplx_t match[4][4];
+            for(size_t j = 0; j < 4; ++j){
+                for(size_t l = 0; l < 2; ++l){
+                    match[j][l] = upper[j][l];
+                    match[j][l + 2] = -lower[j][l + 2];
+                }
+            }
+            real_t best = 0.0;
+            for(size_t omitted = 0; omitted < 4; ++omitted){
+                cplx_t trial[4];
+                real_t norm = 0.0;
+                for(size_t col = 0; col < 4; ++col){
+                    cplx_t minor[3][3];
+                    size_t r = 0;
+                    for(size_t j = 0; j < 4; ++j){
+                        if(j == omitted){
+                            continue;
+                        }
+                        size_t c = 0;
+                        for(size_t l = 0; l < 4; ++l){
+                            if(l != col){
+                                minor[r][c++] = match[j][l];
+                            }
+                        }
+                        ++r;
+                    }
+                    trial[col] = (col%2 == 0 ? 1.0 : -1.0)*(
+                        minor[0][0]*(minor[1][1]*minor[2][2] - minor[1][2]*minor[2][1]) -
+                        minor[0][1]*(minor[1][0]*minor[2][2] - minor[1][2]*minor[2][0]) +
+                        minor[0][2]*(minor[1][0]*minor[2][1] - minor[1][1]*minor[2][0]));
+                    norm += GRT_SQUARE(cabs(trial[col]));
+                }
+                if(norm > best){
+                    best = norm;
+                    memcpy(amplitude, trial, sizeof(amplitude));
+                }
+            }
+        } else {
+            size_t row = mod1d->botbound == GRT_BOUND_FREE ? 2 : 0;
+            amplitude[0] = -upper[row][1];
+            amplitude[1] =  upper[row][0];
+        }
+        real_t norm = 0.0;
+        for(size_t j = 0; j < 4; ++j){
+            norm += GRT_SQUARE(cabs(amplitude[j]));
+        }
+        for(size_t j = 0; j < 2; ++j){
+            mod_potRaylLove_Up[1][j] = amplitude[j]/sqrt(norm);
+            mod_potRaylLove_Down[1][j + 2] = amplitude[j + 2]/sqrt(norm);
+        }
+        return;
+    }
+
     // 赋值 iref 层的垂直波函数
     memcpy(&mod_potRaylLove_Down[iref][0], potRaylLove, sizeof(cplx_t)*GRT_RAYL_DIM);
-    memcpy(&mod_potRaylLove_Up[iref][0], potRaylLoveUp, sizeof(cplx_t)*GRT_RAYL_DIM);
+    bool last_finite_layer = iref + 2 == nlay && !bottom_halfspace;
+    bool free_rigid_layer = iref == 0 && top_free && bottom_rigid;
+    bool bottom_reference = last_finite_layer && !free_rigid_layer;
+    memcpy(&mod_potRaylLove_Up[bottom_reference ? nlay - 1 : iref][0], potRaylLoveUp, sizeof(cplx_t)*GRT_RAYL_DIM);
 
     // 计算 RD_RL, RU_FR 矩阵
     RT_MATRIX *Mall_FR = GRT_SAFE_CALLOC(nlay, sizeof(RT_MATRIX));
@@ -242,6 +333,9 @@ void grt_get_mod_potential_Up_Down_Rayl(
 
     // 向下传播
     for(size_t iy = iref+1; iy < nlay; ++iy){
+        if(bottom_reference && iy + 1 == nlay){
+            break;
+        }
         grt_potential_propagate_UpDown_Rayl(
             mstat, iy, &Mall_RL[iy], 
             mod_potRaylLove_Down[iy-1], mod_potRaylLove_Down[iy], mod_potRaylLove_Up[iy]);
@@ -268,6 +362,19 @@ void grt_get_mod_potential_Up_Down_Love(
     // 先置零
     memset(mod_potRaylLove_Down, 0, sizeof(cplx_t)*GRT_LOVE_DIM*nlay);
     memset(mod_potRaylLove_Up,   0, sizeof(cplx_t)*GRT_LOVE_DIM*nlay);
+
+    // 自由板层的常位移 SH 分支在所有层的垂直波数均为零，直接构造连续波场
+    bool constant_mode = mstat->mod1d->topbound == GRT_BOUND_FREE && mstat->mod1d->botbound == GRT_BOUND_FREE;
+    for(size_t layer = 0; layer + 1 < nlay; ++layer){
+        constant_mode = constant_mode && mstat->c_phase == mstat->mod1d->Vb[layer];
+    }
+    if(constant_mode){
+        for(size_t layer = 0; layer + 1 < nlay; ++layer){
+            mod_potRaylLove_Down[layer][1] = 1.0;
+            mod_potRaylLove_Up[layer + 1][0] = 1.0;
+        }
+        return;
+    }
 
     // 赋值 iref 层的垂直波函数
     memcpy(&mod_potRaylLove_Down[iref][0], potRaylLove, sizeof(cplx_t)*GRT_LOVE_DIM);
@@ -524,6 +631,12 @@ static void compute_shifted_group_sensitivity(const MODEL1D *mod1d, EIGENFN_INFO
 
     // 搜根会更新模型的参考频率，使用副本避免影响调用方或外层并行任务
     MODEL1D *shifted_model = grt_copy_mod1d(mod1d);
+    bool finite_model = mod1d->topbound != GRT_BOUND_HALFSPACE && mod1d->botbound != GRT_BOUND_HALFSPACE;
+    if(finite_model){
+        roots->manual_crange = true;
+        roots->cmin = result->cmin;
+        roots->cmax = result->cmax;
+    }
     grt_compute_eigenv(shifted_model, roots, false);
     EIGENFN_INFO *shifted = GRT_SAFE_CALLOC(1, sizeof(*shifted));
     grt_filter_eigenfn_info(0, NULL, false, result->nmode, result->modes, roots, shifted);
@@ -576,6 +689,8 @@ void grt_prepare_eigenfn_iref(MODEL1D *mod1d, EIGENFN_INFO *result, bool warn_mi
 
 void grt_compute_eigenfn(MODEL1D *mod1d, EIGENFN_INFO *result, const EIGENFN_OPTIONS *options)
 {
+    bool top_halfspace = mod1d->topbound == GRT_BOUND_HALFSPACE;
+    bool bottom_halfspace = mod1d->botbound == GRT_BOUND_HALFSPACE;
     if(options->kernel_dz < 0.0 || (options->nz > 0 && !options->zs)){
         GRTRaiseError("Invalid eigenfunction depth sampling.");
     }
@@ -598,13 +713,18 @@ void grt_compute_eigenfn(MODEL1D *mod1d, EIGENFN_INFO *result, const EIGENFN_OPT
         memcpy(result->zs, options->nz > 0 ? options->zs : mod1d->Dep, sizeof(real_t) * result->nz);
         size_t iref = 0;
         for(size_t iz = 0; iz < result->nz; ++iz){
-            if(result->zs[iz] < 0.0 || (iz > 0 && result->zs[iz] <= result->zs[iz - 1])){
+            bool above_surface = result->zs[iz] < 0.0 && !top_halfspace;
+            bool unordered_depth = iz > 0 && result->zs[iz] <= result->zs[iz - 1];
+            if(above_surface || unordered_depth){
                 GRTRaiseError("Eigenfunction depths must be nonnegative and strictly ascending.");
             }
             while(iref + 1 < NLAY && mod1d->Dep[iref + 1] <= result->zs[iz]){
                 ++iref;
             }
-            result->z_irefs[iz] = iref;
+            if(!bottom_halfspace && result->zs[iz] > mod1d->Dep[NLAY - 1] + 1e-10*GRT_MAX(1.0, mod1d->Dep[NLAY - 1])){
+                GRTRaiseError("Eigenfunction depth exceeds the finite bottom.");
+            }
+            result->z_irefs[iz] = !bottom_halfspace && iref == NLAY - 1 ? NLAY - 2 : iref;
         }
     }
 
@@ -632,7 +752,8 @@ void grt_compute_eigenfn(MODEL1D *mod1d, EIGENFN_INFO *result, const EIGENFN_OPT
                     result->cpar_z_irefs = GRT_SAFE_REALLOC(result->cpar_z_irefs, sizeof(size_t) * result->cpar_nz);
                     result->cpar_zs[iz] = mod1d->Dep[iy] + h;
                     result->cpar_z_irefs[iz] = iy;
-                    if(iy == NLAY - 1){
+                    bool halfspace_layer = iy == NLAY - 1 || (iy == 0 && top_halfspace);
+                    if(halfspace_layer){
                         break;
                     }
                 }

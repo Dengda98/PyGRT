@@ -22,6 +22,17 @@ grt eigenv -M../milrow -SR -G -X1+c3/5.5+i1 > secular.txt
 grt eigenv -M../seafloor2 -SR -X1+c3/4.5+i3 -T+u2 > /dev/null
 grt eigenv -M../milrow -SR -X1+c3/4.5 -T+u2 > secular_fixed_R.txt
 grt eigenv -M../milrow -SL -X1+c3/4.5 -T+u2 > secular_fixed_L.txt
+# 顶底边界组合，有限底界面位于模型末行顶面
+grt eigenv -M../milrow -BfF -SR -F0.5 -V0.5/8 -N2 -Cphase_ff.nc
+grt eigenv -M../milrow -BfR -SL -F0.5 -V0.5/8 -N2 -Cphase_fr.nc
+grt eigenv -M../milrow -BrF -SL -F0.5 -V0.5/8 -N2 -Cphase_rf.nc
+grt eigenv -M../milrow -BrR -SR -F0.5 -V0.5/8 -N2 -Cphase_rr.nc
+grt eigenv -M../milrow -BrH -SL -F0.5 -N2 -Cphase_rh.nc
+grt eigenv -M../milrow -BhF -SR -X0.5 -T+u1 > /dev/null
+grt eigenv -M../milrow -BhR -SL -X0.5 -T+u1 > /dev/null
+grt eigenv -M../milrow -BhH -SR -X0.5 -T+u1 > /dev/null
+grt eigenv -M../milrow -BfR -SR -X1 -V1/8 -T+u1 > /dev/null
+
 grt disp2asc -Cphase_R.nc -N > phase.txt
 grt disp2asc -Cphase_iref.nc -N > phase.txt
 grt disp2asc -Cphase_grt.nc -N > phase.txt
@@ -40,6 +51,24 @@ expect_fail grt disp2asc -Cphase_R.nc -Uphase_L.nc
 
 # 周期不可为零或负数
 expect_fail grt eigenv -M../milrow -SR -F0+p -Cphase_bad.nc
+
+# 两端均无半空间时必须指定相速度范围
+expect_fail grt eigenv -M../milrow -BfF -SR -F0.5 -Cphase_bad.nc
+# 不支持的边界条件
+expect_fail grt eigenv -M../milrow -Bx -SR -F0.5 -Cphase_bad.nc
+grt eigenv -M../milrow -BrH -G -SR -F0.5 -Cphase_rigid_grt.nc
+grt eigenv -M../milrow -BfF -G -SL -F0.5 -V1/8 -N2 -Cphase_plate_grt.nc
+grt eigenv -M../milrow -BhH -G -SR -X0.5 -V1/1.6 -T+u1 > /dev/null
+
+# 含液体层时不可显式指定边界条件，包括默认边界条件
+expect_fail grt eigenv -M../seafloor2 -BrH -SR -F0.5 -Cphase_bad.nc
+expect_fail grt eigenv -M../seafloor2 -BfH -SR -F0.5 -Cphase_bad.nc
+expect_fail grt eigenv -M../seafloor2 -BfH -G -SR -F0.5 -Cphase_bad.nc
+grt eigenv -M../milrow -BrH -I -SR -F0.5 -Cphase_rigid_iref.nc
+# 不可同时指定两处相速度范围
+expect_fail grt eigenv -M../milrow -SR -X1+c1/5 -V1/5
+# 相速度搜索上限必须大于下限
+expect_fail grt eigenv -M../milrow -SR -F0.5 -V5/1 -Cphase_bad.nc
 
 python -u test_eigenv.py
 

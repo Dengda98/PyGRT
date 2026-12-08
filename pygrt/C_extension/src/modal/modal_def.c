@@ -108,6 +108,8 @@ void grt_filter_eigenfn_info(
     eigfnmet->modes = GRT_SAFE_CALLOC(eigmet->nmode, sizeof(size_t));
     eigfnmet->eigv = GRT_SAFE_CALLOC(eigmet->nf, sizeof(EIGENV));
     eigfnmet->wtype = eigmet->wtype;
+    eigfnmet->cmin = eigmet->cmin;
+    eigfnmet->cmax = eigmet->cmax;
 
     const real_t *in_freqs = eigmet->freqs;
 
