@@ -1,0 +1,21 @@
+:author: 朱邓达
+:date: 2026-12-09
+
+(27) 海洋模型的频散与本征函数
+------------------------------------
+
+下载示例： :download:`ex27.tar.gz`
+
+本例采用 |ars2026| 表 1 的海洋模型（模型 2）。顶部为自由海面，前三层为海水，总厚度为 4 km，底部为固体半空间。
+计算 **6 Hz** 内 Rayleigh 波和 Love 波的相速度频散曲线，以及 6 Hz 处基阶至第 10 阶的位移本征函数。
+
+.. literalinclude:: ocean
+    :language: text
+
+.. figure:: dispersion.svg
+    :align: center
+
+    Rayleigh 波与 Love 波的相速度频散曲线。
+
+.. figure:: eigenfunctions.svg
+    :align: center
