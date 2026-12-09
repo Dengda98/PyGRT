@@ -29,7 +29,7 @@ EIGENV_INFO *grt_init_eigenv_info(size_t nf, const real_t *freqs, DISPER_TYPE wt
     result->nmode = nmode;
     result->wtype = wtype;
     result->use_opt = true;
-    // satol 和 cgap 留零，待确定实际方法及含液体回退后设置默认值
+    // satol 和 cgap 留零，待确定实际方法后设置默认值
     result->rtol = GRT_EIGENV_RTOL;
     result->vgap = GRT_EIGENV_VGAP;
     result->eigv = GRT_SAFE_CALLOC(nf, sizeof(EIGENV));
@@ -136,6 +136,7 @@ void grt_filter_eigenfn_info(
     idxs_modes = GRT_SAFE_REALLOC(idxs_modes, sizeof(size_t)*eigfnmet->nmode);
 
     // 筛选频率
+    const real_t freq_tol = 1e-8;  // Hz
     for(size_t iw = 0; iw < eigmet->nf; ++iw){
         bool match = false;
         
@@ -143,11 +144,11 @@ void grt_filter_eigenfn_info(
             match = true;
         }
         else if(def_freq_range){
-            match = (in_freqs[iw] >= freqs[0] && in_freqs[iw] <= freqs[1]);
+            match = (in_freqs[iw] >= freqs[0] - freq_tol && in_freqs[iw] <= freqs[1] + freq_tol);
         }
         else {
             size_t idx = grt_findClosest_real_t(freqs, nf, in_freqs[iw]);
-            match = (fabs(freqs[idx] - in_freqs[iw]) < 1e-8);
+            match = (fabs(freqs[idx] - in_freqs[iw]) < freq_tol);
         }
         
         if(! match) continue;

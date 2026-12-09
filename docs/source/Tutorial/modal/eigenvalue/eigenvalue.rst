@@ -12,10 +12,9 @@
 
 .. note::
 
-    自 v0.19.1 起，全固体模型中的 Rayleigh 波和 Love 波默认使用 Fast Delta Matrix（FDM）来定义久期函数 (|buchen1996|)。
+    自 v0.19.1 起，Rayleigh 波和 Love 波默认使用 Fast Delta Matrix（FDM）来定义久期函数 (|buchen1996|)。
     其中 Rayleigh 波使用自适应搜根（|ars2026|），Love 波则利用 Sturm-Liouville 理论，由位移节点计数确定区间内有几个零点，
     再用通用搜根算法定位零点。
-    含液体层的模型仍使用 GRT 久期函数。
 
 频散曲线上每个点对应的相速度被称为面波本征值。计算面波相速度频散曲线时，
 命令行中使用 :doc:`/Module/eigenv` 模块，Python 中对应 :meth:`PyModel1D.eigenv() <pygrt.pymod.PyModel1D.eigenv>`。

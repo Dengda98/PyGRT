@@ -90,9 +90,7 @@ printf("\n"
 "    Compute eigenfunctions, group velocity, energy integrals and \n"
 "    dispersion sensitivity based on eigenvalues of surface waves.\n"
 "\n"
-"    The 1-D model is stored in the dispersion result from \n"
-"    module `eigenv`, therefore this module will automatically\n"
-"    read the model from the nc file.\n"
+"    Read the model and boundaries from the `eigenv` phase-velocity file.\n"
 "\n\n"
 "Usage:\n"
 "---------------------------------------------------------------------\n"
@@ -164,7 +162,7 @@ printf("\n"
 /** 从命令行中读取选项，处理后记录到全局变量中 */
 static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     int opt;
-    while ((opt = getopt(argc, argv, ":C:N::F:U:K:W:sh" )) != -1) {
+    while ((opt = getopt(argc, argv, ":C:N::F:U:K:W:h" )) != -1) {
         switch (opt) {
             // 频散文件
             case 'C':
@@ -243,9 +241,11 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                         }
 
                         // 跳过零频
-                        if(nscan == 3){
-                            a1 = GRT_MAX(a1, df);
-                            a2 = GRT_MAX(a1, a2);
+                        if(nscan == 3 && a1 == 0.0){
+                            a1 = df;
+                            if(a1 > a2){
+                                GRTBadOptionError(F, "The range contains no positive samples.");
+                            }
                         }
                     }
 

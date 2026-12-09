@@ -40,6 +40,11 @@ static void grt_potential_propagate_UpDown_Rayl(
     const cplx_t potRaylLove1[GRT_RAYL_DIM], cplx_t potRaylLove2[GRT_RAYL_DIM], cplx_t potRaylLove2_Up[GRT_RAYL_DIM])
 {
     if(iy + 1 == mstat->mod1d->n && mstat->mod1d->botbound != GRT_BOUND_HALFSPACE){
+        if(mstat->mod1d->isLiquid[iy - 1]){
+            potRaylLove2_Up[2] = potRaylLove1[2]*exp(-mstat->k*mstat->mod1d->Thk[iy - 1]*mstat->xa[iy - 1]);
+            potRaylLove2_Up[0] = (mstat->mod1d->botbound == GRT_BOUND_FREE ? -1.0 : 1.0)*potRaylLove2_Up[2];
+            return;
+        }
         cplx_t D[4][4], reflection[2][2], incoming[2], inverse[2][2], outgoing[2][2];
         grt_get_layer_D(mstat, iy - 1, false, 1, D);
         size_t row = mstat->mod1d->botbound == GRT_BOUND_FREE ? 2 : 0;
@@ -252,7 +257,6 @@ void grt_get_mod_potential_Up_Down_Rayl(
     bool top_free = mod1d->topbound == GRT_BOUND_FREE;
     bool top_halfspace = mod1d->topbound == GRT_BOUND_HALFSPACE;
     bool bottom_halfspace = mod1d->botbound == GRT_BOUND_HALFSPACE;
-    bool bottom_rigid = mod1d->botbound == GRT_BOUND_RIGID;
     size_t nlay = mod1d->n;
 
     // 先置零
@@ -261,6 +265,11 @@ void grt_get_mod_potential_Up_Down_Rayl(
 
     bool single_upper_halfspace = nlay == 2 && top_halfspace;
     // 没有有限夹层时，直接匹配两个半空间的衰减势，或在上半空间底面施加有限边界
+    if(single_upper_halfspace && bottom_halfspace && mod1d->isLiquid[0] != mod1d->isLiquid[1]){
+        memcpy(mod_potRaylLove_Down[1], potRaylLove,   sizeof(cplx_t)*GRT_RAYL_DIM);
+        memcpy(mod_potRaylLove_Up[1],   potRaylLoveUp, sizeof(cplx_t)*GRT_RAYL_DIM);
+        return;
+    }
     if(single_upper_halfspace){
         cplx_t upper[4][4], lower[4][4], amplitude[4] = {0};
         grt_get_layer_D(mstat, 0, false, 1, upper);
@@ -322,8 +331,8 @@ void grt_get_mod_potential_Up_Down_Rayl(
     // 赋值 iref 层的垂直波函数
     memcpy(&mod_potRaylLove_Down[iref][0], potRaylLove, sizeof(cplx_t)*GRT_RAYL_DIM);
     bool last_finite_layer = iref + 2 == nlay && !bottom_halfspace;
-    bool free_rigid_layer = iref == 0 && top_free && bottom_rigid;
-    bool bottom_reference = last_finite_layer && !free_rigid_layer;
+    bool solid_reference = !mod1d->isLiquid[iref] && (iref == 0 || !mod1d->isLiquid[iref - 1]);
+    bool bottom_reference = last_finite_layer && solid_reference && !(iref == 0 && top_free);
     memcpy(&mod_potRaylLove_Up[bottom_reference ? nlay - 1 : iref][0], potRaylLoveUp, sizeof(cplx_t)*GRT_RAYL_DIM);
 
     // 计算 RD_RL, RU_FR 矩阵
@@ -363,13 +372,23 @@ void grt_get_mod_potential_Up_Down_Love(
     memset(mod_potRaylLove_Down, 0, sizeof(cplx_t)*GRT_LOVE_DIM*nlay);
     memset(mod_potRaylLove_Up,   0, sizeof(cplx_t)*GRT_LOVE_DIM*nlay);
 
-    // 自由板层的常位移 SH 分支在所有层的垂直波数均为零，直接构造连续波场
-    bool constant_mode = mstat->mod1d->topbound == GRT_BOUND_FREE && mstat->mod1d->botbound == GRT_BOUND_FREE;
-    for(size_t layer = 0; layer + 1 < nlay; ++layer){
-        constant_mode = constant_mode && mstat->c_phase == mstat->mod1d->Vb[layer];
+    // 仅在参考层所属固体区段内有 SH 波场，液体端面为零切应力
+    MODEL1D *model = mstat->mod1d;
+    size_t first = iref;
+    size_t end = iref + 1;
+    size_t nmaterial = model->botbound == GRT_BOUND_HALFSPACE ? nlay : nlay - 1;
+    while(first > 0 && !model->isLiquid[first - 1]){
+        --first;
+    }
+    while(end < nmaterial && !model->isLiquid[end]){
+        ++end;
+    }
+    bool constant_mode = (first > 0 || model->topbound == GRT_BOUND_FREE) && (end < nmaterial || model->botbound == GRT_BOUND_FREE);
+    for(size_t layer = first; layer < end; ++layer){
+        constant_mode = constant_mode && fabs(creal(mstat->c_phase) - model->Vb[layer]) <= GRT_EIGENV_DELTA_XTOL*fmax(1.0, model->Vb[layer]);
     }
     if(constant_mode){
-        for(size_t layer = 0; layer + 1 < nlay; ++layer){
+        for(size_t layer = first; layer < end; ++layer){
             mod_potRaylLove_Down[layer][1] = 1.0;
             mod_potRaylLove_Up[layer + 1][0] = 1.0;
         }
@@ -385,14 +404,14 @@ void grt_get_mod_potential_Up_Down_Love(
     grt_GRT_matrix_allLayer_Love(mstat, creal(mstat->k), Mall_RL, Mall_FR);
 
     // 向下传播
-    for(size_t iy = iref + 1; iy < nlay; ++iy){
+    for(size_t iy = iref + 1; iy < nlay && iy <= end; ++iy){
         grt_potential_propagate_UpDown_Love(
             mstat, iy, &Mall_RL[iy], 
             mod_potRaylLove_Down[iy-1], mod_potRaylLove_Down[iy], mod_potRaylLove_Up[iy]);
     }
 
     // 向上传播
-    for(size_t iy = iref; iy-- > 0;){
+    for(size_t iy = iref; iy-- > first;){
         grt_potential_propagate_DownUp_Love(
             mstat, iy, &Mall_FR[iy], 
             mod_potRaylLove_Down[iy], mod_potRaylLove_Down[iy+1], mod_potRaylLove_Up[iy+1]);
@@ -665,11 +684,8 @@ void grt_prepare_eigenfn_iref(MODEL1D *mod1d, EIGENFN_INFO *result, bool warn_mi
         return;
     }
     if(warn_missing){
-        GRTRaiseWarning(
-            "c_roots_iref (NetCDF variable 'ciref') has not been built; rebuilding it for the selected frequencies and modes. "
-            "These GRT reference-layer indices support stable eigenfunction propagation in complex 1D models. "
-            "To avoid rebuilding them across repeated runs of this module, add -I to eigenv; see 'grt eigenv -h'. "
-            "The input dispersion file is not modified.");
+        GRTRaiseWarning("Rebuilding missing GRT reference-layer indices (ciref) in memory for the selected frequencies and modes. "
+                        "Use eigenv -I to save them for later runs.");
     }
 
     // 每个频率独占模型状态，已存在的参考层无需重复建立
@@ -715,8 +731,11 @@ void grt_compute_eigenfn(MODEL1D *mod1d, EIGENFN_INFO *result, const EIGENFN_OPT
         for(size_t iz = 0; iz < result->nz; ++iz){
             bool above_surface = result->zs[iz] < 0.0 && !top_halfspace;
             bool unordered_depth = iz > 0 && result->zs[iz] <= result->zs[iz - 1];
-            if(above_surface || unordered_depth){
-                GRTRaiseError("Eigenfunction depths must be nonnegative and strictly ascending.");
+            if(above_surface){
+                GRTRaiseError("Negative eigenfunction depths require an upper halfspace.");
+            }
+            if(unordered_depth){
+                GRTRaiseError("Eigenfunction depths must be strictly ascending.");
             }
             while(iref + 1 < NLAY && mod1d->Dep[iref + 1] <= result->zs[iz]){
                 ++iref;

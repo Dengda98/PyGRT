@@ -20,6 +20,16 @@
 #include "grt/modal/secular.h"
 #include "grt/modal/energy.h"
 
+/** 有限层中 exp(-a*z) 的积分，声速处的零垂直波数取连续极限 */
+static cplx_t finite_exp_integral(cplx_t a, real_t h)
+{
+    cplx_t x = a*h;
+    if(cabs(x) < 1e-3){
+        return h*(1.0 - x*(0.5 - x*(1.0/6.0 - x*(1.0/24.0 - x/120.0))));
+    }
+    return (1.0 - exp(-x))/a;
+}
+
 /** 
  * 求解特定形式的积分, 用于求解 Rayleigh 能量积分的理论解
  * \int_0^H x^T * diag[E1(z), E2(z)] * M4x4 * diag[E1(z), E2(z)] * y dz，
@@ -46,12 +56,15 @@ static cplx_t _solve_typical_integral_Rayl(
     // 厚度 H 为负认作正无穷，由于exa=exb=0.0，res3和res4结果不受影响（均为0）
     cplx_t exa = (H>=0.0) ? exp(- k*H*xa) : 0.0;
     cplx_t exb = (H>=0.0) ? exp(- k*H*xb) : 0.0;
-    cplx_t ex2a = exa*exa;
-    cplx_t ex2b = exb*exb;
-    cplx_t exab = exa*exb;
-
     cplx_t a = k*xa;
     cplx_t b = k*xb;
+    cplx_t ia = H < 0.0 ? 0.5/a : finite_exp_integral(2.0*a, H);
+    cplx_t ib = H < 0.0 ? 0.5/b : finite_exp_integral(2.0*b, H);
+    cplx_t iab = H < 0.0 ? 1.0/(a + b) : finite_exp_integral(a + b, H);
+    cplx_t cross = 0.0;
+    if(H >= 0.0){
+        cross = creal(a) >= creal(b) ? exb*finite_exp_integral(a - b, H) : exa*finite_exp_integral(b - a, H);
+    }
 
     // 1, phi(-)^T * E1 * M11 * E1 * phi(-)
     c11 = M[0][0];    c12 = M[0][1];    
@@ -61,8 +74,8 @@ static cplx_t _solve_typical_integral_Rayl(
     y1 = potRaylLove[0];
     y2 = potRaylLove[1];
     cplx_t res1 = 
-           0.5*c11*x1*y1/a * (1.0 - ex2a) + 0.5*c22*x2*y2/b * (1.0 - ex2b)
-         + (c21*x2*y1 + c12*x1*y2)/(a + b) * (1.0 - exab);
+           c11*x1*y1*ia + c22*x2*y2*ib
+         + (c21*x2*y1 + c12*x1*y2)*iab;
 
     // 2, phi(+)^T * E2 * M22 * E2 * phi(+), 与 1 表达式一致
     c11 = M[2][2];    c12 = M[2][3];    
@@ -72,8 +85,8 @@ static cplx_t _solve_typical_integral_Rayl(
     y1 = potRaylLove[2];
     y2 = potRaylLove[3];
     cplx_t res2 = 
-           0.5*c11*x1*y1/a * (1.0 - ex2a) + 0.5*c22*x2*y2/b * (1.0 - ex2b)
-         + (c21*x2*y1 + c12*x1*y2)/(a + b) * (1.0 - exab);
+           c11*x1*y1*ia + c22*x2*y2*ib
+         + (c21*x2*y1 + c12*x1*y2)*iab;
 
     // 3, phi(-)^T * E1 * M12 * E2 * phi(+)
     c11 = M[0][2];    c12 = M[0][3];    
@@ -83,7 +96,7 @@ static cplx_t _solve_typical_integral_Rayl(
     y1 = potRaylLove[2];
     y2 = potRaylLove[3];
     cplx_t res3 = 
-          H*(c11*x1*y1*exa + c22*x2*y2*exb) + 1.0/(a-b) * (exb - exa) * (c12*x1*y2 + c21*x2*y1);
+          H*(c11*x1*y1*exa + c22*x2*y2*exb) + cross * (c12*x1*y2 + c21*x2*y1);
     
     // 4, phi(+)^T * E2 * M21 * E1 * phi(-), 与 3 表达式一致
     c11 = M[2][0];    c12 = M[2][1];    
@@ -93,7 +106,7 @@ static cplx_t _solve_typical_integral_Rayl(
     y1 = potRaylLove[0];
     y2 = potRaylLove[1];
     cplx_t res4 = 
-          H*(c11*x1*y1*exa + c22*x2*y2*exb) + 1.0/(a-b) * (exb - exa) * (c12*x1*y2 + c21*x2*y1);
+          H*(c11*x1*y1*exa + c22*x2*y2*exb) + cross * (c12*x1*y2 + c21*x2*y1);
     
     cplx_t res = res1 + res2 + res3 + res4;
     return res;
@@ -505,8 +518,10 @@ void grt_energy_integrals_Love(
             potRaylLove_bak[1] = mod_potRaylLove_Down[ziref][1];
         }
 
-        // 跳过液体层， Love 波无位移应力，不会为能量积分和敏感核有贡献
-        if(mstat->mod1d->isLiquid[ziref])  continue;
+        // 液体层和与模态隔离的固体区段内波场为零，包括恰处于临界波速的半空间
+        if(mstat->mod1d->isLiquid[ziref] || (potRaylLove_bak[0] == 0.0 && potRaylLove_bak[1] == 0.0)){
+            continue;
+        }
 
         if(eigfnmet->cpar_zs!=NULL){
             dz = (iz < cpar_nz-1)? eigfnmet->cpar_zs[iz+1] - eigfnmet->cpar_zs[iz] : -1.0;   // 这里负厚度用于表示正无穷

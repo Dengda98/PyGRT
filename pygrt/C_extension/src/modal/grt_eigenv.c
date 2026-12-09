@@ -108,24 +108,23 @@ static void free_Ctrl(GRT_MODULE_CTRL *Ctrl){
 static void print_help(){
 printf("\n"
 "[grt eigenv] %s\n\n", GRT_VERSION);printf(
-"    Compute eigenvalues (dispersion) of surface waves.\n"
-"    Both wave types use Fast Delta Matrix secular functions by default\n"
-"    in solid models. The default Love-wave search also uses\n"
-"    Sturm-Liouville node counts to determine how many zeros lie in each\n"
-"    interval, then refines the zeros of the same secular function.\n"
-"    Models with fluids use the GRT secular function.\n"
+"    Compute phase-velocity dispersion for Rayleigh and Love waves.\n"
+"    The default solver uses Fast Delta Matrix secular functions for both.\n"
+"    It finds Rayleigh-wave roots adaptively (Zhu et al., 2026) and uses\n"
+"    Sturm-Liouville node counts to isolate Love-wave roots before refining them.\n"
 "\n\n"
 "Usage:\n"
 "---------------------------------------------------------------------\n"
-"    grt eigenv -M<model> -C<path> -SR|L -F<f1>[/<f2>/<df>][+p]\n"
-"         [-N[<max_order>]] [-X<freq>[+c<cmin>/<cmax>][+i<iref>]] \n"
+"    grt eigenv -M<model> -SR|L\n"
+"         ( -C<path> -F<f1>[/<f2>/<df>][+p] | -X<freq>[+c<cmin>/<cmax>][+i<iref>] )\n"
+"         [-N[<max_order>]]\n"
 "         [-T[+t<tol>][+c<cgap>][+r<thrd>][+v<vgap>][+u<dc>]] \n"
 "         [-Bf|F|r|R|h|H] [-V<cmin>/<cmax>] [-G] [-I] [-P<nthreads>] [-s] [-h]\n"
 "\n\n"
 "Options:\n"
 "----------------------------------------------------------------\n"
-"    -M<model>    Filepath to 1D horizontally layered halfspace \n"
-"                 model. The model file has 6 columns: \n"
+"    -M<model>    Filepath to the 1D horizontally layered model.\n"
+"                 Qp and Qs may be omitted.\n"
 "\n"
 "         +-------+----------+----------+-------------+----+----+\n"
 "         | H(km) | Vp(km/s) | Vs(km/s) | Rho(g/cm^3) | Qp | Qs |\n"
@@ -162,7 +161,7 @@ printf("\n"
 "    -X<freq>[+c<cmin>/<cmax>][+i<iref>]\n"
 "                Output secular function samples at <freq> over [<cmin>, <cmax>].\n"
 "                Halfspace wave speeds limit the sampling range.\n"
-"                +i specifies a GRT reference layer. Add -G with +i for solid models.\n"
+"                +i specifies a zero-based model layer for GRT and requires -G.\n"
 "                Omit -F and -C.\n"
 "\n"
 "    -T[+t<tol>][+c<cgap>][+r<thrd>][+v<vgap>][+u<dc>] \n"
@@ -190,20 +189,18 @@ printf("\n"
 "                 f|F: Free boundary.\n"
 "                 r|R: Rigid boundary.\n"
 "                 h|H: Halfspace.\n"
-"                 Requires an all-solid model.\n"
 "\n"
 "    -V<cmin>/<cmax>\n"
 "                 Phase-velocity search range (km/s).\n"
-"                 Required when neither boundary is a halfspace.\n"
+"                 Required with two finite ends except for Love waves in fluid models.\n"
 
 "\n"
 "    -G           Use the GRT secular function for either wave type.\n"
-"                 Models with fluids automatically use GRT.\n"
 "\n"
 "    -I           Build and save GRT reference-layer indices (NetCDF ciref)\n"
 "                 for stable eigenfunction propagation in complex models.\n"
 "                 Only applies to optimized searches; GRT searches always\n"
-"                 save indices, including automatic fallback for fluids.\n"
+"                 save indices.\n"
 "                 Try the closest lower layer velocity first; use -T+r\n"
 "                 to control acceptance before falling back to a layer scan.\n"
 "                 eigenfn/modsum rebuild missing indices when needed.\n"
@@ -341,8 +338,12 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                         }
 
                         // 跳过零频
-                        a1 = GRT_MAX(a1, df);
-                        a2 = GRT_MAX(a1, a2);
+                        if(a1 == 0.0){
+                            a1 = df;
+                            if(a1 > a2){
+                                GRTBadOptionError(F, "The range contains no positive samples.");
+                            }
+                        }
                     }
                     
                     bool isperiod = false;
@@ -446,7 +447,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                                 break;
                             case 'c':
                                 if(1 != sscanf(token+1, "%lf", &p)){
-                                    GRTBadOptionError(T+k, "");
+                                    GRTBadOptionError(T+c, "");
                                 }
                                 Ctrl->T.cgap = pow(10, -p);
                                 break;
@@ -464,7 +465,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                                 break;
                             case 'u':
                                 if(1 != sscanf(token+1, "%lf", &p)){
-                                    GRTBadOptionError(T+v, "");
+                                    GRTBadOptionError(T+u, "");
                                 }
                                 Ctrl->T.uniform_dc = pow(10, -p);
                                 break;
@@ -514,16 +515,14 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     GRTCheckOptionSet(argc > 1);
     GRTCheckOptionActive(Ctrl, M);
     GRTCheckOptionActive(Ctrl, S);
-    if( ! Ctrl->X.active){
+    if(Ctrl->X.active && Ctrl->C.active){
+        GRTBadOptionError(X, "Cannot combine -X with -C.");
+    }
+    if(! Ctrl->X.active){
         GRTCheckOptionActive(Ctrl, C);
     }
     if(Ctrl->F.active + Ctrl->X.active != 1){
         GRTRaiseError("Need set and only set one of -F and -X. Use '-h' for help.\n");
-    }
-
-    // 设置 -X 时单独输出函数值
-    if(Ctrl->X.active){
-        Ctrl->s.active = false;
     }
 
     // 默认只找基阶
@@ -549,13 +548,6 @@ int eigenv_main(int argc, char **argv){
     // 频散模型没有震源和台站，不调用依赖虚拟层索引的边界设置函数
     mod1d->topbound = Ctrl->B.topbound;
     mod1d->botbound = Ctrl->B.botbound;
-    if(Ctrl->B.active){
-        for(size_t i = 0; i < mod1d->n; ++i){
-            if(mod1d->isLiquid[i]){
-                GRTBadOptionError(B, "Boundary options require an all-solid model.");
-            }
-        }
-    }
     if(Ctrl->V.active && Ctrl->X.manual_crange){
         GRTBadOptionError(V, "Cannot combine -V with -X+c.");
     }

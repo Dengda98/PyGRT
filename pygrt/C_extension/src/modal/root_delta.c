@@ -3,7 +3,7 @@
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2026-12
  *
- * 对全固体介质的 Rayleigh 波和 Love 波均使用 Fast Delta Matrix 久期函数搜根
+ * 对分层介质的 Rayleigh 波和 Love 波均使用 Fast Delta Matrix 久期函数搜根
  * Rayleigh 波默认用自适应采样确定含根区间
  * Love 波默认根据 Sturm-Liouville 理论，通过位移节点计数划分含根区间，再对同一久期函数定位零点
  */
@@ -288,7 +288,7 @@ static void delta_love_interval(DELTA_SEARCH *search,
 }
 
 /**
- * 对完整模型的 Fast Delta Matrix 久期函数搜根
+ * 对给定频率的 Fast Delta Matrix 久期函数搜根
  * 按设置选择固定采样或五点自适应采样，Love 波在默认搜根模式下用零点计数划分含根区间
  *
  * @param[in,out]  mstat        当前频率的模型状态，累计函数计算次数
@@ -303,21 +303,20 @@ static size_t delta_search_model(MODEL1D_STATE *mstat, const EIGENV_INFO *eigmet
     size_t last = mod1d->n - 1;
     real_t lo = eigmet->cmin;
     real_t hi = eigmet->cmax;
-    if(mod1d->topbound == GRT_BOUND_HALFSPACE){
-        hi = GRT_MIN(hi, mod1d->Vb[0]);
-        if(eigmet->wtype == GRT_DISPERSION_RAYL){
-            hi = GRT_MIN(hi, mod1d->Va[0]);
-        }
-    }
-    if(mod1d->botbound == GRT_BOUND_HALFSPACE){
-        hi = GRT_MIN(hi, mod1d->Vb[last]);
-        if(eigmet->wtype == GRT_DISPERSION_RAYL){
-            hi = GRT_MIN(hi, mod1d->Va[last]);
+    // 搜索范围已按当前介质或 SH 固体区段裁剪，半空间临界速度取衰减侧
+    for(size_t end = 0; end < 2; ++end){
+        if((end == 0 ? mod1d->topbound : mod1d->botbound) == GRT_BOUND_HALFSPACE){
+            size_t i = end == 0 ? 0 : last;
+            real_t speed = mod1d->isLiquid[i] ? mod1d->Va[i] : mod1d->Vb[i];
+            hi = fmin(hi, speed);
+            if(eigmet->wtype == GRT_DISPERSION_RAYL){
+                hi = fmin(hi, mod1d->Va[i]);
+            }
         }
     }
     hi = nextafter(hi, 0.0);
     if(lo <= 0.0){
-        lo = mod1d->Vb[0]*1e-3;
+        lo = (mod1d->isLiquid[0] ? mod1d->Va[0] : mod1d->Vb[0])*1e-3;
     }
     if(lo >= hi){
         return 0;
@@ -351,17 +350,26 @@ static size_t delta_search_model(MODEL1D_STATE *mstat, const EIGENV_INFO *eigmet
         // 累计计数之差给出搜索范围内的根数，同步保留端点的久期函数值供 Brent 使用
         size_t low_count, high_count;
         real_t fa = delta_love_evaluate(&search, lo, &low_count);
+        bool root_at_lo = fa == 0.0;
+        real_t left = lo;
+        if(root_at_lo){
+            left = nextafter(lo, hi);
+            fa = delta_love_evaluate(&search, left, &low_count);
+        }
         real_t fb = delta_love_evaluate(&search, hi, &high_count);
         if(high_count < low_count){
             GRTRaiseError("Love-wave node count decreases across the search range.");
         }
-        search.capacity = high_count - low_count;
+        search.capacity = high_count - low_count + root_at_lo;
         if(eigmet->nmode > 0){
             search.capacity = GRT_MIN(search.capacity, eigmet->nmode);
         }
         if(search.capacity > 0){
             *roots = GRT_SAFE_REALLOC(*roots, search.capacity*sizeof(**roots));
-            delta_love_interval(&search, lo, fa, low_count, hi, fb, high_count);
+            if(root_at_lo){
+                delta_love_append(&search, lo);
+            }
+            delta_love_interval(&search, left, fa, low_count, hi, fb, high_count);
         }
         return search.n;
     }
@@ -438,11 +446,11 @@ static size_t delta_search_model(MODEL1D_STATE *mstat, const EIGENV_INFO *eigmet
 }
 
 /**
- * 仅对完整模型搜根，按需选择适合后续本征函数计算的参考层
+ * 在给定频率下搜根，按需选择适合后续本征函数计算的参考层
  *
  * @param[in,out]  mstat        当前频率的模型状态，累计函数计算次数
  * @param[in]      options      搜根设置
- * @param[out]     eigv         完整模型的结果
+ * @param[out]     eigv         当前频率的本征值
  */
 void grt_delta_roots_single_freq(MODEL1D_STATE *mstat, const EIGENV_INFO *options, EIGENV *eigv)
 {

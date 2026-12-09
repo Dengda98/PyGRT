@@ -123,12 +123,9 @@ printf("\n"
 "[grt modsum] %s\n\n", GRT_VERSION);printf(
 "    Compute the surface-wave Green's Functions using the Modal Summation.\n"
 "\n"
-"    The 1-D model is stored in the dispersion result from \n"
-"    module `eigenv`, therefore this module will automatically\n"
-"    read the model from the nc file.\n"
+"    Read the model and boundaries from the eigenv phase-velocity file.\n"
 "\n"
-"    To apply IFFT, `eigenv` must use the form of -F<f1>/<f2>/<df>\n"
-"    to define the equidistant frequency points.\n"
+"    Use equidistant frequency points in eigenv, for example -F0/<fmax>/<df>.\n"
 "\n\n"
 "Usage:\n"
 "---------------------------------------------------------------------\n"
@@ -236,7 +233,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     Ctrl->G.doDC = GRT_GREENFN_G_DC;
 
     int opt;
-    while ((opt = getopt(argc, argv, ":C:N::F:D:O:E:R:G:W:P:esh" )) != -1) {
+    while ((opt = getopt(argc, argv, ":C:N::F:D:O:E:R:G:W:P:eh" )) != -1) {
         switch (opt) {
             // 频散文件
             case 'C':
@@ -473,13 +470,12 @@ static void compute_modsum_one(
     }
 
     // 当震源位于液体层中时，仅允许计算爆炸源对应的格林函数
-    // 程序结束前会输出对应警告
     if(mod1d->isLiquid[mod1d->isrc]){
         Ctrl->G.doHF = Ctrl->G.doVF = Ctrl->G.doDC = false;
     }
 
     // FFT需要的参数，包括零频和区域外的（从原频散文件确定，因此本模块中 -F 的作用仅用于筛选频段）
-    real_t fft_df = eigmet->freqs[1] - eigmet->freqs[0];
+    real_t fft_df = eigmet->freqs[0];
     size_t fft_nf = eigmet->nf + 1; // + 1 是为零频
     size_t fft_nt = 2*(fft_nf - 1);
     real_t fft_dt = 0.5 / eigmet->freqs[eigmet->nf-1];
@@ -569,13 +565,6 @@ static void compute_modsum_one(
         &refhead, grn, travtPS, begintimes, outputdirs, fh,
         validChnls, true, Ctrl->G.doEX, Ctrl->G.doVF, Ctrl->G.doHF, Ctrl->G.doDC);
 
-    // 输出警告：当震源位于液体层中时，仅允许计算爆炸源对应的格林函数
-    if(mod1d->isLiquid[mod1d->isrc]){
-        GRTRaiseWarning(
-            "The source is located in the liquid layer, "
-            "therefore only the Green's Funtions for the Explosion source will be computed.\n");
-    }
-
     // 释放内存
     for(size_t ir = 0; ir < Ctrl->R.nr; ++ir){
         GRT_SAFE_FREE_PTR(outputdirs[ir]);
@@ -601,6 +590,19 @@ int modsum_main(int argc, char **argv){
     EIGENV_INFO *eigmet = GRT_SAFE_CALLOC(1, sizeof(EIGENV_INFO));
     grt_read_dispersion(Ctrl->C.s_filepath, eigmet, &mod1d);
 
+    // 频散文件的正频率点必须依次对应 FFT 网格上的 df, 2*df, ...
+    if(eigmet->nf < 2){
+        GRTRaiseError("Generate the input dispersion with equidistant frequency points using eigenv -F0/<fmax>/<df>.");
+    }
+    real_t df = eigmet->freqs[0];
+    for(size_t iw = 0; iw < eigmet->nf; ++iw){
+        real_t expected = (iw + 1)*df;
+        real_t tolerance = 1e-8*df;
+        if(!(df > 0.0 && fabs(eigmet->freqs[iw] - expected) <= tolerance)){
+            GRTRaiseError("Input frequencies must be evenly spaced starting at df. Use eigenv -F0/<fmax>/<df>.");
+        }
+    }
+
     // 仅筛选一次，多个深度组合复用同一份频散和按需建立的 GRT 参考层
     EIGENFN_INFO *eigfnmet = GRT_SAFE_CALLOC(1, sizeof(EIGENFN_INFO));
     grt_filter_eigenfn_info(
@@ -608,12 +610,8 @@ int modsum_main(int argc, char **argv){
         Ctrl->N.nmode, Ctrl->N.modes, eigmet, eigfnmet);
     eigfnmet->cpar_nz = mod1d->n;
 
-    // 模态叠加要求至少两个频点，且原频散文件以 -F0/fmax/df 定义等间隔频率
-    if(eigfnmet->nf <= 1){
-        GRTRaiseError("Modal summation need at least two sampled freqs, but only found %zu.\n", eigfnmet->nf);
-    }
-    if(fabs(2.0*eigmet->freqs[0] - eigmet->freqs[1]) > 1e-8){
-        GRTRaiseError("Modal summation need dispersion file generated like `grt eigenv -F0/fmax/df`.\n");
+    if(eigfnmet->nf == 0){
+        GRTRaiseError("No frequencies from the input dispersion file match the requested range.");
     }
 
     eigfnmet->eigfn = GRT_SAFE_CALLOC(eigfnmet->nf, sizeof(EIGENFN *));

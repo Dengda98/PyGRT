@@ -35,7 +35,7 @@ typedef struct {
     size_t nmode;
     size_t *modes;
     DISPER_TYPE wtype;
-    bool use_opt;    ///< 使用 Fast Delta Matrix 久期函数搜根，含液体模型自动回退到 GRT
+    bool use_opt;    ///< 使用 Fast Delta Matrix 久期函数搜根
     bool build_iref; ///< 优化算法是否补建 GRT 参考层，默认不补建；GRT 搜根时自动置为 true
     bool print_sec;  ///< 仅打印单一频率的 GRT 久期函数或 Fast Delta Matrix 久期函数
 

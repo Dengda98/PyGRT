@@ -56,8 +56,8 @@ with raises(ValueError):
 # 不可设置不支持的搜根控制参数
 with raises(ValueError):
     model.eigenv(wtype="R", freqs=0.5, phase_path="phase_bad.nc", ctrl_kw={"bad": 1})
-# 全固体模型指定参考层时需要使用 GRT
-with raises(RuntimeError):
+# 指定参考层时必须设置 use_opt=False
+with raises(ValueError):
     model.eigenv(wtype="R", secular_freq=1, cmin=3, cmax=5.5, iref=1)
 
 # cmin 和 cmax 需要同时提供
@@ -71,12 +71,6 @@ with raises(RuntimeError):
 pygrt.PyModel1D(modelpath="../seafloor2", topbound="free", botbound="halfspace").eigenv(
     wtype="R", freqs=0.5, phase_path="phase_fluid_default.nc", use_opt=False)
 
-# 含液体层时不可使用非默认边界条件
-with raises(RuntimeError):
-    pygrt.PyModel1D(modelpath="../seafloor2", topbound="rigid").eigenv(wtype="R", freqs=0.5, phase_path="phase_bad.nc")
-with raises(RuntimeError):
-    pygrt.PyModel1D(modelpath="../seafloor2", topbound="rigid").eigenv(
-        wtype="R", freqs=0.5, phase_path="phase_bad.nc", use_opt=False)
 
 for path in Path(".").glob("phase_*.nc"):
     path.unlink()

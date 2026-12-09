@@ -340,9 +340,8 @@ class PyModel1D:
         to print secular function samples. Omit ``freqs``, ``periods`` and
         ``phase_path`` in this mode.
         Boundary conditions follow ``topbound`` and ``botbound`` in the constructor.
-        Nondefault boundary settings require solid layers.
         A finite bottom lies at the top of the last model row; that row's material is ignored.
-        A top halfspace ignores the first row's thickness.
+        With an upper halfspace, the first row's thickness locates its lower interface.
         Search control ``vgap`` applies only to GRT.
         ``thrd`` also controls reference-layer acceptance with ``build_iref``.
         All arguments must be passed by keyword.
@@ -360,26 +359,24 @@ class PyModel1D:
                                    modes as possible. Mutually exclusive with
                                    ``max_order``.
         :param    use_opt:         Use Fast Delta Matrix secular functions for both
-                                   Rayleigh and Love waves in solid models (default true).
+                                   Rayleigh and Love waves (default true).
                                    By default, the Love-wave search also uses
                                    Sturm-Liouville node counts to determine how many zeros
                                    lie in each interval, then refines the zeros of the same
                                    secular function.
-                                   False selects the GRT secular function, which is also
-                                   used automatically for models containing fluids.
+                                   False selects the GRT secular function.
         :param    build_iref:      Build and save GRT reference-layer indices (CLI ``-I``,
                                    NetCDF ``ciref``) for optimized searches. Default false.
-                                   GRT searches always save indices, including automatic
-                                   fallback for fluids. Enable this for optimized searches
-                                   to avoid rebuilding indices in repeated eigenfn/modsum runs.
+                                   GRT searches always save indices. Enable this for optimized
+                                   searches to avoid rebuilding indices in repeated eigenfn/modsum runs.
         :param    secular_freq:    Debug frequency in Hz. When set, pass ``-X``
                                    instead of ``-F`` and ``-C``.
         :param    cmin:            Lower phase-velocity search bound in km/s.
         :param    cmax:            Upper phase-velocity search bound in km/s.
-                                   Required with ``cmin`` when neither boundary is a halfspace.
+                                   Required with ``cmin`` for two finite ends, except for Love waves in fluid models.
                                    Halfspace boundaries limit the range to trapped modes.
-        :param    iref:            Reference layer for GRT secular-function output. Set ``use_opt=False``
-                                   for solid models. Models containing fluids already use GRT.
+        :param    iref:            Zero-based model layer for GRT secular-function output.
+                                   Requires ``secular_freq`` and ``use_opt=False``.
         :param    ctrl_kw:         Optional dict of search-control parameters
                                    for ``-T``. Allowed keys are ``tol``,
                                    ``cgap``, ``thrd``, ``vgap`` and ``dc``.
@@ -478,6 +475,8 @@ class PyModel1D:
             if secular_freq <= 0.0:
                 raise ValueError("secular_freq must be positive.")
             if iref is not None:
+                if use_opt:
+                    raise ValueError("iref requires use_opt=False.")
                 iref = _normalize_integer(iref, "iref")
         else:
             if phase_path is None:
