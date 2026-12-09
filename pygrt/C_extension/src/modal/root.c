@@ -248,7 +248,7 @@ static bool check_fit(
 
 static void grt_adaptive_step_secular_roots(
     MODEL1D_STATE *mstat, EIGENV_INFO *eigmet, EIGENV *eigv, const size_t iref,
-    const real_t *cpred, const size_t npred)
+    const real_t *cpred, const size_t npred, size_t first_layer)
 {
     MODEL1D physical = *mstat->mod1d;
     if(physical.botbound != GRT_BOUND_HALFSPACE){
@@ -290,8 +290,12 @@ static void grt_adaptive_step_secular_roots(
     real_t cmax = cpred[npred - 1];
 
     // 记录第一个值
-    if(eigmet->print_sec){
-        fprintf(stdout, "# iref=%zu, f=%f, tol=%e, c1=%f, c2=%f\n", iref, creal(mstat->omega)/PI2, eigmet->satol, cmin, cmax);
+    if(eigmet->print_sec && cmin <= cmax){
+        if(stack.size == 0){
+            Citv.x3[0] = cmin;
+            grt_secular_function(mstat, cmin, iref, eigmet->wtype, &Citv.F3[0]);
+        }
+        fprintf(stdout, "# iref=%zu, f=%f, tol=%e, c1=%f, c2=%f\n", first_layer + iref, creal(mstat->omega)/PI2, eigmet->satol, cmin, cmax);
         fprintf(stdout, "%.16e %.16e %.16e \n", Citv.x3[0], GRT_CMPLX_SPLIT(Citv.F3[0]));
     }
 
@@ -448,7 +452,7 @@ static void grt_adaptive_step_secular_roots(
 
 static void grt_fixed_step_secular_roots(
     MODEL1D_STATE *mstat, EIGENV_INFO *eigmet, EIGENV *eigv, const size_t iref, 
-    const real_t *cpred, const size_t npred)
+    const real_t *cpred, const size_t npred, size_t first_layer)
 {
     MODEL1D physical = *mstat->mod1d;
     if(physical.botbound != GRT_BOUND_HALFSPACE){
@@ -461,6 +465,9 @@ static void grt_fixed_step_secular_roots(
     }
     real_t cmin = GRT_MAX(cbegin, cpred[0]);
     real_t cmax = cpred[npred-1];
+    if(cmin > cmax){
+        return;
+    }
     real_t dc = eigmet->uniform_dc;
 
     cplx_t root_sec = -1.0;
@@ -468,17 +475,22 @@ static void grt_fixed_step_secular_roots(
 
     real_t c3[3] = {0};
     cplx_t f3[3] = {0};
-    for(int i = 0; i < 2; ++i){
-        c3[i] = cmin + dc*i;
-        grt_secular_function(mstat, c3[i], iref, eigmet->wtype, &f3[i]);
-    }
-    c3[2] = c3[1] + dc;
+    c3[0] = cmin;
+    grt_secular_function(mstat, c3[0], iref, eigmet->wtype, &f3[0]);
 
     if(eigmet->print_sec){
-        fprintf(stdout, "# iref=%zu, f=%f, dc=%e, c1=%f, c2=%f\n", iref, creal(mstat->omega)/PI2, eigmet->uniform_dc, cmin, cmax);
+        fprintf(stdout, "# iref=%zu, f=%f, dc=%e, c1=%f, c2=%f\n", first_layer + iref, creal(mstat->omega)/PI2, eigmet->uniform_dc, cmin, cmax);
         fprintf(stdout, "%.16e %.16e %.16e \n", c3[0], GRT_CMPLX_SPLIT(f3[0]));
+    }
+    c3[1] = cmin + dc;
+    if(c3[1] > cmax){
+        return;
+    }
+    grt_secular_function(mstat, c3[1], iref, eigmet->wtype, &f3[1]);
+    if(eigmet->print_sec){
         fprintf(stdout, "%.16e %.16e %.16e \n", c3[1], GRT_CMPLX_SPLIT(f3[1]));
     }
+    c3[2] = c3[1] + dc;
     
     while(c3[2] < cmax) {
         grt_secular_function(mstat, c3[2], iref, eigmet->wtype, &f3[2]);
@@ -542,7 +554,7 @@ static void grt_fixed_step_secular_roots(
 // 搜索零点的函数指针
 typedef void (*SearchFunc)(
     MODEL1D_STATE *mstat, EIGENV_INFO *eigmet, EIGENV *eigv, const size_t iref, 
-    const real_t *cpred, const size_t npred);
+    const real_t *cpred, const size_t npred, size_t first_layer);
 
 /** 根据 Fan et al. (2007) 的公式估计根数 */
 real_t grt_get_approx_nroots(const MODEL1D *mod1d, const real_t freq, DISPER_TYPE wtype, const real_t cphase)
@@ -674,7 +686,7 @@ static real_t grt_halfspace_Scholte_croot(const MODEL1D_STATE *mstat, const size
 
 
 /** 将对单个频率的处理包装成函数，方便被其它函数并行调用 */
-static void get_secular_roots_single_freq(MODEL1D_STATE *mstat, EIGENV_INFO *eigmet, EIGENV *eigv, SearchFunc searchfunc)
+static void get_secular_roots_single_freq(MODEL1D_STATE *mstat, EIGENV_INFO *eigmet, EIGENV *eigv, SearchFunc searchfunc, size_t first_layer)
 {
     MODEL1D *mod1d = mstat->mod1d;
     DISPER_TYPE wtype = eigmet->wtype;
@@ -748,24 +760,28 @@ static void get_secular_roots_single_freq(MODEL1D_STATE *mstat, EIGENV_INFO *eig
                         iref_liquid++;
                     }
                     real_t target = grt_halfspace_Scholte_croot(mstat, iref_liquid, iref_solid);
-                    cpred = GRT_SAFE_REALLOC(cpred, sizeof(real_t)*(npred+2));
-                    grt_insertOrdered(cpred, &npred, npred+1, &target, sizeof(real_t), true, grt_compare_real_t);
-                    target *= 0.95;
-                    grt_insertOrdered(cpred, &npred, npred+1, &target, sizeof(real_t), true, grt_compare_real_t);
+                    for(size_t j = 0; j < 2; ++j){
+                        if(target > cmin && target < cmax){
+                            cpred = GRT_SAFE_REALLOC(cpred, sizeof(real_t)*(npred+1));
+                            grt_insertOrdered(cpred, &npred, npred+1, &target, sizeof(real_t), true, grt_compare_real_t);
+                        }
+                        target *= 0.95;
+                    }
                 }
             }
         }
     }
 
-    // 两端自由且所有有限层的 Vs 相同时，常位移 SH 基阶精确位于介质波速
-    // 该分支不适用避开介质波速的普通搜根规则
-    if(search_roots && love_wave && free_plate){
-        real_t velocity = mod1d->Vb[0];
-        bool constant_vs = velocity > 0.0;
-        for(size_t layer = 1; layer + 1 < mod1d->n; ++layer){
-            constant_vs = constant_vs && mod1d->Vb[layer] == velocity;
+    // 自由 SH 板的常位移或刚壁声学层的常压力模态恰好位于介质波速
+    bool acoustic_plate = wtype == GRT_DISPERSION_RAYL && mod1d->topbound == GRT_BOUND_RIGID && mod1d->botbound == GRT_BOUND_RIGID;
+    if(search_roots && ((love_wave && free_plate) || acoustic_plate)){
+        const real_t *speed = love_wave ? mod1d->Vb : mod1d->Va;
+        real_t velocity = speed[0];
+        bool constant = true;
+        for(size_t layer = 0; layer + 1 < mod1d->n; ++layer){
+            constant = constant && speed[layer] == velocity && (love_wave || mod1d->isLiquid[layer]);
         }
-        if(constant_vs && velocity >= eigmet->cmin && velocity <= eigmet->cmax){
+        if(constant && velocity >= eigmet->cmin && velocity <= eigmet->cmax){
             eigv->c_roots = GRT_SAFE_MALLOC(sizeof(real_t));
             eigv->c_roots_iref = GRT_SAFE_CALLOC(1, sizeof(size_t));
             eigv->c_roots[0] = velocity;
@@ -775,7 +791,7 @@ static void get_secular_roots_single_freq(MODEL1D_STATE *mstat, EIGENV_INFO *eig
 
     // 如果手动指定了 iref， 则直接调用
     if(eigmet->manual_iref){
-        searchfunc(mstat, eigmet, eigv, eigmet->iref, cpred, npred);
+        searchfunc(mstat, eigmet, eigv, eigmet->iref, cpred, npred, first_layer);
         goto FINISH;
     }
 
@@ -791,7 +807,7 @@ static void get_secular_roots_single_freq(MODEL1D_STATE *mstat, EIGENV_INFO *eig
 
     // 单独讨论首层
     if(eigmet->wtype == GRT_DISPERSION_RAYL){
-        searchfunc(mstat, eigmet, eigv, first_reference, cpred, npred);
+        searchfunc(mstat, eigmet, eigv, first_reference, cpred, npred, first_layer);
         searched_bottom = first_reference + 2 == nlay;
     } 
     else if(eigmet->wtype == GRT_DISPERSION_LOVE){
@@ -800,10 +816,10 @@ static void get_secular_roots_single_freq(MODEL1D_STATE *mstat, EIGENV_INFO *eig
         for(iref = first_reference; iref < nlay; ++iref){
             if(! isLiquid[iref])  break;
         }
-        if(iref == nlay - 1){
+        if(iref >= nlay){
             GRTRaiseError("Love wave can't exist in the model with full liquid.");
         }
-        searchfunc(mstat, eigmet, eigv, iref, cpred, npred);
+        searchfunc(mstat, eigmet, eigv, iref, cpred, npred, first_layer);
         searched_bottom = iref + 2 == nlay;
     }
     else {
@@ -837,27 +853,26 @@ static void get_secular_roots_single_freq(MODEL1D_STATE *mstat, EIGENV_INFO *eig
         else if((il1 ^ il2) == 1)  match = true;
 
         if(match){
-            searchfunc(mstat, eigmet, eigv, iref, cpred, npred);
+            searchfunc(mstat, eigmet, eigv, iref, cpred, npred, first_layer);
             searched_bottom = searched_bottom || iref + 2 == nlay;
         }
     }
 
     // 有限底界面还可支持底面局域模态，即使该层并非低速层也需要搜索
     if(mod1d->botbound == GRT_BOUND_FREE && !searched_bottom){
-        searchfunc(mstat, eigmet, eigv, nlay - 2, cpred, npred);
+        searchfunc(mstat, eigmet, eigv, nlay - 2, cpred, npred, first_layer);
     }
 
-    // TODO
-    // 对于液固界面这类特殊情况，模型底层的久期函数也得考虑
-    // 目前临时的一个方法是在创建模型文件时为底层再添加一层物性相同的层
-    // 从而不会跳过“底层”的久期函数
+    if(wtype == GRT_DISPERSION_RAYL && mod1d->botbound == GRT_BOUND_HALFSPACE && nlay > 1 && isLiquid[nlay - 1] != isLiquid[nlay - 2]){
+        searchfunc(mstat, eigmet, eigv, nlay - 1, cpred, npred, first_layer);
+    }
 
 FINISH:
     GRT_SAFE_FREE_PTR(cpred);
 }
 
 
-void grt_get_secular_roots(MODEL1D *mod1d, EIGENV_INFO *eigmet, const bool print_progressbar)
+static void search_model(MODEL1D *mod1d, EIGENV_INFO *eigmet, const bool print_progressbar, size_t first_layer)
 {
     real_t *freqs = eigmet->freqs;
     size_t nf = eigmet->nf;
@@ -873,16 +888,8 @@ void grt_get_secular_roots(MODEL1D *mod1d, EIGENV_INFO *eigmet, const bool print
     bool bottom_halfspace = mod1d->botbound == GRT_BOUND_HALFSPACE;
     bool default_boundary = mod1d->topbound == GRT_BOUND_FREE && bottom_halfspace;
     bool use_opt = eigmet->use_opt;
-    size_t nmaterial = bottom_halfspace ? mod1d->n : mod1d->n - 1;
-    for(size_t i = 0; i < nmaterial; ++i){
-        use_opt = use_opt && !mod1d->isLiquid[i];
-    }
-
-    // 仅 GRT 久期函数支持指定参考层，索引对应未插入虚拟层的原模型
+    // 参考层索引对应未插入虚拟层的模型
     if(eigmet->manual_iref){
-        if(use_opt){
-            GRTRaiseError("A reference layer (-X+i) requires the GRT secular function. Add -G for solid models.");
-        }
         if(eigmet->iref >= mod1d->n){
             GRTRaiseError("iref(%zu) is out of bound, requires iref < layers (%zu).",
                 eigmet->iref, mod1d->n);
@@ -890,27 +897,14 @@ void grt_get_secular_roots(MODEL1D *mod1d, EIGENV_INFO *eigmet, const bool print
         bool last_layer = eigmet->iref + 1 == mod1d->n;
         bool upper_halfspace_reference = top_halfspace && mod1d->n > 2 && eigmet->iref == 0;
         bool outside_reference = last_layer || upper_halfspace_reference;
-        if(!default_boundary && mod1d->n > 1 && outside_reference){
+        bool bottom_contact = bottom_halfspace && last_layer && eigmet->iref > 0 && eigmet->wtype == GRT_DISPERSION_RAYL &&
+                              mod1d->isLiquid[eigmet->iref] != mod1d->isLiquid[eigmet->iref - 1];
+        if(!default_boundary && mod1d->n > 1 && outside_reference && !bottom_contact){
             GRTRaiseError("The GRT reference layer must lie inside the bounded model.");
         }
         if(eigmet->wtype == GRT_DISPERSION_LOVE && mod1d->isLiquid[eigmet->iref]){
             GRTRaiseError("iref(%zu) is in liquid, which is illegal for Love waves.", eigmet->iref);
         }
-    }
-
-    // GRT 搜根已确定参考层，始终保留并输出；优化算法才由调用方选择是否补建
-    if(!use_opt){
-        eigmet->build_iref = true;
-    }
-
-    if(eigmet->satol == 0.0){
-        eigmet->satol = use_opt ? GRT_EIGENV_DELTA_SATOL : GRT_EIGENV_SATOL;
-    }
-    if(eigmet->cgap == 0.0){
-        eigmet->cgap = use_opt ? GRT_EIGENV_DELTA_CGAP : GRT_EIGENV_CGAP;
-    }
-    if(!(eigmet->satol > 0.0 && eigmet->satol < 1.0) || !(eigmet->cgap > 0.0)){
-        GRTRaiseError("Adaptive tolerance must be between zero and one, and root gap must be positive.");
     }
 
     mod1d->omgref = PI2*freqs[nf-1];
@@ -921,7 +915,7 @@ void grt_get_secular_roots(MODEL1D *mod1d, EIGENV_INFO *eigmet, const bool print
 #define __CALL_SECULAR_ROOT(mstat, iw) \
     grt_update_mod1d_state_omega(mstat, PI2*freqs[iw], true); \
     if(!use_opt){ \
-        get_secular_roots_single_freq(mstat, eigmet, eigmet->eigv+iw, searchfunc); \
+        get_secular_roots_single_freq(mstat, eigmet, eigmet->eigv+iw, searchfunc, first_layer); \
     } else { \
         grt_delta_roots_single_freq(mstat, eigmet, eigmet->eigv+iw); \
     }
@@ -961,92 +955,204 @@ void grt_get_secular_roots(MODEL1D *mod1d, EIGENV_INFO *eigmet, const bool print
 }
 
 
+/** 仅接触本区段的固体半空间限制 SH 模态的相速度 */
+static real_t love_halfspace_limit(const MODEL1D *section)
+{
+    real_t hi = section->topbound == GRT_BOUND_HALFSPACE ? section->Vb[0] : INFINITY;
+    return section->botbound == GRT_BOUND_HALFSPACE ? fmin(hi, section->Vb[section->n - 1]) : hi;
+}
+
+/** 合并两个已排序的 SH 谱，相同相速度按间隔容差合并并保留原模型层号 */
+static void merge_love_section(EIGENV *dst, const EIGENV *src, const EIGENV_INFO *options, size_t first)
+{
+    if(src->n == 0){
+        return;
+    }
+    size_t capacity = dst->n + src->n;
+    if(options->nmode > 0){
+        capacity = GRT_MIN(capacity, options->nmode);
+    }
+    real_t *roots = GRT_SAFE_MALLOC(capacity*sizeof(real_t));
+    size_t *refs = options->build_iref ? GRT_SAFE_MALLOC(capacity*sizeof(size_t)) : NULL;
+    size_t i = 0, j = 0, n = 0;
+    while(n < capacity && (i < dst->n || j < src->n)){
+        bool previous = j == src->n || (i < dst->n && dst->c_roots[i] <= src->c_roots[j]);
+        const EIGENV *part = previous ? dst : src;
+        size_t index = previous ? i++ : j++;
+        real_t c = part->c_roots[index];
+        if(n > 0 && c - roots[n - 1] <= options->cgap){
+            continue;
+        }
+        roots[n] = c;
+        if(refs != NULL){
+            refs[n] = part->c_roots_iref[index] + (previous ? 0 : first);
+        }
+        ++n;
+    }
+    GRT_SAFE_FREE_PTR(dst->c_roots);
+    GRT_SAFE_FREE_PTR(dst->c_roots_iref);
+    dst->n = n;
+    dst->c_roots = roots;
+    dst->c_roots_iref = refs;
+}
+
+void grt_get_secular_roots(MODEL1D *mod1d, EIGENV_INFO *eigmet, const bool print_progressbar)
+{
+    if(eigmet->manual_iref && eigmet->use_opt){
+        GRTRaiseError("A reference layer (-X+i) requires the GRT secular function. Add -G.");
+    }
+
+    size_t nmaterial = mod1d->botbound == GRT_BOUND_HALFSPACE ? mod1d->n : mod1d->n - 1;
+    bool fluid = memchr(mod1d->isLiquid, true, nmaterial*sizeof(bool)) != NULL;
+    // GRT 搜根已确定参考层，始终保留并输出；优化算法才由调用方选择是否补建
+    if(!eigmet->use_opt){
+        eigmet->build_iref = true;
+    }
+
+    if(eigmet->satol == 0.0){
+        eigmet->satol = eigmet->use_opt ? GRT_EIGENV_DELTA_SATOL : GRT_EIGENV_SATOL;
+    }
+    if(eigmet->cgap == 0.0){
+        eigmet->cgap = eigmet->use_opt ? GRT_EIGENV_DELTA_CGAP : GRT_EIGENV_CGAP;
+    }
+    if(!(eigmet->satol > 0.0 && eigmet->satol < 1.0) || !(eigmet->cgap > 0.0)){
+        GRTRaiseError("Adaptive tolerance must be between zero and one, and root gap must be positive.");
+    }
+
+    bool split = eigmet->wtype == GRT_DISPERSION_LOVE && fluid;
+    if(!split){
+        search_model(mod1d, eigmet, print_progressbar, 0);
+        return;
+    }
+    if(eigmet->manual_iref && (eigmet->iref >= nmaterial || mod1d->isLiquid[eigmet->iref])){
+        GRTRaiseError("The Love-wave reference must be a physical solid layer.");
+    }
+    mod1d->omgref = PI2*eigmet->freqs[eigmet->nf - 1];
+    size_t cursor = 0;
+    MODEL1D section;
+    while(grt_next_love_section(mod1d, &cursor, &section)){
+        size_t first = section.Vb - mod1d->Vb;
+        if(eigmet->manual_iref && (eigmet->iref < first || eigmet->iref >= cursor)){
+            continue;
+        }
+        EIGENV_INFO local = *eigmet;
+        if(local.manual_iref){
+            local.iref -= first;
+        }
+        real_t vsmin = section.Vb[0];
+        for(size_t i = first + 1; i < cursor; ++i){
+            vsmin = fmin(vsmin, mod1d->Vb[i]);
+        }
+        local.cmin = fmax(local.cmin, vsmin);
+        local.cmax = fmin(local.cmax, love_halfspace_limit(&section));
+        if(local.cmin >= local.cmax){
+            continue;
+        }
+        local.eigv = GRT_SAFE_CALLOC(local.nf, sizeof(EIGENV));
+        search_model(&section, &local, print_progressbar, first);
+        eigmet->neval += local.neval;
+        // 每段的根已升序排列，合并时同时恢复参考层在原模型中的索引
+        for(size_t iw = 0; iw < local.nf; ++iw){
+            merge_love_section(&eigmet->eigv[iw], &local.eigv[iw], &local, first);
+            grt_free_eigenv(&local.eigv[iw]);
+        }
+        GRT_SAFE_FREE_PTR(local.eigv);
+    }
+}
+
 void grt_compute_eigenv(MODEL1D *mod1d, EIGENV_INFO *eigmet, bool print_progressbar)
 {
     bool top_halfspace = mod1d->topbound == GRT_BOUND_HALFSPACE;
     bool bottom_halfspace = mod1d->botbound == GRT_BOUND_HALFSPACE;
     bool finite_model = !top_halfspace && !bottom_halfspace;
-    bool default_boundary = mod1d->topbound == GRT_BOUND_FREE && bottom_halfspace;
-    bool all_solid = true;
+    bool love = eigmet->wtype == GRT_DISPERSION_LOVE;
     size_t nmaterial = bottom_halfspace ? mod1d->n : mod1d->n - 1;
-    for(size_t i = 0; i < nmaterial; ++i){
-        all_solid = all_solid && !mod1d->isLiquid[i];
-    }
-    if(!default_boundary && !all_solid){
-        GRTRaiseError("Nondefault dispersion boundaries require an all-solid model.");
-    }
     if(!bottom_halfspace && mod1d->n < 2){
         GRTRaiseError("A finite bottom requires at least one finite layer and a final model row.");
     }
-    if(finite_model && !eigmet->manual_crange){
+    bool fluid_love = love && memchr(mod1d->isLiquid, true, nmaterial*sizeof(bool)) != NULL;
+    if(finite_model && !fluid_love && !eigmet->manual_crange){
         GRTRaiseError("Finite models require an explicit phase-velocity range (-V<cmin>/<cmax>).");
     }
-    if(eigmet->manual_crange){
-        if(eigmet->cmin < 0.0 || eigmet->cmin >= eigmet->cmax){
-            GRTRaiseError("Invalid phase-velocity search range.");
-        }
+    if(eigmet->manual_crange && (eigmet->cmin < 0.0 || eigmet->cmin >= eigmet->cmax)){
+        GRTRaiseError("Invalid phase-velocity search range.");
     }
-    else {
-        // 取 S 波速度范围为搜索范围
-        real_t vbmin = 9.9e30;  // 最小 S 波速度
+    real_t lo = INFINITY, hi = INFINITY;
+    if(love){
+        MODEL1D section;
+        size_t cursor = 0;
+        hi = 0.0;
+        while(grt_next_love_section(mod1d, &cursor, &section)){
+            size_t n = section.botbound == GRT_BOUND_HALFSPACE ? section.n : section.n - 1;
+            real_t vmax = 0.0;
+            for(size_t i = 0; i < n; ++i){
+                lo = fmin(lo, section.Vb[i]);
+                vmax = fmax(vmax, section.Vb[i]);
+            }
+            real_t limit = love_halfspace_limit(&section);
+            if(limit == INFINITY && !eigmet->manual_crange){
+                // 孤立板层没有半空间速度上限，按各频率在长波极限的节点数确定足够的搜索上界
+                limit = 2.0*vmax;
+                const real_t cutoff_tol = 1e-12;  // 截止频率的相对容差
+                // c >= vmax/sqrt(cutoff_tol) 时，各层垂直波数均大于降频后的 k=0 值
+                real_t cap = vmax/sqrt(cutoff_tol);
+                for(size_t iw = 0; iw < eigmet->nf; ++iw){
+                    real_t omega = PI2*eigmet->freqs[iw];
+                    // 从低频一侧取截止计数，排除只有 k=0 解的模态
+                    size_t count = grt_delta_love_count_zero_k(&section, omega*(1.0 - cutoff_tol));
+                    while(limit < cap && grt_delta_love_count(&section, omega, limit) < count){
+                        limit = fmin(2.0*limit, cap);
+                    }
+                }
+            }
+            hi = fmax(hi, limit);
+        }
+        if(lo == INFINITY){
+            GRTRaiseError("Love waves require a solid layer.");
+        }
+    } else {
+        bool mixed = false;
+        real_t hmin = INFINITY;
         for(size_t i = 0; i < nmaterial; ++i){
-            real_t va = mod1d->Va[i];
-            real_t vb = mod1d->Vb[i];
-            vbmin = GRT_MIN(vbmin, (vb > 0.0)? vb : va);
-        }
-        real_t vbn = mod1d->Vb[mod1d->n-1];  // 半空间速度
-        if(vbn == 0.0){
-            vbn = mod1d->Va[mod1d->n-1];
-        }
-
-        // 如果存在上层固体、下层液体的情况，设置 vbmin 为极小非零值
-        for(size_t i = 0; i + 1 < nmaterial; ++i){
-            if( ! mod1d->isLiquid[i] && mod1d->isLiquid[i+1]){
-                vbmin *= 1e-3;
-                break;
-            }
-        }
-
-        if(all_solid && eigmet->wtype == GRT_DISPERSION_RAYL){
-            // Rayleigh 基阶可低于所有层的 Vs，均匀半空间同样允许计算
-            for(size_t i = 0; i < nmaterial; ++i){
-                vbmin = GRT_MIN(vbmin, 0.95*grt_halfspace_Rayleigh_croot(&(MODEL1D_STATE){.mod1d = mod1d}, i));
-            }
-        }
-
-        if(vbmin >= vbn && !all_solid){
-            GRTRaiseError("minimum velocity (vbmin=%f) >= halfspace velocity (vbn=%f).", vbmin, vbn);
-        }
-
-        if(top_halfspace){
-            vbn = bottom_halfspace ? GRT_MIN(vbn, mod1d->Vb[0]) : mod1d->Vb[0];
-        }
-        eigmet->cmin = vbmin;
-        eigmet->cmax = vbn;
-    }
-
-    // SH 能量的变分下界为实际介质中的最小 Vs，有限底部的占位层不参与
-    if(all_solid && eigmet->wtype == GRT_DISPERSION_LOVE){
-        real_t vsmin = mod1d->Vb[0];
-        for(size_t i = 1; i < nmaterial; ++i){
-            vsmin = GRT_MIN(vsmin, mod1d->Vb[i]);
-        }
-        eigmet->cmin = GRT_MAX(eigmet->cmin, vsmin);
-    }
-    // 非泄漏模态必须在每一个半空间中衰减，有限边界不引入波速上限
-    real_t cutoff = 9.9e30;
-    for(size_t end = 0; end < 2; ++end){
-        bool halfspace = end == 0 ? top_halfspace : bottom_halfspace;
-        size_t i = end == 0 ? 0 : mod1d->n - 1;
-        if(halfspace){
             real_t speed = mod1d->isLiquid[i] ? mod1d->Va[i] : mod1d->Vb[i];
-            if(eigmet->wtype == GRT_DISPERSION_RAYL){
-                speed = GRT_MIN(speed, mod1d->Va[i]);
+            lo = fmin(lo, speed);
+            if((i == 0 && top_halfspace) || (i + 1 == nmaterial && bottom_halfspace)){
+                hi = fmin(hi, fmin(speed, mod1d->Va[i]));
             }
-            cutoff = GRT_MIN(cutoff, speed);
+            if(!eigmet->manual_crange && !mod1d->isLiquid[i]){
+                lo = fmin(lo, 0.95*grt_halfspace_Rayleigh_croot(&(MODEL1D_STATE){.mod1d = mod1d}, i));
+            }
+            if(!(i == 0 && top_halfspace) && !(i + 1 == nmaterial && bottom_halfspace) && mod1d->Thk[i] > 0.0){
+                hmin = fmin(hmin, mod1d->Thk[i]);
+            }
+            if(i > 0 && mod1d->isLiquid[i] != mod1d->isLiquid[i-1]){
+                size_t fluid = mod1d->isLiquid[i] ? i : i - 1;
+                size_t solid = mod1d->isLiquid[i] ? i - 1 : i;
+                mixed = true;
+                if(!eigmet->manual_crange){
+                    lo = fmin(lo, 0.95*grt_halfspace_Scholte_croot(&(MODEL1D_STATE){.mod1d = mod1d}, fluid, solid));
+                }
+            }
+        }
+        // 低频弯曲波及液体夹层的慢波没有固定的材料速度下界
+        // 以最薄层和最低频率扩展自动区间，同时避免进入势函数严重相消的近零速度范围
+        if(mixed){
+            real_t fmin_hz = fmin(eigmet->freqs[0], eigmet->freqs[eigmet->nf - 1]);
+            lo = fmax(0.01*lo, fmin(lo, PI2*fmin_hz*hmin/32.0));
+        }
+        if(eigmet->manual_crange && eigmet->cmin == 0.0){
+            eigmet->cmin = fmin(lo, 1e-3*(mod1d->isLiquid[0] ? mod1d->Va[0] : mod1d->Vb[0]));
         }
     }
-    eigmet->cmax = GRT_MIN(eigmet->cmax, cutoff);
+    if(eigmet->manual_crange){
+        if(love){
+            eigmet->cmin = fmax(eigmet->cmin, lo);
+        }
+        eigmet->cmax = fmin(eigmet->cmax, hi);
+    } else {
+        eigmet->cmin = lo;
+        eigmet->cmax = hi;
+    }
     grt_get_secular_roots(mod1d, eigmet, print_progressbar);
     if(eigmet->print_sec){
         return;

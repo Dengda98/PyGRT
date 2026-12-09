@@ -19,6 +19,14 @@ grt eigenfn -Cphase.nc -N -Wegn.nc+z0/36/1 -Ugroup.nc -K+ccsens.nc+uusens.nc+s0.
 grt eigenv -M../milrow -SL -BrR -G -V1/8 -F0.5 -N2 -I -Cphase.nc
 grt eigenfn -Cphase.nc -N -Wegn.nc -Ugroup.nc -K+xenergy.nc
 
+# 水层分隔模型的 Love 波本征函数
+grt eigenv -M../fluid_guides -SL -F1 -N -Cphase.nc
+grt eigenfn -Cphase.nc -N -Wegn.nc+z0/3/0.5
+
+# 从含液层的频散文件恢复上半空间和参考层
+grt eigenv -M../seafloor2 -SR -BhH -F1 -I -Cphase.nc
+grt eigenfn -Cphase.nc -Wegn.nc+z-0.5/1/0.5
+
 # 深度采样间隔不可为零或负数
 expect_fail grt eigenfn -Cphase.nc -Wegn.nc+z0/10/0
 # 输入的频散文件不存在

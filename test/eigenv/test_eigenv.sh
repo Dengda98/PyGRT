@@ -19,7 +19,7 @@ grt eigenv -M../milrow -SR -G -I -F0.5 -Cphase_grt_iref.nc
 grt eigenv -M../seafloor2 -SR -F0.5 -Cphase_fluid.nc
 grt eigenv -M../milrow -SR -F2/4/1+p -Cphase_p.nc
 grt eigenv -M../milrow -SR -G -X1+c3/5.5+i1 > secular.txt
-grt eigenv -M../seafloor2 -SR -X1+c3/4.5+i3 -T+u2 > /dev/null
+grt eigenv -M../seafloor2 -SR -G -X1+c3/4.5+i3 -T+u2 > /dev/null
 grt eigenv -M../milrow -SR -X1+c3/4.5 -T+u2 > secular_fixed_R.txt
 grt eigenv -M../milrow -SL -X1+c3/4.5 -T+u2 > secular_fixed_L.txt
 # 顶底边界组合，有限底界面位于模型末行顶面
@@ -44,7 +44,7 @@ grt disp2asc -Cphase_p.nc -F2+p > phase.txt
 expect_fail grt eigenv -M../milrow -SX -F0.5 -Cphase_bad.nc
 # 频率采样间隔不可为零或负数
 expect_fail grt eigenv -M../milrow -SR -F0/1/0 -Cphase_bad.nc
-# 全固体模型指定参考层时需要使用 GRT
+# 指定参考层时必须设置 -G
 expect_fail grt eigenv -M../milrow -SR -X1+c3/5.5+i1
 # 不可同时设置相速度文件和群速度文件
 expect_fail grt disp2asc -Cphase_R.nc -Uphase_L.nc
@@ -60,10 +60,9 @@ grt eigenv -M../milrow -BrH -G -SR -F0.5 -Cphase_rigid_grt.nc
 grt eigenv -M../milrow -BfF -G -SL -F0.5 -V1/8 -N2 -Cphase_plate_grt.nc
 grt eigenv -M../milrow -BhH -G -SR -X0.5 -V1/1.6 -T+u1 > /dev/null
 
-# 含液体层时不可显式指定边界条件，包括默认边界条件
-expect_fail grt eigenv -M../seafloor2 -BrH -SR -F0.5 -Cphase_bad.nc
-expect_fail grt eigenv -M../seafloor2 -BfH -SR -F0.5 -Cphase_bad.nc
-expect_fail grt eigenv -M../seafloor2 -BfH -G -SR -F0.5 -Cphase_bad.nc
+# 浮冰模型的 Rayleigh 波和水层分隔模型的 Love 波
+grt eigenv -M../icewater -SR -F100 -Cphase_ice.nc
+grt eigenv -M../fluid_guides -SL -F1 -N -Cphase_guides.nc
 grt eigenv -M../milrow -BrH -I -SR -F0.5 -Cphase_rigid_iref.nc
 # 不可同时指定两处相速度范围
 expect_fail grt eigenv -M../milrow -SR -X1+c1/5 -V1/5

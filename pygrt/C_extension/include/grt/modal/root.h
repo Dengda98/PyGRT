@@ -29,14 +29,14 @@ void grt_get_secular_roots(MODEL1D *mod1d, EIGENV_INFO *eigmet, const bool print
  * GRT 搜根始终建立 c_roots_iref，优化算法仅在 eigmet->build_iref 为 true 时补建
  * 外层已并行时内部按频率串行，否则使用 OpenMP 并行
  *
- * @param[in,out]  mod1d                分层模型，非默认边界条件要求全固体模型
+ * @param[in,out]  mod1d                分层模型
  * @param[in,out]  eigmet               搜根选项及频散结果，保持输入频率顺序
  * @param[in]      print_progressbar    是否显示进度
  */
 void grt_compute_eigenv(MODEL1D *mod1d, EIGENV_INFO *eigmet, bool print_progressbar);
 
 /**
- * 根据 Fan et al. (2007) 的公式估计根数，供 GRT 和全固体模型的优化采样生成初始网格
+ * 根据 Fan et al. (2007) 的公式估计根数，供 GRT 和 FDM 的自适应采样生成初始网格
  *
  * @param[in]      mod1d        分层模型
  * @param[in]      freq         频率

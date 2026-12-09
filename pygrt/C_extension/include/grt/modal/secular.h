@@ -97,11 +97,11 @@ void grt_secular_function(
     MODEL1D_STATE *mstat, real_t cphase, const size_t iref, const DISPER_TYPE wtype, cplx_t *psec);
 
 /**
- * 计算全固体模型中 Rayleigh 波或 Love 波的 Fast Delta Matrix 久期函数
+ * 计算分层介质中 Rayleigh 波和 Love 波的 Fast Delta Matrix 久期函数
  *
- * @param[in]      mod1d        模型结构体指针
+ * @param[in]      mod1d        分层模型，Love 波传入待计算的连续固体区段
  * @param[in]      omega        实数角频率
- * @param[in]      cphase       相速度，Rayleigh 波须低于各半空间的 P、S 波速度
+ * @param[in]      cphase       相速度，Rayleigh 波须低于各半空间内存在的体波速度
  * @param[in]      wtype        面波类型
  * @return        带符号的实数久期函数值
  */
@@ -111,7 +111,7 @@ real_t grt_delta_secular(const MODEL1D *mod1d, real_t omega, real_t cphase, DISP
  * 计算 Love 波的 Fast Delta Matrix 久期函数，并按需利用同一次递推统计位移节点
  * 根据 Sturm-Liouville 理论，位移节点数给出试探相速度以下的累计零点数
  *
- * @param[in]      mod1d        全固体模型
+ * @param[in]      mod1d        待计算的连续固体区段
  * @param[in]      omega        角频率
  * @param[in]      cphase       相速度，须低于各半空间的 S 波速度
  * @param[out]     count        给定相速度以下的根数，不需要则传 NULL
@@ -122,9 +122,28 @@ real_t grt_delta_love_secular(const MODEL1D *mod1d, real_t omega, real_t cphase,
 /**
  * 根据 Sturm-Liouville 理论，由 Love 波位移节点数得到试探相速度以下的累计零点数
  *
- * @param[in]      mod1d        全固体模型
+ * @param[in]      mod1d        待计算的连续固体区段
  * @param[in]      omega        角频率
  * @param[in]      cphase       相速度，须低于各半空间的 S 波速度
  * @return        给定相速度以下的根数
  */
 size_t grt_delta_love_count(const MODEL1D *mod1d, real_t omega, real_t cphase);
+
+/**
+ * 用 k=0 的 SH 传播解计算有限固体区段的长波极限计数
+ *
+ * @param[in]      mod1d        两端均为有限边界的固体区段
+ * @param[in]      omega        角频率，应避开恰好处于截止频率的位置
+ * @return        长波极限的累计零点数
+ */
+size_t grt_delta_love_count_zero_k(const MODEL1D *mod1d, real_t omega);
+
+/**
+ * 取得分层模型中的下一个连续固体区段，返回的模型借用原模型的数组
+ *
+ * @param[in]      model        原分层模型
+ * @param[in,out]  cursor       起始层号，返回区段末端的下一层号
+ * @param[out]     section      固体区段和两端的有效 SH 边界条件
+ * @return        是否找到固体区段
+ */
+bool grt_next_love_section(const MODEL1D *model, size_t *cursor, MODEL1D *section);

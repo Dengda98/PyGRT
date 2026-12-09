@@ -29,22 +29,24 @@ void grt_modsum_grn_Rayl(
     // 震源层物性参数
     cplx_t src_mu = mstat->mu[isrc];
     real_t src_rho = mstat->mod1d->Rho[isrc];
-    cplx_t src_a = eigenK * mstat->xa[isrc];
-    cplx_t src_b = eigenK * mstat->xb[isrc];
-    cplx_t src_Omg = eigenK*eigenK * (1.0 - 0.5*mstat->cbcb[isrc]);
-
-    // 计算震源系数
-    cplxChnlGrid src_coefD = {0};
-    cplxChnlGrid src_coefU = {0};
-    grt_source_coef_PSV(mstat, src_coefD, src_coefU);
-
     // 构造所需的震源系数
-    cplx_t fcoef[GRT_SRC_M_NUM][GRT_RAYL_DIM];
-    for(int i = 0; i < GRT_SRC_M_NUM; ++i){
-        fcoef[i][0] =   eigenK*(src_coefD[i][0] - src_coefU[i][0]) - src_b*(src_coefD[i][1] + src_coefU[i][1]);
-        fcoef[i][1] = - src_a *(src_coefD[i][0] + src_coefU[i][0]) + eigenK*(src_coefD[i][1] - src_coefU[i][1]);
-        fcoef[i][2] =  2.0*src_mu*(src_Omg*(src_coefD[i][0] - src_coefU[i][0]) - eigenK*src_b*(src_coefD[i][1] + src_coefU[i][1]));
-        fcoef[i][3] =  2.0*src_mu*(- eigenK*src_a*(src_coefD[i][0] + src_coefU[i][0]) + src_Omg*(src_coefD[i][1] - src_coefU[i][1]));
+    cplx_t fcoef[GRT_SRC_M_NUM][GRT_RAYL_DIM] = {0};
+    if(mstat->mod1d->isLiquid[isrc]){
+        // 液体中仅爆炸源有效，合并上下行系数后约去 xa，以覆盖 c = Vp 的声学模态
+        fcoef[GRT_SRC_M_EX_INDEX][1] = -2.0*eigenK*eigenK*mstat->caca[isrc];
+    } else {
+        cplx_t src_a = eigenK * mstat->xa[isrc];
+        cplx_t src_b = eigenK * mstat->xb[isrc];
+        cplx_t src_Omg = eigenK*eigenK * (1.0 - 0.5*mstat->cbcb[isrc]);
+        cplxChnlGrid src_coefD = {0};
+        cplxChnlGrid src_coefU = {0};
+        grt_source_coef_PSV(mstat, src_coefD, src_coefU);
+        for(int i = 0; i < GRT_SRC_M_NUM; ++i){
+            fcoef[i][0] =   eigenK*(src_coefD[i][0] - src_coefU[i][0]) - src_b*(src_coefD[i][1] + src_coefU[i][1]);
+            fcoef[i][1] = - src_a *(src_coefD[i][0] + src_coefU[i][0]) + eigenK*(src_coefD[i][1] - src_coefU[i][1]);
+            fcoef[i][2] =  2.0*src_mu*(src_Omg*(src_coefD[i][0] - src_coefU[i][0]) - eigenK*src_b*(src_coefD[i][1] + src_coefU[i][1]));
+            fcoef[i][3] =  2.0*src_mu*(- eigenK*src_a*(src_coefD[i][0] + src_coefU[i][0]) + src_Omg*(src_coefD[i][1] - src_coefU[i][1]));
+        }
     }
 
     // 计算震源处的本征函数
@@ -70,7 +72,7 @@ void grt_modsum_grn_Rayl(
         real_t k = creal(mstat->k);
 
         cplx_t ak = k*k*xa;
-        cplx_t bk = k*k*xb;
+        cplx_t bk = isLiquid ? 0.0 : k*k*xb;
         cplx_t bb = xb*bk;
         cplx_t aa = xa*ak;
         cplx_t T0_z[GRT_RAYL_DIM][GRT_RAYL_DIM] = {
@@ -78,9 +80,7 @@ void grt_modsum_grn_Rayl(
             {aa, bk, aa, -bk}
         };
 
-        if(! isLiquid){
-            grt_get_eigenfn_single_depth_Rayl(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, T0_z, true, mstat->mod1d->deprcv, ircv, rcv_eigenfn_z);
-        }
+        grt_get_eigenfn_single_depth_Rayl(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, T0_z, true, mstat->mod1d->deprcv, ircv, rcv_eigenfn_z);
     }
 
     // 计算该频点、该本征值下的频谱
@@ -129,25 +129,22 @@ void grt_modsum_grn_Love(
     // 注意模型中并未插入震源层和接收层
     size_t isrc = mstat->mod1d->isrc;
     size_t ircv = mstat->mod1d->ircv;
+    if(mstat->mod1d->isLiquid[isrc] || mstat->mod1d->isLiquid[ircv]){
+        return;
+    }
 
     real_t eigenK = creal(mstat->k);
 
     // 震源层物性参数
     cplx_t src_mu = mstat->mu[isrc];
     real_t src_rho = mstat->mod1d->Rho[isrc];
-    cplx_t src_b = eigenK * mstat->xb[isrc];
 
-    // 计算震源系数
-    cplxChnlGrid src_coefD = {0};
-    cplxChnlGrid src_coefU = {0};
-    grt_source_coef_SH(mstat, src_coefD, src_coefU);
-
-    // 构造所需的震源系数
+    // 合并上下行震源系数并约去 xb，保留自由板基阶在 c = Vs 时的有限极限
+    cplx_t shear_factor = -2.0*eigenK*eigenK*mstat->cbcb[isrc];
     cplx_t fcoef[GRT_SRC_M_NUM][GRT_LOVE_DIM] = {0};
-    for(int i = 0; i < GRT_SRC_M_NUM; ++i){
-        fcoef[i][0] =   eigenK*(src_coefD[i][2] - src_coefU[i][2]);
-        fcoef[i][1] = - src_mu*eigenK*src_b*(src_coefD[i][2] + src_coefU[i][2]);
-    }
+    fcoef[GRT_SRC_M_HF_INDEX][1] = src_mu*shear_factor;
+    fcoef[GRT_SRC_M_DS_INDEX][0] = shear_factor;
+    fcoef[GRT_SRC_M_SS_INDEX][1] = src_mu*eigenK*shear_factor;
 
     // 计算震源处的本征函数
     cplx_t T0[GRT_LOVE_DIM][GRT_LOVE_DIM] = {0};
@@ -166,15 +163,12 @@ void grt_modsum_grn_Love(
     grt_get_eigenfn_single_depth_Love(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, T0, false, mstat->mod1d->deprcv, ircv, rcv_eigenfn);
     if(grn->calc_upar){
         cplx_t xb = mstat->xb[ircv];
-        bool   isLiquid = mstat->mod1d->isLiquid[ircv];
         real_t k = creal(mstat->k);
 
         cplx_t bk = k*k*xb;
         cplx_t T0_z[GRT_LOVE_DIM][GRT_LOVE_DIM] = {{bk, -bk}};
 
-        if(! isLiquid){
-            grt_get_eigenfn_single_depth_Love(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, T0_z, true, mstat->mod1d->deprcv, ircv, rcv_eigenfn_z);
-        }
+        grt_get_eigenfn_single_depth_Love(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, T0_z, true, mstat->mod1d->deprcv, ircv, rcv_eigenfn_z);
     }
 
     // 计算该频点、该本征值下的频谱

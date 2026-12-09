@@ -216,7 +216,8 @@ void grt_GRT_matrix_Rayl(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref
     if(M_FA->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
 
     // 递推 RD_RL
-    if(nlay > 1){
+    // 参考界面若直接连接底部液固半空间，局部匹配已包含该界面，下方无返回波
+    if(nlay > 1 && !(iref + 1 == nlay && isLiquid[iref] != isLiquid[iref - 1])){
         grt_botbound_RD_PSV(mstat);
     }
     if(M_bot->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
@@ -339,7 +340,7 @@ real_t grt_secular_function_cbegin(const MODEL1D_STATE *mstat, const size_t iref
 }
 
 void grt_secular_function_potential_Rayl(
-    MODEL1D_STATE *mstat, const real_t cphase, const size_t iref, cplx_t *psec, cplx_t ppot[GRT_RAYL_DIM], cplx_t ppotUp[GRT_RAYL_DIM])
+    MODEL1D_STATE *mstat, const real_t cphase, size_t iref, cplx_t *psec, cplx_t ppot[GRT_RAYL_DIM], cplx_t ppotUp[GRT_RAYL_DIM])
 {
     MODEL1D *mod1d = mstat->mod1d;
     bool top_free = mod1d->topbound == GRT_BOUND_FREE;
@@ -348,7 +349,16 @@ void grt_secular_function_potential_Rayl(
     bool single_upper_halfspace = mod1d->n == 2 && top_halfspace;
     real_t k = creal(mstat->omega)/cphase;
     // 没有有限夹层时，直接对半空间衰减势施加界面连续条件或有限边界条件
-    if(single_upper_halfspace){
+    if(single_upper_halfspace && mod1d->isLiquid[0] && (!bottom_halfspace || mod1d->isLiquid[1])){
+        // 单一声学半空间的有限端点，或两个声学半空间直接接触，均无离散俘获模态
+        grt_update_mod1d_state_k(mstat, k);
+        *psec = mod1d->botbound == GRT_BOUND_RIGID ? mstat->xa[0] : 1.0;
+        if(bottom_halfspace){
+            *psec = mstat->xa[0]/mod1d->Rho[0] + mstat->xa[1]/mod1d->Rho[1];
+        }
+        return;
+    }
+    if(single_upper_halfspace && !(bottom_halfspace && (mod1d->isLiquid[0] || mod1d->isLiquid[1]))){
         grt_update_mod1d_state_k(mstat, k);
         cplx_t upper[4][4], lower[4][4], match[4][4] = {0};
         grt_get_layer_D(mstat, 0, false, 1, upper);
@@ -412,6 +422,10 @@ void grt_secular_function_potential_Rayl(
             memset(ppot, 0, sizeof(cplx_t)*GRT_RAYL_DIM);
         }
         return;
+    }
+    // 两个液固半空间直接接触时，匹配面为底部半空间顶面
+    if(single_upper_halfspace){
+        iref = 1;
     }
     grt_GRT_matrix_Rayl(mstat, k, iref);
 
@@ -586,15 +600,21 @@ void grt_secular_function_potential_Rayl(
 
         // 返回对应的垂直波函数
         if(ppot != NULL && ppotUp != NULL){
-            // 做叉积得到基础解
-            cplx_t tmp[3];
-            tmp[0] = R3[1][1] * R3[2][2] - R3[1][2] * R3[2][1];
-            tmp[1] = R3[1][2] * R3[2][0] - R3[1][0] * R3[2][2];
-            tmp[2] = R3[1][0] * R3[2][1] - R3[1][1] * R3[2][0];
-            real_t amp = sqrt(tmp[0]*tmp[0] + tmp[1]*tmp[1] + tmp[2]*tmp[2]);
-            tmp[0] /= amp;
-            tmp[1] /= amp;
-            tmp[2] /= amp;
+            // 选取叉积模最大的两行，避免界面处的零行和复数分量相消
+            cplx_t tmp[3] = {0};
+            real_t best = 0.0;
+            for(size_t j = 0; j < 3; ++j){
+                const cplx_t *u = R3[j];
+                const cplx_t *v = R3[(j + 1)%3];
+                cplx_t cross[3] = {u[1]*v[2] - u[2]*v[1], u[2]*v[0] - u[0]*v[2], u[0]*v[1] - u[1]*v[0]};
+                real_t norm = hypot(cabs(cross[0]), hypot(cabs(cross[1]), cabs(cross[2])));
+                if(norm > best){
+                    for(size_t l = 0; l < 3; ++l){
+                        tmp[l] = cross[l]/norm;
+                    }
+                    best = norm;
+                }
+            }
 
             if(isLiquid[iref-1]){
                 ppot[2] = tmp[1]; 
@@ -672,15 +692,61 @@ void grt_secular_function(
 }
 
 
-void grt_build_eigenv_iref(MODEL1D_STATE *mstat, DISPER_TYPE wtype, real_t rtol, EIGENV *eigv)
+bool grt_next_love_section(const MODEL1D *model, size_t *cursor, MODEL1D *section)
+{
+    size_t n = model->botbound == GRT_BOUND_HALFSPACE ? model->n : model->n - 1;
+    size_t first = *cursor;
+    while(first < n && model->isLiquid[first]){
+        ++first;
+    }
+    if(first >= n){
+        return false;
+    }
+    size_t end = first + 1;
+    while(end < n && !model->isLiquid[end]){
+        ++end;
+    }
+    *cursor = end;
+    // 与液层相接的一端取自由边界，有限底界面仍按约定位于占位行的顶面
+    *section = (MODEL1D){
+        .n = end - first + (end < model->n), .omgref = model->omgref,
+        .topbound = first == 0 ? model->topbound : GRT_BOUND_FREE,
+        .botbound = end == n ? model->botbound : GRT_BOUND_FREE,
+        .Thk = model->Thk + first, .Dep = model->Dep + first, .Va = model->Va + first, .Vb = model->Vb + first,
+        .Rho = model->Rho + first, .isLiquid = model->isLiquid + first,
+    };
+    return true;
+}
+
+/** 计算用于选择 GRT 参考层的久期函数残差 */
+static real_t reference_residual(MODEL1D_STATE *mstat, DISPER_TYPE wtype, real_t c, size_t iref, bool mixed)
+{
+    cplx_t sec;
+    grt_secular_function(mstat, c, iref, wtype, &sec);
+    if(!mixed){
+        return cabs(sec);
+    }
+    // 含液层时用邻近相速度处的函数变化量归一化，避免界面行列式整体很小而误选
+    cplx_t neighbor;
+    grt_secular_function(mstat, c*(1.0 - 1e-5), iref, wtype, &neighbor);
+    real_t change = cabs(neighbor - sec);
+    return change > 0.0 ? cabs(sec)/change : INFINITY;
+}
+
+static void build_section_iref(MODEL1D_STATE *mstat, DISPER_TYPE wtype, real_t rtol, EIGENV *eigv)
 {
     if(eigv->c_roots_iref != NULL || eigv->n == 0){
         return;
     }
     MODEL1D *mod1d = mstat->mod1d;
-    bool default_boundary = mod1d->topbound == GRT_BOUND_FREE && mod1d->botbound == GRT_BOUND_HALFSPACE;
+    size_t nmaterial = mod1d->botbound == GRT_BOUND_HALFSPACE ? mod1d->n : mod1d->n - 1;
+    bool mixed = wtype == GRT_DISPERSION_RAYL && memchr(mod1d->isLiquid, true, nmaterial*sizeof(bool)) != NULL;
     size_t first_reference = mod1d->topbound == GRT_BOUND_HALFSPACE && mod1d->n > 2 ? 1 : 0;
-    size_t nreference = !default_boundary && mod1d->n > 1 ? mod1d->n - 1 : mod1d->n;
+    size_t nreference = mod1d->n > 1 ? mod1d->n - 1 : 1;
+    if(wtype == GRT_DISPERSION_RAYL && mod1d->botbound == GRT_BOUND_HALFSPACE && mod1d->n > 1 &&
+       mod1d->isLiquid[nreference] != mod1d->isLiquid[nreference - 1]){
+        nreference = mod1d->n;
+    }
     eigv->c_roots_iref = GRT_SAFE_CALLOC(eigv->n, sizeof(size_t));
 
     // 优先按速度选层，仅在候选层久期函数未达阈值时遍历其余适用层
@@ -694,7 +760,7 @@ void grt_build_eigenv_iref(MODEL1D_STATE *mstat, DISPER_TYPE wtype, real_t rtol,
             if(wtype == GRT_DISPERSION_LOVE && mod1d->isLiquid[iref]){
                 continue;
             }
-            if(cphase <= grt_secular_function_cbegin(mstat, iref, wtype)){
+            if(cphase < grt_secular_function_cbegin(mstat, iref, wtype)){
                 continue;
             }
             // 无更近的较低层速度时保留首个适用层，全固体 Rayleigh 波对应自由表面
@@ -711,31 +777,78 @@ void grt_build_eigenv_iref(MODEL1D_STATE *mstat, DISPER_TYPE wtype, real_t rtol,
             continue;
         }
 
-        cplx_t candidate_sec;
-        grt_secular_function(mstat, cphase, candidate, wtype, &candidate_sec);
-        if(cabs(candidate_sec) < rtol){
-            eigv->c_roots_iref[ic] = candidate;
+        eigv->c_roots_iref[ic] = candidate;
+        real_t best = reference_residual(mstat, wtype, cphase, candidate, mixed);
+        if(best < rtol){
             continue;
         }
 
         // 回退到久期函数模最小的适用层，复用已计算的候选层结果
-        real_t best = 9e30;
+        best = fmin(best, INFINITY);
         for(size_t iref = first_reference; iref < nreference; ++iref){
             if(wtype == GRT_DISPERSION_LOVE && mod1d->isLiquid[iref]){
                 continue;
             }
-            if(cphase <= grt_secular_function_cbegin(mstat, iref, wtype)){
+            if(cphase < grt_secular_function_cbegin(mstat, iref, wtype)){
                 continue;
             }
-            cplx_t sec = candidate_sec;
-            if(iref != candidate){
-                grt_secular_function(mstat, cphase, iref, wtype, &sec);
+            if(iref == candidate){
+                continue;
             }
-            if(cabs(sec) < best){
-                best = cabs(sec);
+            real_t residual = reference_residual(mstat, wtype, cphase, iref, mixed);
+            if(residual < best){
+                best = residual;
                 eigv->c_roots_iref[ic] = iref;
             }
         }
     }
     GRT_USE_HIGH_PRECISION = high_precision;
+}
+
+void grt_build_eigenv_iref(MODEL1D_STATE *mstat, DISPER_TYPE wtype, real_t rtol, EIGENV *eigv)
+{
+    MODEL1D *model = mstat->mod1d;
+    size_t n = model->botbound == GRT_BOUND_HALFSPACE ? model->n : model->n - 1;
+    if(wtype != GRT_DISPERSION_LOVE || memchr(model->isLiquid, true, n*sizeof(bool)) == NULL){
+        build_section_iref(mstat, wtype, rtol, eigv);
+        return;
+    }
+    if(eigv->c_roots_iref != NULL || eigv->n == 0){
+        return;
+    }
+    eigv->c_roots_iref = GRT_SAFE_CALLOC(eigv->n, sizeof(size_t));
+    // 无参考层的频散文件按节点计数恢复模态所属区段，再仅在该区段内选择参考层
+    for(size_t ic = 0; ic < eigv->n; ++ic){
+        real_t c = eigv->c_roots[ic];
+        size_t cursor = 0;
+        MODEL1D section;
+        real_t best = INFINITY;
+        while(grt_next_love_section(model, &cursor, &section)){
+            real_t limit = section.topbound == GRT_BOUND_HALFSPACE ? section.Vb[0] : INFINITY;
+            if(section.botbound == GRT_BOUND_HALFSPACE){
+                limit = fmin(limit, section.Vb[section.n - 1]);
+            }
+            if(c >= limit){
+                continue;
+            }
+            real_t width = 4.0*GRT_EIGENV_DELTA_XTOL*fmax(1.0, c);
+            size_t low = grt_delta_love_count(&section, creal(mstat->omega), fmax(c*0.5, c - width));
+            size_t high = grt_delta_love_count(&section, creal(mstat->omega), fmin(c + width, nextafter(limit, 0.0)));
+            real_t residual = fabs(grt_delta_love_secular(&section, creal(mstat->omega), c, NULL));
+            if(high == low && residual >= best){
+                continue;
+            }
+            EIGENV root = {.n = 1, .c_roots = &c};
+            MODEL1D_STATE *state = grt_init_mod1d_state(&section);
+            grt_update_mod1d_state_omega(state, mstat->omega, true);
+            build_section_iref(state, wtype, rtol, &root);
+            eigv->c_roots_iref[ic] = (size_t)(section.Vb - model->Vb) + root.c_roots_iref[0];
+            GRT_SAFE_FREE_PTR(root.c_roots_iref);
+            grt_free_mod1d_state(state);
+            best = residual;
+            if(high > low){
+                break;
+            }
+        }
+    }
 }
