@@ -34,23 +34,23 @@
  * 
  * 
  * @param[in,out]  mstat         `MODEL1D_STATE` 结构体指针
- * @param[in]      k0            前一部分的波数积分结束点k值
- * @param[in]      dk0           前一部分的波数积分间隔
+ * @param[in]      k0            DWM 的结束波数，须大于零
+ * @param[in]      dk0           DWM 的波数积分间隔
  * @param[in]      tol           自适应Filon积分的采样精度
  * @param[in]      kmax          波数积分的上限
- * @param[in]      kref          k 超过 kref 后仅使用 v 分量检查拟合
+ * @param[in]      kref          k 超过正的 kref 后仅检查 v 分量，kref 为 0 或从震源层到接收层存在液层时始终检查全部分量
  * @param[in]      nr            震中距数量
  * @param[in]      rs            震中距数组
  *
  * @param[in,out]  K             用于存储积分的结构体
  * 
- * @param[out]    fstats         文件指针，保存不同k值的格林函数积分核函数
+ * @param[out]    fstats         核函数文件指针数组，分别保存原始核函数和改造后的核函数
  * @param[in]     kerfunc        计算核函数的函数指针
  * 
  * @return  k        积分截至时的波数
  */
 real_t grt_sa_filon_integ(
     MODEL1D_STATE *mstat, real_t k0, real_t dk0, real_t tol, real_t kmax, real_t kref,
-    size_t nr, real_t *rs, K_INTEG *K, FILE *fstats, GRT_KernelFunc kerfunc);
+    size_t nr, real_t *rs, K_INTEG *K, FILE *fstats[2], GRT_KernelFunc kerfunc);
 
 

@@ -103,8 +103,6 @@ static_greenfn
     + **+e**\ *keps* - 用于判断提前结束波数积分的收敛精度[0.0, 默认不使用]，
       详见 Yao and Harkrider (1983) 和 :doc:`/Advanced/k_integ/kmax` 。
 
-    当震源和接收点同深度，或自动搜索达到参考上限仍未收敛时，自动收敛模式会使用 DCM。
-
 .. include:: explain_-Cconverg.rst_
 
 .. _-S:

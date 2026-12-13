@@ -664,8 +664,11 @@ static void compute_stgrnlib_to_nc(
     real_t *rs = lib->rs;
 
     realChnlGrid *grn = GRT_SAFE_CALLOC(nr, sizeof(*grn));
-    realChnlGrid *grn_uiz = calc_upar ? GRT_SAFE_CALLOC(nr, sizeof(*grn_uiz)) : NULL;
-    realChnlGrid *grn_uir = calc_upar ? GRT_SAFE_CALLOC(nr, sizeof(*grn_uir)) : NULL;
+    realChnlGrid *grn_uiz = NULL, *grn_uir = NULL;
+    if(calc_upar){
+        grn_uiz = GRT_SAFE_CALLOC(nr, sizeof(*grn_uiz));
+        grn_uir = GRT_SAFE_CALLOC(nr, sizeof(*grn_uir));
+    }
 
     size_t ntot = ndepsrc * ndeprcv;
     size_t idone = 0;
@@ -682,6 +685,8 @@ static void compute_stgrnlib_to_nc(
                 exit(EXIT_FAILURE);
             }
             if(!have_model){
+                real_t vmax;
+                grt_get_mod1d_vmin_vmax(mod1d, &Kproc->vmin, &vmax);
                 grt_stgrnlib_set_modarr(lib, mod1d->nmodarr, mod1d->modarr);
                 have_model = true;
 

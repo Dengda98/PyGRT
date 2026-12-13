@@ -345,7 +345,7 @@ printf("\n"
 "                         kernel amplitude. If the search reaches kmax_ref without\n"
 "                         convergence, or source and receiver are at the same depth,\n"
 "                         DCM will be applied (in Auto mode).\n"
-"                         If use +f, directly set kmax to kmax_ref.\n"
+"                         +f uses kmax_ref without an amplitude search.\n"
 "                 <ampk>: amplification factor, default is %.2f.\n", GRT_GREENFN_K_AMPK); printf(
 "                 <keps>: a threshold for break wavenumber \n"
 "                         integration in advance. See \n"

@@ -4,14 +4,8 @@
 控制波数积分上限
 ======================
 
-在 :doc:`/Tutorial/dynamic/gfunc/gfunc` 部分介绍了程序将按以下形式从数值上计算波数积分，
-
-.. math:: 
-
-   P_m(\omega) = \Delta k \sum_{j=0}^{\infty} F_m(k_j,\omega)J_m(k_j r)k_j
-
-其中 :math:`\Delta k = 2\pi/L, k_j=j\Delta k`，:math:`L` 为特征长度，即 :math:`L` 控制波数积分的积分间隔，
-默认根据 :doc:`/Tutorial/dynamic/gfunc/gfunc` 部分介绍的约束条件自动确定。
+离散波数法的采样点为 :math:`k_j=j\Delta k`，其中 :math:`\Delta k=2\pi/L`。
+特征长度 :math:`L` 默认根据 :doc:`/Tutorial/dynamic/gfunc/gfunc` 中的约束条件自动确定。
 
 程序首先根据经验公式确定波数积分搜索区间的上界 :math:`k_{\text{max,ref}}` 。对动态全波解，
 
@@ -39,13 +33,13 @@
 程序在默认（Auto）模式下将自动启用直接收敛法（DCM）处理积分收敛。
 当震源与场点完全同深度时，也会自动使用 DCM 。
 
-程序还支持提前判断积分收敛 (|yao1983|) 。
-当所有积分满足如下表达式时，自动退出波数循环（若达到 :math:`k_{\text{max}}` 则强制退出 ）。
+程序还支持提前判断积分收敛 (|yao1983|) 。以离散波数法为例，
+记 :math:`I_m(k)=F_m(k,\omega)J_m(kr)k`，当所有积分满足以下条件时，程序提前结束积分。
 
 .. math:: 
 
-    \left | \dfrac{ k_j F_m(k_j,\omega) J_m(k_j r) }
-    {\sum_{i=1}^j k_i F_m(k_i,\omega) J_m(k_i r) } \right | \le \varepsilon
+    \left|I_m(k_j)\right| \le \varepsilon
+    \left|\frac{I_m(0)}{2} + \sum_{i=1}^{j-1} I_m(k_i)\right|,\qquad j\ge 1.
 
 其中 :math:`\varepsilon` 为预先指定的收敛精度。程序默认不使用该功能。
 

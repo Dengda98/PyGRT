@@ -45,10 +45,9 @@ void grt_dcm_correction(size_t nr, real_t *rs, real_t dk, real_t kcut, K_INTEG *
         // =====================================================
         real_t c2 = c * c;  // 1 / r^2
         // m=0 时 J_0(kr) 在 k=0 时为 1，这导致数值积分需要考虑 k=0
-        real_t force_coefs[]      = {c - 0.5*dk,   c,     c};            // \int_0^\infty J_m(kr) dk
-        // m=1 时 J_1(kr)/k 在 k=0 的极限为 r/2；DWM 从 dk 开始，
-        // 因而右端点矩形和的 Euler--Maclaurin 修正为 -dk/4。
-        real_t force_coefs_near[] = {0.0, c - 0.25*dk, 0.5*c};  // 1/r \int_0^\infty J_m(kr) 1/k dk
+        // 梯形积分已包含 k=0 的半权端点，直接补回解析积分
+        real_t force_coefs[]      = {c,   c,     c};            // \int_0^\infty J_m(kr) dk
+        real_t force_coefs_near[] = {0.0, c, 0.5*c};            // 1/r \int_0^\infty J_m(kr) 1/k dk
 
         real_t force_coefs_z[]      = {0.0,   c2, 2.0*c2};       // \int_0^\infty J_m(kr) k dk
         real_t force_coefs_z_near[] = {0.0,   c2,     c2};       // 1/r \int_0^\infty J_m(kr) dk

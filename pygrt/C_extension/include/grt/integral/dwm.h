@@ -26,18 +26,18 @@
  * 
  * @param[in,out] mstat         `MODEL1D_STATE` 结构体指针
  * @param[in]     dk            波数积分间隔
- * @param[in]     kmax          波数积分的上限
+ * @param[in]     kmax          波数积分的目标上限，按 dk 向上取整到采样点
  * @param[in]     keps          波数积分的收敛条件，要求在某震中距下所有格林函数都收敛，为负数代表不提前判断收敛，按照波数积分上限进行积分
  * @param[in]     nr            震中距数量
  * @param[in]     rs            震中距数组
  * 
  * @param[in,out]  K            用于存储积分的结构体
  * 
- * @param[out]    fstats         文件指针，保存不同k值的格林函数积分核函数
+ * @param[out]    fstats         核函数文件指针数组，分别保存原始核函数和改造后的核函数
  * @param[in]     kerfunc        计算核函数的函数指针
  * 
  * @return  k        积分截至时的波数
  */
 real_t grt_discrete_integ(
     MODEL1D_STATE *mstat, real_t dk, real_t kmax, real_t keps,
-    size_t nr, real_t *rs, K_INTEG *K, FILE *fstats, GRT_KernelFunc kerfunc);
+    size_t nr, real_t *rs, K_INTEG *K, FILE *fstats[2], GRT_KernelFunc kerfunc);

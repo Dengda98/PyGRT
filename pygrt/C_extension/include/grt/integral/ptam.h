@@ -34,7 +34,7 @@
  * 
  * @param[in,out]  K            用于存储积分的结构体
  * 
- * @param[out]    ptam_fstatsnr      峰谷平均法过程文件指针数组
+ * @param[out]    ptam_fstatsnr      各震中距的文件指针数组，分别保存 PTAM 实际使用的核函数和积分峰谷值
  * @param[in]     kerfunc            计算核函数的函数指针
  * 
  * 
