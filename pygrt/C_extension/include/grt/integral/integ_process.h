@@ -16,6 +16,8 @@
 #include "grt/integral/k_integ.h"
 #include "grt/integral/kernel.h"
 
+#define GRT_GREENFN_L_OFFSET 10.0  ///< -L+o 的默认分界参数，分界波数为 offset/rmax
+
 // 波数积分收敛方法
 typedef enum {
     K_INTEG_CONVERG_AUTO = 0,  ///< 默认收敛处理由程序根据情况来决定

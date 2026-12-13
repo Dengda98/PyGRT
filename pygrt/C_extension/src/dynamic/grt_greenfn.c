@@ -306,9 +306,8 @@ printf("\n"
 "                 + +a<Ftol> defines the tolerance of the SAFIM.\n"
 "                   SAFIM includes near-field terms.\n"
 "                   you can't set both.\n"
-"                 + +o<offset> split the integration into two parts,\n"
-"                   [0, k*] and [k*, kmax], in which k*=<offset>/rmax,\n"
-"                   the former uses DWM and the latter uses FIM/SAFIM.\n"
+"                 + +o<offset> switches from DWM to Filon at <offset>/rmax.\n"
+"                   Default: %.0f.\n", GRT_GREENFN_L_OFFSET); printf(
 "\n"
 "    -Cd|p|n      Set global convergence method.\n"
 "                 + d: Direct Convergence Method (DCM).\n"
@@ -409,6 +408,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     Ctrl->H.freq1 = GRT_GREENFN_H_FREQ1;
     Ctrl->H.freq2 = GRT_GREENFN_H_FREQ2;
     Ctrl->K.k0 = GRT_GREENFN_K_K0;
+    Ctrl->L.kcut = GRT_GREENFN_L_OFFSET;
     Ctrl->K.ampk = GRT_GREENFN_K_AMPK;
     Ctrl->G.doEX = GRT_GREENFN_G_EX;
     Ctrl->G.doVF = GRT_GREENFN_G_VF;
@@ -849,7 +849,7 @@ static void prepare_grn_spec(
     GRNSPEC *grn)
 {
     // FIM/SAFIM 面向远震中距，公式含 1/r、1/√r，不能用于 r=0（含 kcut 分段）
-    if(filonLength > 0.0 || safilonTol > 0.0){
+    if((filonLength > 0.0) || (safilonTol > 0.0)){
         for(size_t ir = 0; ir < nr; ++ir){
             if(GRT_IS_ZERO(rs[ir])){
                 GRTRaiseError("FIM/SAFIM cannot be used with zero epicentral distance.");
@@ -916,16 +916,20 @@ static void prepare_grn_spec(
         Kproc->keps = (convmet != K_INTEG_CONVERG_AUTO) ? 0.0 : keps;
         Kproc->vmin = vmin_ref;
 
-        Kproc->kcut = filonCut / rmax;
-
         // rmax=0 时用阈值防止除零，此时 dk 偏大，后续由 GRT_MIN_NK 收紧
         Kproc->dk = PI2 / (Length * GRT_MAX(rmax, GRT_ZERO_DISTANCE));
 
-        Kproc->applyFIM = filonLength > 0.0;
-        Kproc->filondk = (filonLength > 0.0) ? PI2 / (filonLength * rmax) : 0.0;
-
-        Kproc->applySAFIM = safilonTol > 0.0;
-        Kproc->sa_tol = safilonTol;
+        // 启用 Filon 时已经检查过所有震中距均非零
+        if(filonLength > 0.0){
+            Kproc->applyFIM = true;
+            Kproc->filondk = PI2 / (filonLength * rmax);
+        } else if(safilonTol > 0.0){
+            Kproc->applySAFIM = true;
+            Kproc->sa_tol = safilonTol;
+        }
+        if(Kproc->applyFIM || Kproc->applySAFIM){
+            Kproc->kcut = filonCut / rmax;
+        }
 
         Kproc->cvgmet = convmet;
     }
@@ -965,9 +969,7 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
         Ctrl->N.nt, Ctrl->N.dt, Ctrl->N.zeta, Ctrl->N.keepAllFreq,
         Ctrl->H.freq1, Ctrl->H.freq2,
         Ctrl->L.Length,
-        Ctrl->L.FIM.active ? Ctrl->L.FIM.Length : 0.0,
-        Ctrl->L.SAFIM.active ? Ctrl->L.SAFIM.tol : 0.0,
-        Ctrl->L.kcut,
+        Ctrl->L.FIM.Length, Ctrl->L.SAFIM.tol, Ctrl->L.kcut,
         Ctrl->K.k0, Ctrl->K.ampk, Ctrl->K.keps, Ctrl->K.vmin, Ctrl->K.use_kmax_ref,
         Ctrl->C.convmet,
         Ctrl->E.delayT0, Ctrl->E.delayV0, Ctrl->E.refFirstP,

@@ -5,23 +5,20 @@
     准则详见 |bouchon1981p| 或代码源文件，
     对应波数间隔  :math:`\Delta k =\frac{2\pi}{\textit{<length>}\cdot R_{\text{max}}}` ，
     其中 :math:`R_{\text{max}}` 为多个震中距的最大值。
-    
+
     支持以下子选项：
     
     + **+l**\ *Flength* - 使用 :doc:`/Advanced/k_integ/linear_filon` ，间隔由 *Flength* 按相同公式给定。
     + **+a**\ *Ftol* - 使用 :doc:`/Advanced/k_integ/safim/self_adaptive_filon` ，
       收敛精度 *Ftol* 一般取 1e-2 即可。
-    + **+o**\ *offset* - 将积分区间 :math:`[0, k_{\text{max}}]` 划分为两段， 
-      :math:`[0, k^*]` 和 :math:`[k^*, k_{\text{max}}]` ，
-      其中 :math:`k^*=\frac{\text{<offset>}}{R_{\text{max}}}` 
-      前段仍使用离散波数法求解积分，间隔由 *length* 控制， 
-      后段则使用以上用户设置的方法。默认 *offset* 为0。
-    
+    + **+o**\ *offset* - 在 :math:`k^*=\textit{offset}/R_{\max}` 处从离散波数法切换到 Filon 积分。
+      默认 *offset* 为 10。
+
     例如：
 
     + **-L**\ 20 - 手动设置离散波数积分间隔。
-    + **-L**\ +a1e-2 - 在全区间 :math:`[0, k_{\text{max}}]` 使用自适应Filon积分。
-    + **-L**\ 20+a1e-2+o10 - 分两段计算积分。
+    + **-L**\ +a1e-2 - 在默认分界点 :math:`10/R_{\max}` 后使用自适应 Filon 积分。
+    + **-L**\ 20+a1e-2+o40 - 将分界点设为 :math:`40/R_{\max}`。
     
     .. note::
 

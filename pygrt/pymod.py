@@ -840,7 +840,7 @@ class PyModel1D:
         Length: float = 0.0,
         filonLength: float = 0.0,
         safilonTol: float = 0.0,
-        filonCut: float = 0.0,
+        filonCut: float = 10.0,
         converg_method: str = "AUTO",
         delayT0: float = 0.0,
         delayV0: float = 0.0,
@@ -897,8 +897,8 @@ class PyModel1D:
                                      distances, but not at zero distance. ``0.0`` disables this
                                      method. Near-field terms are included.
                                      Do not set together with ``filonLength``.
-        :param    filonCut:          Splitting point between DWM and Filon integration,
-                                     :math:`k^*=\mathrm{filonCut}/r_{\max}`.
+        :param    filonCut:          Switch from DWM to Filon at :math:`\mathrm{filonCut}/r_{\max}`.
+                                     The default is 10.
         :param    converg_method:    Explicit convergence method. One of ``AUTO``, ``NONE``,
                                      ``DCM`` and ``PTAM``.
         :param    delayT0:           Time delay at zero distance in s.
@@ -970,7 +970,7 @@ class PyModel1D:
             option += f"+l{format_float(filonLength)}"
         if safilonTol:
             option += f"+a{format_float(safilonTol)}"
-        if filonCut:
+        if filonLength or safilonTol:
             option += f"+o{format_float(filonCut)}"
         command["L"] = f"-L{option}"
 
@@ -1177,7 +1177,7 @@ class PyModel1D:
         Length: float = 15.0,
         filonLength: float = 0.0,
         safilonTol: float = 0.0,
-        filonCut: float = 0.0,
+        filonCut: float = 10.0,
         converg_method: str = "AUTO",
         calc_upar: bool = False,
         stats: bool = False,
@@ -1241,7 +1241,8 @@ class PyModel1D:
                                      at large distances. ``0.0`` disables this method.
                                      Near-field terms are included.
                                      Do not set together with ``filonLength``.
-        :param    filonCut:          Splitting point between DWM and Filon integration.
+        :param    filonCut:          Switch from DWM to Filon at :math:`\mathrm{filonCut}/r_{\max}`.
+                                     The default is 10.
         :param    converg_method:    Explicit convergence method. One of
                                      ``AUTO``, ``NONE``, ``DCM`` and ``PTAM``.
         :param    calc_upar:         Whether to calculate spatial derivatives of
@@ -1297,7 +1298,7 @@ class PyModel1D:
             option += f"+l{format_float(filonLength)}"
         if safilonTol:
             option += f"+a{format_float(safilonTol)}"
-        if filonCut:
+        if filonLength or safilonTol:
             option += f"+o{format_float(filonCut)}"
         command["L"] = f"-L{option}"
 

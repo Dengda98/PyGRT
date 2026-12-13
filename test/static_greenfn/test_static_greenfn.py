@@ -15,6 +15,7 @@ model.static_greenfn(depsrc=2, deprcv=0, dists=[0, 2, 4], converg_method="PTAM")
 model.static_greenfn(depsrc=2, deprcv=0, dists=[0, 2, 4], converg_method="none")
 model.static_greenfn(depsrc=2, deprcv=0, dists=[100, 120], filonLength=10, filonCut=2)
 model.static_greenfn(depsrc=2, deprcv=0, dists=[100, 120], safilonTol=1e-3)
+model.static_greenfn(depsrc=2, deprcv=0, dists=10, safilonTol=1e-3, filonCut=0)
 model.static_greenfn(depsrc=2, deprcv=0, norths=[-2, 2, 2], easts=[-2, 2, 2])
 model.static_greenfn(depsrc=[1, 2], deprcv=[0, 1], dists=[2, 5, 10], calc_upar=True)
 

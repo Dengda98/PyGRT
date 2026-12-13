@@ -18,23 +18,26 @@
 
    P_m(\omega,r) = \int_0^{k_{\text{max}}} F_m(k, \omega)J_m(kr)kdk 
 
-分成两个部分，
+按照分界点分成两个部分，
 
 .. math:: 
 
     P_m(\omega,r) = \int_0^{k^*} F_m(k, \omega)J_m(kr)kdk + \int_{k^*}^{k_{\text{max}}} F_m(k, \omega)J_m(kr)kdk 
 
-其中积分第一部分仍然使用离散波数积分求解 （见 :doc:`kmax` 部分），积分第二部分将Bessel函数取渐近表达式，可将其转为以下形式
+第一部分使用离散波数积分（见 :doc:`kmax`）。
+第二部分使用 Filon 积分，对 Bessel 函数取大 :math:`kr` 下的渐近表达式，
 
 .. math:: 
 
     \begin{align}
-    P_m(\omega,r) &= \sqrt{\dfrac{2}{\pi r}}
+    \int_{k^*}^{k_{\text{max}}} F_m(k, \omega)J_m(kr)kdk &\approx \sqrt{\dfrac{2}{\pi r}}
     \bbox[yellow] {\int_{k^*}^{k_{\text{max}}} \bar{F}_m(k, \omega) \text{cos} \left( kr - (2m+1)\pi/4 \right) dk } \\
     \bar{F}_m(k, \omega) &= \sqrt{k} F_m(k, \omega)
     \end{align}
 
-其中高亮部分的积分是Filon积分的关键。在每一个区间 :math:`[k_i, k_{i+1}], k_i=(i-1) \Delta k` 内，使用两点线性插值公式，:math:`\bar{F}` 可表示为 
+其中高亮部分的积分是 Filon 积分的关键。
+在每一个区间 :math:`[k_i, k_{i+1}], k_i=k^*+(i-1) \Delta k` 内，
+使用两点线性插值公式，:math:`\bar{F}` 可表示为
 
 .. math:: 
 
@@ -69,7 +72,7 @@
 
         + ``Length:float``  定义离散波数积分的积分间隔 （见 :doc:`kmax` 部分）
         + ``filonLength:float`` 定义Filon积分间隔，公式和离散波数积分使用的一致。
-        + ``filonCut:float`` 定义了两个积分的分割点， :math:`k^*=` ``<filonCut>`` :math:`/r_{\text{max}}`
+        + ``filonCut:float`` 设置分界点 :math:`k^*=\mathrm{filonCut}/r_{\max}`，默认为 10。
 
 .. note::
 
