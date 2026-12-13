@@ -108,11 +108,13 @@ static_greenfn
 .. _-S:
 
 **-S**
-    输出波数积分过程中的核函数文件，保存目录为 ``stgrtstats`` 。
-    该选项仅适用于单个震源深度和单个接收深度；计算多深度格林函数时不会输出这些统计文件。
+    将原始核函数保存为 ``stgrtstats/{model}_{depsrc}_{deprcv}/K`` 。
+    
+    + 若收敛算法改造了核函数，则在同一目录下额外保存 **mK** 。
+    + 多深度计算时忽略此选项。
+    + 使用 **-e** 时输出核函数对 z 的偏导。使用 **-Cp** 时额外保存 PTAM 续积分实际使用的核函数和积分峰谷值。
+    
     关于文件格式及其读取详见 :doc:`/Advanced/integ_converg/integ_converg` 。
-
-    .. include:: explain_-Sstats.rst_
 
 .. include:: explain_-egrn.rst_
 

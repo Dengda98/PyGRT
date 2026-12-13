@@ -912,9 +912,10 @@ class PyModel1D:
                                      Required later if strain, stress or rotation will be computed.
         :param    gf_source:         Source types to calculate. Choose from ``EX``, ``VF``,
                                      ``HF`` and ``DC``. ``None`` means all available source types.
-        :param    statsidxs:         Frequency indexes for optional statistics output.
-                                     ``None`` means no statistics files. An empty list means
-                                     all frequency indexes (CLI bare ``-S``).
+        :param    statsidxs:         Frequency indices for kernel output. An empty list selects
+                                     all frequencies (CLI ``-S``). ``None`` disables output.
+                                     Original and modified kernels share the same directory
+                                     and use the prefixes ``K_`` and ``mK_``, respectively.
         :param    nthreads:          Number of OpenMP threads. ``None`` uses all cores
                                      (CLI ``-P``).
         :param    print_log:         Whether to print calculation logs. Warnings
@@ -1247,6 +1248,8 @@ class PyModel1D:
                                      displacement. Required later if strain,
                                      stress or rotation will be computed.
         :param    stats:             Whether to write integration statistics.
+                                     Original kernels are saved in ``K`` and any modified
+                                     kernels in ``mK`` in the same directory.
                                      Only available for a single source/receiver depth;
                                      ignored with a warning for multi-depth runs.
 

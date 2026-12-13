@@ -96,9 +96,11 @@ def read_nc_variables(path: PathLike) -> dict:
 
 def read_statsfile(statsfile:str):
     '''
-        read a statsfile
+        Read a kernel file. Filenames starting with ``K`` or ``mK`` use wavenumber ``k``.
+        Filenames starting with ``C`` use phase velocity ``c``.
 
         :param    statsfile:       File path (Wildcards can be used to simplify input)
+        :raises ValueError:        If the filename has an unsupported prefix.
 
         :return:
             - **data** -     `numpy.ndarray <https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html>`_ custom type array
@@ -107,12 +109,17 @@ def read_statsfile(statsfile:str):
     if len(Lst) != 1:
         raise OSError(f"{statsfile} should only match one file, but {len(Lst)} matched.")
     statsfile = Lst[0]
-    print(f"read in {statsfile}.")
-
     basename = os.path.basename(statsfile)
+    if basename.startswith(('K', 'mK')):
+        col0 = 'k'
+    elif basename.startswith('C'):
+        col0 = 'c'
+    else:
+        raise ValueError(f"Unsupported kernel file {basename!r}. Expected a filename starting with K, mK or C.")
 
+    print(f"read in {statsfile}.")
     # 确定自定义数据类型  EX_q, EX_w, VF_q, ...
-    dtype = [('k' if basename[0] == 'K' else 'c', _NPCT_REAL_TYPE)]
+    dtype = [(col0, _NPCT_REAL_TYPE)]
     for im in range(_SRC_M_NUM):
         modr = _SRC_M_ORDERS[im]
         for c in range(_QWV_NUM):
@@ -222,14 +229,16 @@ def read_kernels_freqs(statsdir:str, vels:Union[np.ndarray,None]=None, ktypes:Un
 
 def read_statsfile_ptam(statsfile:str):
     '''
-        read a statsfile from PTAM process
+        Read the integration history and PTAM results. Before PTAM, use the
+        matching modified kernel file (``mK``) if present, otherwise use ``K``.
+        The PTAM stage always uses the ``K`` file in the PTAM directory.
 
         :param    statsfile:       PTAM stats file path. The basename must start
                                    with ``PTAM``. Wildcards can be used to
                                    simplify input.
 
         :return:
-            - **data1** -     `numpy.ndarray <https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html>`_ custom type array, during DCM or (SA)FIM
+            - **data1** -     Kernel samples before PTAM.
             - **data2** -     `numpy.ndarray <https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html>`_ custom type array, during PTAM
             - **ptam_data** -   `numpy.ndarray <https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html>`_ custom type array, record the peak/trough from PTAM
             - **dist** -      epicentral distance from the filename (km)
@@ -237,28 +246,27 @@ def read_statsfile_ptam(statsfile:str):
     Lst = glob.glob(statsfile)
     if len(Lst) != 1:
         raise OSError(f"{statsfile} should only match one file, but {len(Lst)} matched.")
-    statsfile = Lst[0]
+    statsfile = Path(Lst[0])
 
-    # 必须是 PTAM 开头的统计文件，避免误读 K/C 核函数文件
-    PTAMname = os.path.basename(statsfile)
-    if not PTAMname.startswith("PTAM"):
+    # 必须是 PTAM 开头的统计文件，避免误读核函数文件
+    if not statsfile.name.startswith("PTAM"):
         raise ValueError(
             f"{statsfile} is not a PTAM stats file; the basename must start with 'PTAM'."
         )
 
     # 获得震中距
-    dist = float(os.path.dirname(statsfile).split("_")[-1])
+    ptam_dir = statsfile.parent
+    dist = float(ptam_dir.name.rsplit("_", 1)[-1])
 
-    # 从文件路径命名中，获得对应的K文件路径
-    if "_" in PTAMname:  # 动态解
-        splits = PTAMname.split("_")
-        splits[-3] = "K"
-        K_basename= "_".join(splits)
-    else:
-        K_basename = "K" # 静态解
+    # 保留动态解的频率后缀，静态解无后缀
+    kernel_name = statsfile.name.replace("PTAM", "K", 1)
+    history = ptam_dir.parent / ("m" + kernel_name)
+    if not history.is_file():
+        history = ptam_dir.parent / kernel_name
 
-    data1 = read_statsfile(os.path.join(os.path.dirname(os.path.dirname(statsfile)), K_basename))
-    data2 = read_statsfile(os.path.join(os.path.dirname(statsfile), K_basename))
+    # PTAM 子目录中只保存续积分实际使用的核函数
+    data1 = read_statsfile(str(history))
+    data2 = read_statsfile(str(ptam_dir / kernel_name))
 
     # 确定自定义数据类型  sum_EX_0_k, sum_EX_0, sum_VF_0_k, ...
     # 各格林函数数值积分的值(k上限位于不同的波峰波谷)

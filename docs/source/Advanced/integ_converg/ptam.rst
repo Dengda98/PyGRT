@@ -64,7 +64,10 @@
     记录了不同震源、不同积分类型的峰谷位置。
 
 
-故为了绘制完整的波数积分+PTAM过程，涉及三个文件。不过Python函数已经做了优化，由于程序输出的目录结构固定，文件命名格式固定，只需传入 ``PTAM_{ir}_{dist}/PTAM_{iw}_{freq}`` 文件，Python函数会自动读取对应的三个文件。
+绘制完整的积分过程时，只需向 :py:func:`pygrt.io.read_statsfile_ptam` 传入峰谷文件路径。
+对于 PTAM 之前的积分，函数优先读取上一级目录中同一频点的 ``mK_{iw}_{freq}`` ，
+若不存在则读取 ``K_{iw}_{freq}`` 。静态解按相同顺序查找 **mK** 和 **K** 。
+PTAM 续积分始终读取峰谷文件所在目录中的 **K** 或 ``K_{iw}_{freq}`` 。
 
 .. literalinclude:: run_ptam/run.py
     :language: python

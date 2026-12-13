@@ -117,11 +117,13 @@ greenfn
 .. _-S:
 
 **-S**\ [*i1,i2,...*]
-    指定频率索引值，输出对应频率下波数积分过程中的核函数文件，多个索引值用逗号分隔，文件保存目录为
-    ``{outdir}_grtstats`` 。若使用 **-S** 则保存所有频点。
+    将指定频点的原始核函数保存为 ``{outdir}_grtstats/{model}_{depsrc}_{deprcv}/K_{iw}_{freq}`` 。
+    
+    + 若收敛算法改造了核函数，则在同一目录下额外保存 ``mK_{iw}_{freq}`` 。
+    + 多个频率索引用逗号分隔，例如 **-S1,2** 。省略索引时保存所有参与计算的频点。多深度计算时忽略此选项。
+    + 使用 **-e** 时输出核函数对 z 的偏导。使用 **-Cp** 时额外保存 PTAM 续积分实际使用的核函数和积分峰谷值。
+    
     关于文件格式及其读取详见 :doc:`/Advanced/integ_converg/integ_converg` 。
-
-    .. include:: explain_-Sstats.rst_
 
 .. include:: explain_-egrn.rst_
 

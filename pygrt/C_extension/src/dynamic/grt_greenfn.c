@@ -113,11 +113,9 @@ typedef struct {
     /** 波数积分过程的核函数文件 */
     struct {
         bool active;
-        char *s_raw;
-        char **s_statsidxs;
-        size_t *statsidxs;
-        size_t nstatsidxs;
-        char *s_statsdir;  ///< 保存目录，和SAC文件目录同级
+        size_t *statsidxs;  ///< 频率索引数组
+        size_t nstatsidxs;  ///< 频率索引数量
+        char *s_statsdir;   ///< 保存目录，和 SAC 文件目录同级
     } S;
     /** 震中距 */
     struct {
@@ -172,12 +170,8 @@ static void free_Ctrl(GRT_MODULE_CTRL *Ctrl){
     GRT_SAFE_FREE_PTR(Ctrl->R.rs);
 
     // S
-    if(Ctrl->S.active){
-        GRT_SAFE_FREE_PTR(Ctrl->S.s_raw);
-        GRT_SAFE_FREE_PTR_ARRAY(Ctrl->S.s_statsidxs, Ctrl->S.nstatsidxs);
-        GRT_SAFE_FREE_PTR(Ctrl->S.statsidxs);
-        GRT_SAFE_FREE_PTR(Ctrl->S.s_statsdir);
-    }
+    GRT_SAFE_FREE_PTR(Ctrl->S.statsidxs);
+    GRT_SAFE_FREE_PTR(Ctrl->S.s_statsdir);
 
     GRT_SAFE_FREE_PTR(Ctrl);
 }
@@ -377,11 +371,10 @@ printf("\n"
 "                 h|H: Halfspace.\n"
 "\n"
 "    -S[<i1>,<i2>,...]\n"
-"                 Frequency (index) of statsfile in wavenumber\n"
-"                 integration to be output, require 0 <= i <= nf-1,\n"
-"                 where nf=nt/2+1. These option is designed to check\n"
-"                 the trend of kernel with wavenumber.\n"
-"                 Empty -S means all frequency index.\n"
+"                 Save the original kernels at frequency indices\n"
+"                 0 <= i <= nt/2. Omit indices for all frequencies.\n"
+"                 Save K_<index>_<freq> and, when modified,\n"
+"                 mK_<index>_<freq> in the same directory.\n"
 "\n"
 "    -e           Compute the spatial derivatives, ui_z and ui_r,\n"
 "                 of displacement u. In filenames, prefix \"r\" means \n"
@@ -756,22 +749,18 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                 }
                 break;
 
-            // 输出波数积分中间文件， -Sidx1,idx2,idx3,...
+            // 输出波数积分中间文件，-S[i1,i2,...]
             case 'S':
                 Ctrl->S.active = true;
-                // 如果非空，则读取对应索引，要求不能为负数；否则在 switch 外手动创建所有索引值
-                if(optarg != NULL){
-                    Ctrl->S.s_raw = strdup(optarg);
-                    Ctrl->S.s_statsidxs = grt_string_split(optarg, ",", &Ctrl->S.nstatsidxs);
-                    // 转为浮点数
-                    Ctrl->S.statsidxs = GRT_SAFE_REALLOC(Ctrl->S.statsidxs, sizeof(size_t)*(Ctrl->S.nstatsidxs));
-                    for(size_t i=0; i<Ctrl->S.nstatsidxs; ++i){
-                        int tmp = atoi(Ctrl->S.s_statsidxs[i]);
-                        if(tmp < 0){
-                            GRTBadOptionError(S, "index (%d) can't negative.", tmp);
-                        }
-                        Ctrl->S.statsidxs[i] = (size_t)tmp;
+                for(const char *p = optarg; p != NULL; ){
+                    char *end;
+                    long idx = strtol(p, &end, 10);
+                    if(end == p || idx < 0 || (*end != '\0' && *end != ',')){
+                        GRTBadOptionError(S, "Expected comma-separated nonnegative frequency indices.");
                     }
+                    Ctrl->S.statsidxs = GRT_SAFE_REALLOC(Ctrl->S.statsidxs, sizeof(size_t) * (Ctrl->S.nstatsidxs + 1));
+                    Ctrl->S.statsidxs[Ctrl->S.nstatsidxs++] = (size_t)idx;
+                    p = (*end == ',') ? end + 1 : NULL;
                 }
                 break;
 
@@ -987,15 +976,13 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
 
     real_t df = 1.0 / (Ctrl->N.nt * Ctrl->N.dt);
 
-    // 如果只传入了 -S, 未指定索引，则默认所有频率索引
+    // -S 未指定索引时默认输出所有频率
     if(Ctrl->S.active && Ctrl->S.statsidxs == NULL){
-        // 另外两个字符相关的指针仍指向 NULL
         Ctrl->S.nstatsidxs = grn->nf;
         Ctrl->S.statsidxs = GRT_SAFE_REALLOC(Ctrl->S.statsidxs, sizeof(size_t)*(Ctrl->S.nstatsidxs));
         for(size_t i=0; i < Ctrl->S.nstatsidxs; ++i){
             Ctrl->S.statsidxs[i] = i;
         }
-        Ctrl->S.s_raw = strdup("(all)");
     }
 
     // 波数积分中间文件输出目录
