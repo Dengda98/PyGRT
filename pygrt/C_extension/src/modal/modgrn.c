@@ -32,12 +32,12 @@ void grt_modsum_grn_Rayl(
     // 构造所需的震源系数
     cplx_t fcoef[GRT_SRC_M_NUM][GRT_RAYL_DIM] = {0};
     if(mstat->mod1d->isLiquid[isrc]){
-        // 液体中仅爆炸源有效，合并上下行系数后约去 xa，以覆盖 c = Vp 的声学模态
-        fcoef[GRT_SRC_M_EX_INDEX][1] = -2.0*eigenK*eigenK*mstat->caca[isrc];
+        // 液体中仅爆炸源有效，合并上下行系数后约去 eta，以覆盖 c = Vp 的声学模态
+        fcoef[GRT_SRC_M_EX_INDEX][1] = -2.0*GRT_SQUARE(mstat->omega)*mstat->sa2[isrc];
     } else {
-        cplx_t src_a = eigenK * mstat->xa[isrc];
-        cplx_t src_b = eigenK * mstat->xb[isrc];
-        cplx_t src_Omg = eigenK*eigenK * (1.0 - 0.5*mstat->cbcb[isrc]);
+        cplx_t src_a = mstat->omega * mstat->eta[isrc];
+        cplx_t src_b = mstat->omega * mstat->etb[isrc];
+        cplx_t src_Omg = eigenK*eigenK - 0.5*GRT_SQUARE(mstat->omega)*mstat->sb2[isrc];
         cplxChnlGrid src_coefD = {0};
         cplxChnlGrid src_coefU = {0};
         grt_source_coef_PSV(mstat, src_coefD, src_coefU);
@@ -66,15 +66,15 @@ void grt_modsum_grn_Rayl(
     cplx_t rcv_eigenfn_z[4] = {0};
     grt_get_eigenfn_single_depth_Rayl(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, T0, false, mstat->mod1d->deprcv, ircv, rcv_eigenfn);
     if(grn->calc_upar){
-        cplx_t xa = mstat->xa[ircv];
-        cplx_t xb = mstat->xb[ircv];
-        bool   isLiquid = mstat->mod1d->isLiquid[ircv];
-        real_t k = creal(mstat->k);
-
-        cplx_t ak = k*k*xa;
-        cplx_t bk = isLiquid ? 0.0 : k*k*xb;
-        cplx_t bb = xb*bk;
-        cplx_t aa = xa*ak;
+        cplx_t a = mstat->omega * mstat->eta[ircv];
+        cplx_t ak = eigenK*a;
+        cplx_t aa = a*a;
+        cplx_t bk = 0.0, bb = 0.0;
+        if(!mstat->mod1d->isLiquid[ircv]){
+            cplx_t b = mstat->omega * mstat->etb[ircv];
+            bk = eigenK*b;
+            bb = b*b;
+        }
         cplx_t T0_z[GRT_RAYL_DIM][GRT_RAYL_DIM] = {
             {ak, bb, -ak, bb},
             {aa, bk, aa, -bk}
@@ -139,8 +139,8 @@ void grt_modsum_grn_Love(
     cplx_t src_mu = mstat->mu[isrc];
     real_t src_rho = mstat->mod1d->Rho[isrc];
 
-    // 合并上下行震源系数并约去 xb，保留自由板基阶在 c = Vs 时的有限极限
-    cplx_t shear_factor = -2.0*eigenK*eigenK*mstat->cbcb[isrc];
+    // 合并上下行震源系数并约去 etb，保留自由板基阶在 c = Vs 时的有限极限
+    cplx_t shear_factor = -2.0*GRT_SQUARE(mstat->omega)*mstat->sb2[isrc];
     cplx_t fcoef[GRT_SRC_M_NUM][GRT_LOVE_DIM] = {0};
     fcoef[GRT_SRC_M_HF_INDEX][1] = src_mu*shear_factor;
     fcoef[GRT_SRC_M_DS_INDEX][0] = shear_factor;
@@ -162,10 +162,8 @@ void grt_modsum_grn_Love(
     cplx_t rcv_eigenfn_z[4] = {0};
     grt_get_eigenfn_single_depth_Love(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, T0, false, mstat->mod1d->deprcv, ircv, rcv_eigenfn);
     if(grn->calc_upar){
-        cplx_t xb = mstat->xb[ircv];
-        real_t k = creal(mstat->k);
-
-        cplx_t bk = k*k*xb;
+        cplx_t b = mstat->omega * mstat->etb[ircv];
+        cplx_t bk = eigenK*b;
         cplx_t T0_z[GRT_LOVE_DIM][GRT_LOVE_DIM] = {{bk, -bk}};
 
         grt_get_eigenfn_single_depth_Love(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, T0_z, true, mstat->mod1d->deprcv, ircv, rcv_eigenfn_z);
@@ -260,11 +258,6 @@ void grt_modsum_grn_spec(MODEL1D *mod1d, const DISPER_TYPE wtype, EIGENFN_INFO *
         // 2. 循环每个深度采样点，使用上侧（z_{j+1}-）和下侧（z_j+）的垂直波函数推导采样点上的垂直波函数以及本征函数
         for(size_t ic = 0; ic < eigv->n; ++ic){
             real_t cphase = eigv->c_roots[ic];
-            
-            local_mstat->c_phase = cphase;
-            real_t k = creal(omega)/cphase;
-            local_mstat->k = k;
-            grt_update_mod1d_state_k(local_mstat, k);
 
             size_t iref = eigv->c_roots_iref[ic];
 

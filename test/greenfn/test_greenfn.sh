@@ -13,6 +13,11 @@ grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -H0.5/2 -L10 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -K+k4+f+s1.2+e1e-3+v1.5 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/1 -R100 -L+l10+o2 -E-2/9 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/1 -R100 -L+a1e-3 -Ep-1 -OGRN
+grt greenfn -M../milrow -D2/0 -N16/1+a -R10 -L20+l8+o0 -Cd -e -OGRN
+grt greenfn -M../thin1 -D0.015/0 -N16/1+a -R1 -Cd -L+l10 -e -OGRN_thin1
+grt greenfn -M../seafloor -D5/1.1 -N16/1+a -R20,30 -Cd -L+a1e-3+o30 -e -OGRN_seafloor
+grt greenfn -M../seafloor2 -D1.2/0.3 -N16/1+a -R10 -L+a1e-2 -e -OGRN_seafloor2
+grt greenfn -M../fluid_guides -D1/2.5 -N16/1+a -R10 -L+a1e-2+o10 -OGRN_fluid
 
 # 收敛方法、边界条件、源类型和积分统计
 grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -Cd -BrF -OGRN
@@ -40,5 +45,5 @@ expect_fail grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -L+l10+a1e-3 -OGRN
 
 python -u test_greenfn.py
 
-rm -rf GRN GRN_grtstats
+rm -rf GRN GRN_grtstats GRN_thin1 GRN_seafloor GRN_seafloor2 GRN_fluid
 remove_test_files

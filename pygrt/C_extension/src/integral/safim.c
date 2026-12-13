@@ -51,6 +51,7 @@ typedef enum {
 // 区间结构体
 typedef struct { 
     real_t k3[3];
+    real_t sqrt_k[3];
     cplxChnlGrid F3[3]; 
     cplxChnlGrid Fz3[3]; 
 } KInterval;
@@ -103,28 +104,27 @@ static KInterval stack_pop(KIntervalStack *stack) {
 static cplx_t simpson(const KInterval *item_pt, int im, int iqwv, bool isuiz, SIMPSON_INTV stats) {
     cplx_t Fint = 0.0;
     real_t klen = item_pt->k3[2] -  item_pt->k3[0];
-    const cplxChnlGrid *F3 = (isuiz)? item_pt->Fz3 : item_pt->F3;
+    const cplxChnlGrid *F3 = isuiz ? item_pt->Fz3 : item_pt->F3;
     
-    // 使用F(k)*sqrt(k)来衡量积分值，这可以平衡后续计算F(k)*Jm(kr)k积分时的系数
-    real_t sk[3];
-    for(int i=0; i<3; ++i){
-        sk[i] = sqrt(item_pt->k3[i]);
-    }
+    const real_t *sk = item_pt->sqrt_k;
+    cplx_t f0 = F3[0][im][iqwv]*sk[0];
+    cplx_t f1 = F3[1][im][iqwv]*sk[1];
+    cplx_t f2 = F3[2][im][iqwv]*sk[2];
 
     if(stats == SIMPSON_A_Ap2H){
-        Fint = klen * (F3[0][im][iqwv]*sk[0] + 4.0*F3[1][im][iqwv]*sk[1] + F3[2][im][iqwv]*sk[2]) / 6.0;
+        Fint = klen * (f0 + 4.0*f1 + f2) / 6.0;
     }
     else if(stats == SIMPSON_As2H_A){
-        Fint = klen * (19.0*F3[0][im][iqwv]*sk[0] - 20.0*F3[1][im][iqwv]*sk[1] + 7.0*F3[2][im][iqwv]*sk[2]) / 6.0;
+        Fint = klen * (19.0*f0 - 20.0*f1 + 7.0*f2) / 6.0;
     }
     else if(stats == SIMPSON_Ap2H_Ap4H){
-        Fint = klen * (7.0*F3[0][im][iqwv]*sk[0] - 20.0*F3[1][im][iqwv]*sk[1] + 19.0*F3[2][im][iqwv]*sk[2]) / 6.0;
+        Fint = klen * (7.0*f0 - 20.0*f1 + 19.0*f2) / 6.0;
     }
     else if(stats == SIMPSON_A_ApH){
-        Fint = klen * (5.0*F3[0][im][iqwv]*sk[0] + 8.0*F3[1][im][iqwv]*sk[1] - F3[2][im][iqwv]*sk[2]) / 24.0;
+        Fint = klen * (5.0*f0 + 8.0*f1 - f2) / 24.0;
     }
     else if(stats == SIMPSON_ApH_Ap2H){
-        Fint = klen * ( - F3[0][im][iqwv]*sk[0] + 8.0*F3[1][im][iqwv]*sk[1] + 5.0*F3[2][im][iqwv]*sk[2]) / 24.0;
+        Fint = klen * ( - f0 + 8.0*f1 + 5.0*f2) / 24.0;
     }
     else{
         GRTRaiseError("wrong simpson stats (%d).\n", stats);
@@ -154,13 +154,17 @@ static bool check_fit(
     cplx_t S11, S12, S21, S22;
 
     // 核函数
-    const cplxChnlGrid *F3L = (isuiz)? ptKitvL->Fz3 : ptKitvL->F3;
-    const cplxChnlGrid *F3R = (isuiz)? ptKitvR->Fz3 : ptKitvR->F3;
+    const cplxChnlGrid *F3L = ptKitvL->F3;
+    const cplxChnlGrid *F3R = ptKitvR->F3;
+    if(isuiz){
+        F3L = ptKitvL->Fz3;
+        F3R = ptKitvR->Fz3;
+    }
 
-    // 取近似积分 \int_k1^k2 k^0.5 dk
-    real_t kcoef13 = RTWOTHIRD*( ptKitv->k3[2]*sqrt(ptKitv->k3[2]) - ptKitv->k3[0]*sqrt(ptKitv->k3[0]) );
-    real_t kcoef12 = RTWOTHIRD*( ptKitvL->k3[2]*sqrt(ptKitvL->k3[2]) - ptKitvL->k3[0]*sqrt(ptKitvL->k3[0]) );
-    real_t kcoef23 = RTWOTHIRD*( ptKitvR->k3[2]*sqrt(ptKitvR->k3[2]) - ptKitvR->k3[0]*sqrt(ptKitvR->k3[0]) );
+    // 低幅值时按 sqrt(k) 的积分缩放参考幅值
+    real_t kcoef12 = RTWOTHIRD * (ptKitv->k3[1]*ptKitv->sqrt_k[1] - ptKitv->k3[0]*ptKitv->sqrt_k[0]);
+    real_t kcoef23 = RTWOTHIRD * (ptKitv->k3[2]*ptKitv->sqrt_k[2] - ptKitv->k3[1]*ptKitv->sqrt_k[1]);
+    real_t kcoef13 = kcoef12 + kcoef23;
 
     real_t S_dif, S_ref;
     bool badtol = false;
@@ -172,7 +176,7 @@ static bool check_fit(
         }
 
         // k值在后段，只根据数值稳定的v分量判断是否拟合好
-        if(ptKitv->k3[0] > kref && GRT_QWV_CODES[c]!='v'){
+        if((kref > 0.0) && (ptKitv->k3[0] > kref) && (GRT_QWV_CODES[c] != 'v')){
             continue;
         }
 
@@ -181,14 +185,11 @@ static bool check_fit(
         S21 = simpson(ptKitvL, im, c, isuiz, SIMPSON_A_Ap2H);
         S22 = simpson(ptKitvR, im, c, isuiz, SIMPSON_A_Ap2H);
 
-        bool islowamp = true;
         real_t ref_amp = REF_AMP_SCALE*maxabsQWV[igtyp];
-        // 比较当前区间内5个核函数幅值，是否都低于参考值
-        for(int d=0; d<3; ++d){
-            islowamp = islowamp && (fabs(F3L[d][im][c]) < ref_amp);
-            if(d>0){
-                islowamp = islowamp && (fabs(F3R[d][im][c]) < ref_amp);
-            }
+        // 左右子区间共用一个端点
+        bool islowamp = fabs(F3L[0][im][c]) < ref_amp;
+        for(int d = 1; d < 3; ++d){
+            islowamp = islowamp && (fabs(F3L[d][im][c]) < ref_amp) && (fabs(F3R[d][im][c]) < ref_amp);
         }
         // 如果核函数幅值确实较低，则限制S_ref，此时正负号不重要
         // 三个拟合规则(a,b,c)
@@ -232,202 +233,187 @@ static bool check_fit(
 }
 
 /**
- * 根据该区间内采样的三个点，拟合普通项和近场项的慢变振幅，计算区间内的积分
- * 将Bessel函数近似为 sqrt(2/(\pi kr)) cos(kr - (2m+1)/4 \pi)，
- * 普通项拟合 sqrt(k)*F(k,w)，近场项拟合 (qm+vm)/sqrt(k)，这样积分时可以避免计算超越函数
- * 
+ * 在各震中距上累加一个二次插值区间的积分
+ *
+ * @param[in]      itv    已通过拟合检查的区间
+ * @param[in]      dk0    积分外部统一乘入的波数间隔
+ * @param[in]      nr     震中距数量
+ * @param[in]      rs     震中距数组
+ * @param[in,out]  K      波数积分结果
  */
-static void interv_integ(const KInterval *ptKitv, size_t nr, real_t *rs, K_INTEG *K)
+static void interv_integ(const KInterval *itv, real_t dk0, size_t nr, const real_t *rs, K_INTEG *K)
 {
-    // 震中距rs循环
     for(size_t ir = 0; ir < nr; ++ir){
-
-        // 防御：r=0 应在参数入口已拒绝（SAFIM 不适于零震中距）
-        if(GRT_IS_ZERO(rs[ir]))  continue;
-
-
-        memset(K->SUM, 0, sizeof(cplxIntegGrid));
-
-        // 该分段内的积分
-        grt_int_Pk_sa_filon(ptKitv->k3, rs[ir], ptKitv->F3, false, K->SUM);
-
+        real_t r = rs[ir];
+        real_t scale = sqrt(2.0/(PI*r)) / dk0;
+        grt_int_Pk_sa_filon(itv->k3, r, itv->F3, false, K->SUM);
         GRT_LOOP_IntegGrid(im, v){
-            int modr = GRT_SRC_M_ORDERS[im];
-            if((modr==0 && v!=0 && v!=2))  continue;
-
-            K->sumJ[ir][im][v] += K->SUM[im][v];
+            K->sumJ[ir][im][v] += scale * K->SUM[im][v];
         }
-
         if(K->calc_upar){
-            //----------------------------- ui_z --------------------------------------
-            grt_int_Pk_sa_filon(ptKitv->k3, rs[ir], ptKitv->Fz3, false, K->SUM);
-
+            grt_int_Pk_sa_filon(itv->k3, r, itv->Fz3, false, K->SUM);
             GRT_LOOP_IntegGrid(im, v){
-                int modr = GRT_SRC_M_ORDERS[im];
-                if((modr==0 && v!=0 && v!=2))  continue;
-
-                K->sumJz[ir][im][v] += K->SUM[im][v];
+                K->sumJz[ir][im][v] += scale * K->SUM[im][v];
             }
-
-            //----------------------------- ui_r --------------------------------------
-            grt_int_Pk_sa_filon(ptKitv->k3, rs[ir], ptKitv->F3, true, K->SUM);
-            
+            grt_int_Pk_sa_filon(itv->k3, r, itv->F3, true, K->SUM);
             GRT_LOOP_IntegGrid(im, v){
-                int modr = GRT_SRC_M_ORDERS[im];
-                if((modr==0 && v!=0 && v!=2))  continue;
-
-                K->sumJr[ir][im][v] += K->SUM[im][v];
+                K->sumJr[ir][im][v] += scale * K->SUM[im][v];
             }
-
         }
-
     }
 }
 
 
-
 real_t grt_sa_filon_integ(
     MODEL1D_STATE *mstat, real_t k0, real_t dk0, real_t tol, real_t kmax, real_t kref,
-    size_t nr, real_t *rs, K_INTEG *K, FILE *fstats, GRT_KernelFunc kerfunc)
+    size_t nr, real_t *rs, K_INTEG *K, FILE *fstats[2], GRT_KernelFunc kerfunc)
 {   
     
-    real_t kmin = k0 + dk0;
-    if(kmin >= kmax)  return k0;
+    if(k0 >= kmax){
+        return k0;
+    }
 
-    // 从0开始，存储第二部分Filon积分的结果
-    K_INTEG *K2 = grt_init_K_INTEG(K->calc_upar, nr);
+    // 从震源层到接收层存在液层时，SH 波无法传播，所有波数都要检查 P-SV 分量
+    if(kref > 0.0){
+        const MODEL1D *m = mstat->mod1d;
+        for(size_t i = GRT_MIN(m->isrc, m->ircv); i <= GRT_MAX(m->isrc, m->ircv); ++i){
+            if(m->isLiquid[i]){
+                kref = 0.0;
+                break;
+            }
+        }
+    }
 
     // 区间栈
     KIntervalStack stack;
     stack_init(&stack, 64);
 
     // 初始化一个总区间
-    KInterval Kitv = { 
-        .k3 = {
-            kmin, 
-            (kmin+kmax)*0.5, 
-            kmax
-        }, 
-        .F3 = {{{0}}}, 
-        .Fz3 = {{{0}}}
-    };
-    for(int i=0; i<3; ++i) {
+    KInterval Kitv = {.k3 = {k0, (k0 + kmax)*0.5, kmax}};
+    // 自适应判据使用未扣除 DCM 的核，复用 DWM 末点及 DCM 上限
+    memcpy(Kitv.F3[0], K->QWV_raw, sizeof(cplxChnlGrid));
+    if(K->calc_upar){
+        memcpy(Kitv.Fz3[0], K->QWVz_raw, sizeof(cplxChnlGrid));
+    }
+    if(K->applyDCM){
+        memcpy(Kitv.F3[2], K->QWV_kmax, sizeof(cplxChnlGrid));
+        if(K->calc_upar){
+            memcpy(Kitv.Fz3[2], K->QWVz_kmax, sizeof(cplxChnlGrid));
+        }
+    }
+    int end = K->applyDCM ? 2 : 3;
+    for(int i = 1; i < end; ++i){
         kerfunc(mstat, Kitv.k3[i], Kitv.F3[i], K->calc_upar, Kitv.Fz3[i]);
-        if(mstat->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
+        if(mstat->stats == GRT_INVERSE_FAILURE){
+            goto BEFORE_RETURN;
+        }
+    }
+
+    // 每个新采样点只更新一次幅值上限，力源和矩源分别统计
+    real_t maxabsQWV[GRT_GTYPES_MAX] = {0};
+    real_t maxabsQWV_uiz[GRT_GTYPES_MAX] = {0};
+    for(int i = 0; i < 3; ++i){
+        Kitv.sqrt_k[i] = sqrt(Kitv.k3[i]);
+        get_maxabsQWV(Kitv.F3[i], maxabsQWV);
+        if(K->calc_upar){
+            get_maxabsQWV(Kitv.Fz3[i], maxabsQWV_uiz);
+        }
     }
     stack_push(&stack, Kitv);
 
-    // 以下采样过程中的遇到的QWV最大绝对值，注意其会动态变化
-    // 其中VF,HF使用一套，EX,DD,DS,SS使用一套，分别对应格林函数Gij和格林函数空间导数Gij,k
-    // 仅用于对积分幅度进行参考
-    real_t maxabsQWV[GRT_GTYPES_MAX]={0};
-    real_t maxabsQWV_uiz[GRT_GTYPES_MAX]={0};
-
-    // 记录第一个值
-    if(fstats!=NULL)  grt_write_stats(fstats, Kitv.k3[0], (K->calc_upar)? Kitv.Fz3[0] : Kitv.F3[0]);
+    // PTAM 续积分需要右端点，DCM 则保留扣除后的左端点
+    if(!K->applyDCM){
+        memcpy(K->QWV, Kitv.F3[2], sizeof(cplxChnlGrid));
+        if(K->calc_upar){
+            memcpy(K->QWVz, Kitv.Fz3[2], sizeof(cplxChnlGrid));
+        }
+    }
 
     // 始终使用原核函数进行自适应采样
     while(stack.size > 0) {
         Kitv = stack_pop(&stack);
 
-        // 左右两个区间
-        KInterval Kitv_left = { 
-            .k3 = {
-                Kitv.k3[0], 
-                (Kitv.k3[0]+Kitv.k3[1])*0.5, 
-                Kitv.k3[1]
-            }, 
-            .F3 = {{{0}}}, 
-            .Fz3 = {{{0}}}
-        };
-        KInterval Kitv_right = { 
-            .k3 = {
-                Kitv.k3[1], 
-                (Kitv.k3[1]+Kitv.k3[2])*0.5, 
-                Kitv.k3[2]
-            }, 
-            .F3 = {{{0}}}, 
-            .Fz3 = {{{0}}}
-        };
-        memcpy(Kitv_left.F3[0], Kitv.F3[0], sizeof(cplxChnlGrid));
-        memcpy(Kitv_left.F3[2], Kitv.F3[1], sizeof(cplxChnlGrid));
-        memcpy(Kitv_right.F3[0], Kitv.F3[1], sizeof(cplxChnlGrid));
-        memcpy(Kitv_right.F3[2], Kitv.F3[2], sizeof(cplxChnlGrid));
-        if(K->calc_upar){
-            memcpy(Kitv_left.Fz3[0], Kitv.Fz3[0], sizeof(cplxChnlGrid));
-            memcpy(Kitv_left.Fz3[2], Kitv.Fz3[1], sizeof(cplxChnlGrid));
-            memcpy(Kitv_right.Fz3[0], Kitv.Fz3[1], sizeof(cplxChnlGrid));
-            memcpy(Kitv_right.Fz3[2], Kitv.Fz3[2], sizeof(cplxChnlGrid));
-        }
-        
-        kerfunc(mstat, Kitv_left.k3[1], Kitv_left.F3[1], K->calc_upar, Kitv_left.Fz3[1]);
-        if(mstat->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
-
-        kerfunc(mstat, Kitv_right.k3[1], Kitv_right.F3[1], K->calc_upar, Kitv_right.Fz3[1]);
-        if(mstat->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
-
-        // 增加新值，并比较QWV最大绝对值
-        for(int i=0; i<3; ++i){
-            get_maxabsQWV(Kitv_left.F3[i], maxabsQWV);
-            if(K->calc_upar)  get_maxabsQWV(Kitv_left.Fz3[i], maxabsQWV_uiz);
-            if(i>0){
-                get_maxabsQWV(Kitv_right.F3[i], maxabsQWV);
-                if(K->calc_upar)  get_maxabsQWV(Kitv_right.Fz3[i], maxabsQWV_uiz);
-            }  
+        // 子区间复用父区间的端点和中点，仅计算两个新的中点
+        KInterval children[2] = {0};
+        for(int i = 0; i < 2; ++i){
+            KInterval *child = &children[i];
+            child->k3[0] = Kitv.k3[i];
+            child->k3[1] = (Kitv.k3[i] + Kitv.k3[i+1])*0.5;
+            child->k3[2] = Kitv.k3[i+1];
+            child->sqrt_k[0] = Kitv.sqrt_k[i];
+            child->sqrt_k[1] = sqrt(child->k3[1]);
+            child->sqrt_k[2] = Kitv.sqrt_k[i+1];
+            memcpy(child->F3[0], Kitv.F3[i], sizeof(cplxChnlGrid));
+            memcpy(child->F3[2], Kitv.F3[i+1], sizeof(cplxChnlGrid));
+            if(K->calc_upar){
+                memcpy(child->Fz3[0], Kitv.Fz3[i], sizeof(cplxChnlGrid));
+                memcpy(child->Fz3[2], Kitv.Fz3[i+1], sizeof(cplxChnlGrid));
+            }
+            kerfunc(mstat, child->k3[1], child->F3[1], K->calc_upar, child->Fz3[1]);
+            if(mstat->stats == GRT_INVERSE_FAILURE){
+                goto BEFORE_RETURN;
+            }
+            get_maxabsQWV(child->F3[1], maxabsQWV);
+            if(K->calc_upar){
+                get_maxabsQWV(child->Fz3[1], maxabsQWV_uiz);
+            }
         }
 
         // 使用普通核函数判断是否继续细分，近场项沿用相同分段进行积分
-        bool goodtol = check_fit(&Kitv, &Kitv_left, &Kitv_right, kref, false, maxabsQWV, tol);
+        bool goodtol = check_fit(&Kitv, &children[0], &children[1], kref, false, maxabsQWV, tol);
         if(K->calc_upar){
-            goodtol = goodtol && check_fit(&Kitv, &Kitv_left, &Kitv_right, kref, true, maxabsQWV_uiz, tol);
+            goodtol = goodtol && check_fit(&Kitv, &children[0], &children[1], kref, true, maxabsQWV_uiz, tol);
         }
         
         // 区间不符合要求，且采样间隔还足够继续细分
-        if(! goodtol && Kitv_left.k3[2] - Kitv_left.k3[0] > SA_MIN_DK) {
+        if(!goodtol && (Kitv.k3[1] - Kitv.k3[0] > SA_MIN_DK)){
             // 推入右子区间（后进先出）
-            stack_push(&stack, Kitv_right);
+            stack_push(&stack, children[1]);
             // 推入左子区间（先处理）
-            stack_push(&stack, Kitv_left);
+            stack_push(&stack, children[0]);
         } else {
-            // 由于栈的特性，最终记录的k值采样是按顺序的
-            // 记录后四个采样值
-            if(fstats!=NULL){
-                for(int i=1; i<3; ++i){
-                    grt_write_stats(fstats, Kitv_left.k3[i], (K->calc_upar)? Kitv_left.Fz3[i] : Kitv_left.F3[i]);
-                }
-                for(int i=1; i<3; ++i){
-                    grt_write_stats(fstats, Kitv_right.k3[i], (K->calc_upar)? Kitv_right.Fz3[i] : Kitv_right.F3[i]);
+            // 先左后右记录新采样值，跳过已记录的左端点
+            if(fstats != NULL && fstats[0] != NULL){
+                for(int i = 0; i < 2; ++i){
+                    const cplxChnlGrid *F = K->calc_upar ? children[i].Fz3 : children[i].F3;
+                    for(int j = 1; j < 3; ++j){
+                        grt_write_stats(fstats[0], children[i].k3[j], F[j]);
+                    }
                 }
             }
             // 区间已经确定，扣除 DCM 提取项后再累加积分
             if(K->applyDCM){
-                for(int i=0; i<3; ++i){
+                for(int i = 0; i < 3; ++i){
+                    if(Kitv.k3[i] == k0){
+                        memcpy(Kitv.F3[i], K->QWV, sizeof(cplxChnlGrid));
+                        if(K->calc_upar){
+                            memcpy(Kitv.Fz3[i], K->QWVz, sizeof(cplxChnlGrid));
+                        }
+                        continue;
+                    }
                     grt_int_dcm_revision(kmax, Kitv.k3[i], Kitv.F3[i], K->QWV_kmax, K->calc_upar, Kitv.Fz3[i], K->QWVz_kmax);
                 }
+                // 仅在需要输出时改造拟合检查用的子区间中点
+                if(fstats != NULL && fstats[1] != NULL){
+                    for(int i = 0; i < 2; ++i){
+                        KInterval *child = &children[i];
+                        grt_int_dcm_revision(kmax, child->k3[1], child->F3[1], K->QWV_kmax, K->calc_upar, child->Fz3[1], K->QWVz_kmax);
+                    }
+                }
             }
-            interv_integ(&Kitv, nr, rs, K2);
+            // 与原始核函数的采样顺序一致，右端点复用积分所用的值
+            if(fstats != NULL && fstats[1] != NULL){
+                for(int i = 0; i < 2; ++i){
+                    const KInterval *child = &children[i];
+                    grt_write_stats(fstats[1], child->k3[1], K->calc_upar ? child->Fz3[1] : child->F3[1]);
+                    grt_write_stats(fstats[1], Kitv.k3[i+1], K->calc_upar ? Kitv.Fz3[i+1] : Kitv.F3[i+1]);
+                }
+            }
+            interv_integ(&Kitv, dk0, nr, rs, K);
         }
     } // END sampling
 
-    // 乘上总系数 sqrt(2.0/(PI*r)) / dk0,  除dks0是在该函数外还会再乘dk0, 并将结果加到原数组中
-    for(size_t ir = 0; ir < nr; ++ir){
-        // 防御：r=0 应在参数入口已拒绝（总系数含 1/√r）
-        if(GRT_IS_ZERO(rs[ir]))  continue;
-        real_t tmp = sqrt(2.0/(PI*rs[ir])) / dk0;
-
-        GRT_LOOP_IntegGrid(im, v){
-            K->sumJ[ir][im][v] += K2->sumJ[ir][im][v] * tmp;
-            if(K->calc_upar){
-                K->sumJz[ir][im][v] += K2->sumJz[ir][im][v] * tmp;
-                K->sumJr[ir][im][v] += K2->sumJr[ir][im][v] * tmp;
-            }
-        }
-    }
-
-
     BEFORE_RETURN:
     GRT_SAFE_FREE_PTR(stack.data);
-    grt_free_K_INTEG(K2);
-
-    return Kitv.k3[2]; // 最后k值
+    return Kitv.k3[2];
 }

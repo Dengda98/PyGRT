@@ -217,9 +217,8 @@ printf("\n"
 "                 + +a<Ftol> defines the tolerance of the SAFIM.\n"
 "                   SAFIM includes near-field terms.\n"
 "                   you can't set both.\n"
-"                 + +o<offset> split the integration into two parts,\n"
-"                   [0, k*] and [k*, kmax], in which k*=<offset>/rmax,\n"
-"                   the former uses DWM and the latter uses FIM/SAFIM.\n"
+"                 + +o<offset> switches from DWM to Filon at <offset>/rmax.\n"
+"                   Default: %.0f.\n", GRT_GREENFN_L_OFFSET); printf(
 "\n"
 "    -Cd|p|n      Set global convergence method.\n"
 "                 + d: Direct Convergence Method (DCM).\n"
@@ -230,26 +229,26 @@ printf("\n"
 "    -Bf|F|r|R|h|H\n"
 "                 Boundary condition of top layer (lowercase) and\n"
 "                 bottom layer (uppercase).\n"
-"                 f|F: Free boundary.\n"
+"                 f|F: Free boundary. Two free boundaries (-BfF) are not supported.\n"
 "                 r|R: Rigid boundary.\n"
 "                 h|H: Halfspace.\n"
 "\n"
 "    -K[+k<k0>][+f][+e<keps>]\n"
 "                 Define the reference upper bound of wavenumber integration\n"
-"                 kmax_ref = <k0> * PI / hs,\n"
-"                 <k0>:   coefficient, default is %.1f, and multiply PI/hs \n", GRT_GREENFN_K_K0); printf(
-"                         in program, where hs = max(fabs(depsrc-deprcv), %.1f).\n", GRT_MIN_DEPTH_GAP_SRC_RCV); printf(
+"                 kmax_ref = <k0> * PI / hs, where hs = max(fabs(depsrc-deprcv), %.1f).\n", GRT_MIN_DEPTH_GAP_SRC_RCV); printf(
+"                 <k0>:   positive coefficient, default is %.1f.\n", GRT_GREENFN_K_K0); printf(
 "                         The program searches kmax in [dk, kmax_ref] based on\n"
 "                         kernel amplitude. If the search reaches kmax_ref without\n"
 "                         convergence, or source and receiver are at the same depth,\n"
 "                         DCM will be applied (in Auto mode).\n"
-"                         If use +f, directly set kmax to kmax_ref.\n"
+"                         +f uses kmax_ref without an amplitude search.\n"
 "                 <keps>: a threshold for break wavenumber \n"
 "                         integration in advance. See \n"
 "                         (Yao and Harkrider, 1983) for details.\n"
 "                         Default 0.0 not use.\n"
 "\n"
-"    -S           Output statsfile in wavenumber integration.\n"
+"    -S           Save original kernels in \"K\" and any modified kernels\n"
+"                 in \"mK\" in the same directory under \"stgrtstats/\".\n"
 "                 Only available for a single source/receiver depth;\n"
 "                 ignored when either depth has multiple values.\n"
 "\n"
@@ -280,6 +279,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     Ctrl->B.botbound = GRT_BOUND_HALFSPACE;
 
     Ctrl->K.k0 = GRT_GREENFN_K_K0;
+    Ctrl->L.kcut = GRT_GREENFN_L_OFFSET;
 
     int opt;
 
@@ -423,8 +423,8 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                             if(1 != sscanf(token+1, "%lf", &Ctrl->K.k0)){
                                 GRTBadOptionError(K+k, "");
                             }
-                            if(Ctrl->K.k0 < 0.0){
-                                GRTBadOptionError(K, "Can't set negative k0(%f).", Ctrl->K.k0);
+                            if(Ctrl->K.k0 <= 0.0){
+                                GRTBadOptionError(K, "Can't set nonpositive k0(%f).", Ctrl->K.k0);
                             }
                             break;
 
@@ -535,6 +535,10 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     GRTCheckOptionActive(Ctrl, Y);
     GRTCheckOptionActive(Ctrl, O);
 
+    if((Ctrl->B.topbound == GRT_BOUND_FREE) && (Ctrl->B.botbound == GRT_BOUND_FREE)){
+        GRTBadOptionError(B, "Static Green's functions do not support two free boundaries (-BfF).");
+    }
+
     // 深度选项：-D 与 -Ds/-Dr 互斥；-Ds/-Dr 必须成对
     if(Ctrl->D.active && (Ctrl->D.s_active || Ctrl->D.r_active)){
         GRTRaiseError("Options -D and -Ds/-Dr are mutually exclusive.");
@@ -569,7 +573,7 @@ static void prepare_static_grn(
     K_INTEG_PROCESS *Kproc)
 {
     // FIM/SAFIM 面向远震中距，公式含 1/r、1/√r，不能用于 r=0（含 kcut 分段）
-    if(filonLength > 0.0 || safilonTol > 0.0){
+    if((filonLength > 0.0) || (safilonTol > 0.0)){
         for(size_t ir = 0; ir < nr; ++ir){
             if(GRT_IS_ZERO(rs[ir])){
                 GRTRaiseError("FIM/SAFIM cannot be used with zero epicentral distance.");
@@ -588,16 +592,21 @@ static void prepare_static_grn(
         Kproc->keps = (convmet != K_INTEG_CONVERG_AUTO) ? 0.0 : keps;
 
         real_t rmax = rs[grt_findMax_real_t(rs, nr)];
-        Kproc->kcut = filonCut / rmax;
 
         // rmax=0 时用阈值防止除零，此时 dk 偏大，后续由 GRT_MIN_NK 收紧
         Kproc->dk = PI2 / (Length * GRT_MAX(rmax, GRT_ZERO_DISTANCE));
 
-        Kproc->applyFIM = filonLength > 0.0;
-        Kproc->filondk = (filonLength > 0.0) ? PI2 / (filonLength * rmax) : 0.0;
-
-        Kproc->applySAFIM = safilonTol > 0.0;
-        Kproc->sa_tol = safilonTol;
+        // 启用 Filon 时已经检查过所有震中距均非零
+        if(filonLength > 0.0){
+            Kproc->applyFIM = true;
+            Kproc->filondk = PI2 / (filonLength * rmax);
+        } else if(safilonTol > 0.0){
+            Kproc->applySAFIM = true;
+            Kproc->sa_tol = safilonTol;
+        }
+        if(Kproc->applyFIM || Kproc->applySAFIM){
+            Kproc->kcut = filonCut / rmax;
+        }
 
         Kproc->cvgmet = convmet;
     }
@@ -661,8 +670,11 @@ static void compute_stgrnlib_to_nc(
     real_t *rs = lib->rs;
 
     realChnlGrid *grn = GRT_SAFE_CALLOC(nr, sizeof(*grn));
-    realChnlGrid *grn_uiz = calc_upar ? GRT_SAFE_CALLOC(nr, sizeof(*grn_uiz)) : NULL;
-    realChnlGrid *grn_uir = calc_upar ? GRT_SAFE_CALLOC(nr, sizeof(*grn_uir)) : NULL;
+    realChnlGrid *grn_uiz = NULL, *grn_uir = NULL;
+    if(calc_upar){
+        grn_uiz = GRT_SAFE_CALLOC(nr, sizeof(*grn_uiz));
+        grn_uir = GRT_SAFE_CALLOC(nr, sizeof(*grn_uir));
+    }
 
     size_t ntot = ndepsrc * ndeprcv;
     size_t idone = 0;
@@ -679,6 +691,8 @@ static void compute_stgrnlib_to_nc(
                 exit(EXIT_FAILURE);
             }
             if(!have_model){
+                real_t vmax;
+                grt_get_mod1d_vmin_vmax(mod1d, &Kproc->vmin, &vmax);
                 grt_stgrnlib_set_modarr(lib, mod1d->nmodarr, mod1d->modarr);
                 have_model = true;
 
@@ -754,9 +768,7 @@ int static_greenfn_main(int argc, char **argv){
     prepare_static_grn(
         Ctrl->nr, Ctrl->rs,
         Ctrl->L.Length,
-        Ctrl->L.FIM.active ? Ctrl->L.FIM.Length : 0.0,
-        Ctrl->L.SAFIM.active ? Ctrl->L.SAFIM.tol : 0.0,
-        Ctrl->L.kcut,
+        Ctrl->L.FIM.Length, Ctrl->L.SAFIM.tol, Ctrl->L.kcut,
         Ctrl->K.keps, Ctrl->K.use_kmax_ref,
         Ctrl->C.convmet,
         &KPROC);

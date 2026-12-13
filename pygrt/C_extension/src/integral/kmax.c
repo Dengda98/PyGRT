@@ -74,11 +74,12 @@ static real_t _decay_zero(
     while(kmax < kmax_ref){
         bool all_converged = true;
         kerfunc(mstat, kmax, QWV, true, QWVz);
+        real_t sqrt_k = sqrt(kmax);
         GRT_LOOP_ChnlGrid(im, c){
             int modr = GRT_SRC_M_ORDERS[im];
             if(modr == 0 && GRT_QWV_CODES[c] == 'v')   continue;
 
-            F[im][c] = sqrt(kmax) * (fabs(QWV[im][c]) + fabs(QWVz[im][c]));
+            F[im][c] = sqrt_k * (fabs(QWV[im][c]) + fabs(QWVz[im][c]));
             Fmax[im][c] = GRT_MAX(F[im][c], Fmax[im][c]);
 
             if(kmax >= k_low_eff &&

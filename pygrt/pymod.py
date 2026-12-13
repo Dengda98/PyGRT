@@ -840,7 +840,7 @@ class PyModel1D:
         Length: float = 0.0,
         filonLength: float = 0.0,
         safilonTol: float = 0.0,
-        filonCut: float = 0.0,
+        filonCut: float = 10.0,
         converg_method: str = "AUTO",
         delayT0: float = 0.0,
         delayV0: float = 0.0,
@@ -897,8 +897,8 @@ class PyModel1D:
                                      distances, but not at zero distance. ``0.0`` disables this
                                      method. Near-field terms are included.
                                      Do not set together with ``filonLength``.
-        :param    filonCut:          Splitting point between DWM and Filon integration,
-                                     :math:`k^*=\mathrm{filonCut}/r_{\max}`.
+        :param    filonCut:          Switch from DWM to Filon at :math:`\mathrm{filonCut}/r_{\max}`.
+                                     The default is 10.
         :param    converg_method:    Explicit convergence method. One of ``AUTO``, ``NONE``,
                                      ``DCM`` and ``PTAM``.
         :param    delayT0:           Time delay at zero distance in s.
@@ -912,9 +912,10 @@ class PyModel1D:
                                      Required later if strain, stress or rotation will be computed.
         :param    gf_source:         Source types to calculate. Choose from ``EX``, ``VF``,
                                      ``HF`` and ``DC``. ``None`` means all available source types.
-        :param    statsidxs:         Frequency indexes for optional statistics output.
-                                     ``None`` means no statistics files. An empty list means
-                                     all frequency indexes (CLI bare ``-S``).
+        :param    statsidxs:         Frequency indices for kernel output. An empty list selects
+                                     all frequencies (CLI ``-S``). ``None`` disables output.
+                                     Original and modified kernels share the same directory
+                                     and use the prefixes ``K_`` and ``mK_``, respectively.
         :param    nthreads:          Number of OpenMP threads. ``None`` uses all cores
                                      (CLI ``-P``).
         :param    print_log:         Whether to print calculation logs. Warnings
@@ -969,7 +970,7 @@ class PyModel1D:
             option += f"+l{format_float(filonLength)}"
         if safilonTol:
             option += f"+a{format_float(safilonTol)}"
-        if filonCut:
+        if filonLength or safilonTol:
             option += f"+o{format_float(filonCut)}"
         command["L"] = f"-L{option}"
 
@@ -1121,7 +1122,12 @@ class PyModel1D:
             "M": f"-M{self.modelpath}",
         }
         if rayp is not None:
-            rayp = positive_number(rayp, "rayp")
+            try:
+                rayp = float(rayp)
+            except (TypeError, ValueError):
+                raise TypeError("rayp must be a number.") from None
+            if rayp < 0.0:
+                raise ValueError("rayp must be nonnegative.")
             command["P"] = f"-P{format_float(rayp)}"
         else:
             try:
@@ -1171,7 +1177,7 @@ class PyModel1D:
         Length: float = 15.0,
         filonLength: float = 0.0,
         safilonTol: float = 0.0,
-        filonCut: float = 0.0,
+        filonCut: float = 10.0,
         converg_method: str = "AUTO",
         calc_upar: bool = False,
         stats: bool = False,
@@ -1221,10 +1227,8 @@ class PyModel1D:
         :param    keps:              Automatic convergence condition. See Yao and
                                      Harkrider (1983) for more details. A negative
                                      value disables this condition.
-        :param    k0:                Coefficient in the reference maximum wavenumber,
+        :param    k0:                Positive coefficient in :math:`k_{\mathrm{max,ref}}=k_0\pi/h_s`,
                                      where :math:`h_s=\max(|depsrc-deprcv|,0.1)`.
-                                     The actual maximum wavenumber is searched based
-                                     on the kernel amplitude.
         :param    use_kmax_ref:      Whether to use the reference maximum wavenumber
                                      directly, without amplitude searching.
         :param    Length:            Integration step :math:`dk=2\pi/(Lr_{\max})`.
@@ -1237,13 +1241,16 @@ class PyModel1D:
                                      at large distances. ``0.0`` disables this method.
                                      Near-field terms are included.
                                      Do not set together with ``filonLength``.
-        :param    filonCut:          Splitting point between DWM and Filon integration.
+        :param    filonCut:          Switch from DWM to Filon at :math:`\mathrm{filonCut}/r_{\max}`.
+                                     The default is 10.
         :param    converg_method:    Explicit convergence method. One of
                                      ``AUTO``, ``NONE``, ``DCM`` and ``PTAM``.
         :param    calc_upar:         Whether to calculate spatial derivatives of
                                      displacement. Required later if strain,
                                      stress or rotation will be computed.
         :param    stats:             Whether to write integration statistics.
+                                     Original kernels are saved in ``K`` and any modified
+                                     kernels in ``mK`` in the same directory.
                                      Only available for a single source/receiver depth;
                                      ignored with a warning for multi-depth runs.
 
@@ -1291,7 +1298,7 @@ class PyModel1D:
             option += f"+l{format_float(filonLength)}"
         if safilonTol:
             option += f"+a{format_float(safilonTol)}"
-        if filonCut:
+        if filonLength or safilonTol:
             option += f"+o{format_float(filonCut)}"
         command["L"] = f"-L{option}"
 

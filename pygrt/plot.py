@@ -180,7 +180,8 @@ def plot_statsdata_ptam(statsdata1:np.ndarray, statsdata2:np.ndarray, statsdata_
 
         .. note:: Not every source type corresponds to every order and every integration type, see :ref:`grn_types` for details.
 
-        :param    statsdata1:        integral process data during DWM or FIM
+        :param    statsdata1:        Kernel samples before PTAM. The reader selects the matching
+                                     ``mK`` file when available and falls back to ``K``.
         :param    statsdata2:        integral process data during PTAM
         :param    statsdata_ptam:    peak/trough positions and amplitudes from PTAM
         :param    dist:              epicentral distance (km)

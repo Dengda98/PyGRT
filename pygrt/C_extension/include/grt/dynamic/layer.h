@@ -105,7 +105,7 @@ void grt_RT_matrix_ll_SH(RT_MATRIX *M);
 
 /** 液-固 界面 */
 void grt_RT_matrix_ls_PSV(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX *M);
-/** RT = Qin^-1 * Qout */
+/** Qout * RT = Qin */
 void grt_RT_mat3x3_ls_PSV(const MODEL1D_STATE *mstat, const size_t iy, cplx_t RT[3][3]);
 void grt_Q_mat3x3_ls_PSV(const MODEL1D_STATE *mstat, const size_t iy, cplx_t Min[3][3], cplx_t Mout[3][3]);
 
@@ -143,19 +143,15 @@ void grt_delay_GRT_matrix(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX
 /**
  * 计算该层的连接 P-SV 应力位移矢量与垂直波函数的D矩阵(或其逆矩阵)，
  * 见公式(5.2.19-20)
+ * 液体层保留完整的 P 波位移和应力，逆变换仅用法向位移和法向应力恢复上下行 P 波
  * 
  * @param[in]      mstat         模型结构体指针
  * @param[in]      iy            层位索引
  * @param[in]      inverse       是否生成逆矩阵
- * @param[in]      liquid_invtype   对于液体层，矩阵会有很多零，至少第二列、第四列和第四行均为零；
- *                                  剩余部分根据所选类型进行讨论：
- *                                  [1] 其余6项保留， \f$ 2\mu\Omega \f$ 退化为 \f$ - \rho \omega^2 \f$ ;
- *                                  [2] 在 [1] 基础上第一行也置零，这用于满足液体层的边界条件；
- *                                  对应逆矩阵使用伪逆。 
  * @param[out]     D             D矩阵(或其逆矩阵)
  * 
  */
-void grt_get_layer_D(const MODEL1D_STATE *mstat, const size_t iy, bool inverse, int liquid_invtype, cplx_t D[4][4]);
+void grt_get_layer_D(const MODEL1D_STATE *mstat, const size_t iy, bool inverse, cplx_t D[4][4]);
 
 /** 子矩阵 D11，函数参数见 get_layer_D 函数 */
 void grt_get_layer_D11(const MODEL1D_STATE *mstat, const size_t iy, cplx_t D[2][2]);
@@ -178,7 +174,7 @@ void grt_get_layer_D12_uiz(const MODEL1D_STATE *mstat, const size_t iy, cplx_t D
 
 /**
  * 计算该层的连接 SH 应力位移矢量与垂直波函数的 T 矩阵(或其逆矩阵)，
- * 见公式(5.2.21-22)
+ * 见公式(5.2.21-22)，仅用于 k 非零的固体层
  * 
  * @param[in]      mstat         模型结构体指针
  * @param[in]      iy            层位索引
@@ -187,17 +183,3 @@ void grt_get_layer_D12_uiz(const MODEL1D_STATE *mstat, const size_t iy, cplx_t D
  * 
  */
 void grt_get_layer_T(const MODEL1D_STATE *mstat, const size_t iy, bool inverse, cplx_t T[2][2]);
-
-
-// /**
-//  *  【未维护，未使用，仅用于内部代码测试】
-//  *  和 calc_RT_PSV(SH) 函数解决相同问题，但没有使用显式推导的公式，而是直接做矩阵运算，
-//  *  函数接口也类似
-//  */
-// void grt_RT_matrix_from_4x4(
-//     cplx_t xa1, cplx_t xb1, cplx_t kbkb1, cplx_t mu1, real_t rho1, 
-//     cplx_t xa2, cplx_t xb2, cplx_t kbkb2, cplx_t mu2, real_t rho2,
-//     cplx_t omega, real_t thk,
-//     real_t k, 
-//     cplx_t RD[2][2], cplx_t *RDL, cplx_t RU[2][2], cplx_t *RUL, 
-//     cplx_t TD[2][2], cplx_t *TDL, cplx_t TU[2][2], cplx_t *TUL, int *stats);

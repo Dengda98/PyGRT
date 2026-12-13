@@ -50,19 +50,21 @@ typedef struct {
 typedef struct {
     MODEL1D *mod1d;
 
-    cplx_t omega;   ///< 圆频率
-    cplx_t k;   ///< 波数
-    cplx_t c_phase;   ///< 当前相速度
+    cplx_t omega;     ///< 圆频率
+    cplx_t k;         ///< 水平波数
+    cplx_t c_phase;   ///< 相速度 omega/k，k=0 时无定义，置零占位
+    cplx_t p;         ///< 水平慢度 k/omega
+    cplx_t p2;        ///< 水平慢度平方
 
     cplx_t *mu;       ///< mu[n] \f$ V_b^2 * \rho \f$
     cplx_t *lambda;   ///< lambda[n] \f$ V_a^2 * \rho - 2*\mu \f$
     cplx_t *delta;    ///< delta[n] \f$ (\lambda+\mu)/(\lambda+3*\mu) \f$
     cplx_t *atna;
     cplx_t *atnb;
-    cplx_t *xa;
-    cplx_t *xb;
-    cplx_t *caca;
-    cplx_t *cbcb;
+    cplx_t *eta;      ///< P 波垂向衰减因子除以 omega，eta^2 = p^2 - sa2
+    cplx_t *etb;      ///< S 波垂向衰减因子除以 omega，etb^2 = p^2 - sb2
+    cplx_t *sa2;      ///< 复 P 波慢度平方
+    cplx_t *sb2;      ///< 复 S 波慢度平方，液体中置零
 
     /* 状态变量，非 0 为异常值 */
     int stats;
@@ -248,7 +250,7 @@ MODEL1D_STATE * grt_copy_mod1d_state(const MODEL1D_STATE *mstat1);
 void grt_update_mod1d_state_omega(MODEL1D_STATE *mstat, const cplx_t omega, const bool isElastic);
 
 /**
- * 根据记录好的圆频率，给定波数，计算相速度和每层的 xa, xb, caca, cbcb
+ * 根据记录好的圆频率，给定波数，计算水平慢度和各层垂向慢度，动态圆频率须非零
  * 
  * @param[in,out]      mstat     `MODEL1D_STATE` 结构体指针
  * @param[in]          k        复数波数

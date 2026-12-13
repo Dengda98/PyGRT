@@ -160,10 +160,10 @@ static bool ptam_once(
         int modr = GRT_SRC_M_ORDERS[im];
         if(modr == 0 && v!=0 && v!= 2)  continue;
 
-        // 赋更新量
-        // SUM3转为求和结果
-        sumJ[ir][im][v] += SUM3[ir][GRT_PTAM_WINDOW_SIZE-1][im][v];
-        SUM3[ir][GRT_PTAM_WINDOW_SIZE-1][im][v] = sumJ[ir][im][v];         
+        // 当前端点取半权，另半权留给下一个区间
+        cplx_t sample = SUM3[ir][GRT_PTAM_WINDOW_SIZE-1][im][v];
+        SUM3[ir][GRT_PTAM_WINDOW_SIZE-1][im][v] = sumJ[ir][im][v] + 0.5*sample;
+        sumJ[ir][im][v] += sample;
         
         // 3点以上，判断波峰波谷 
         process_peak_or_trough(ir, im, v, k, dk, waits_max, SUM3, Kpt, Fpt, Ipt, Gpt);
@@ -285,10 +285,30 @@ void grt_PTA_method(
     size_t *waits_max = GRT_SAFE_CALLOC(nr, sizeof(*waits_max));
     bool *iendkrs = GRT_SAFE_CALLOC(nr, sizeof(*iendkrs));
     for(size_t ir = 0; ir < nr; ++ir){
-        if(GRT_IS_ZERO(rs[ir]))  continue;
+        if(GRT_IS_ZERO(rs[ir])){
+            continue;
+        }
         waits_max[ir] = (size_t)ceil(PI/(rs[ir]*dk)) + 5;  // + 5 以防万一
         if(waits_max[ir] < GRT_PTAM_WINDOW_SIZE-1){
             waits_max[ir] = GRT_PTAM_WINDOW_SIZE-1;
+        }
+
+        // 从前一段的右端点接续梯形积分，复用其核函数
+        GRT_BESSEL_COEF coef;
+        grt_bessel_coef(k0, rs[ir], K->calc_upar, &coef);
+        grt_int_Pk_coef(&coef, K->QWV, false, K->SUM);
+        GRT_LOOP_IntegGrid(im, v){
+            K->sumJ[ir][im][v] += 0.5*K->SUM[im][v];
+        }
+        if(K->calc_upar){
+            grt_int_Pk_coef(&coef, K->QWVz, false, K->SUM);
+            GRT_LOOP_IntegGrid(im, v){
+                K->sumJz[ir][im][v] += 0.5*K->SUM[im][v];
+            }
+            grt_int_Pk_coef(&coef, K->QWV, true, K->SUM);
+            GRT_LOOP_IntegGrid(im, v){
+                K->sumJr[ir][im][v] += 0.5*K->SUM[im][v];
+            }
         }
     }
 
@@ -307,14 +327,15 @@ void grt_PTA_method(
         for(size_t ir = 0; ir < nr; ++ir){
             if(GRT_IS_ZERO(rs[ir]) || iendkrs[ir])  continue;
 
-            // 记录仍在处理的震中距对应的核函数
-            if(ptam_fstatsnr != NULL){
-                grt_write_stats(ptam_fstatsnr[ir][0], k, (K->calc_upar)? K->QWVz : K->QWV);
-            }
-
+            // 位移和各偏导可能先后收敛，只记录对应积分实际使用的核函数
+            GRT_BESSEL_COEF coef;
+            grt_bessel_coef(k, rs[ir], K->calc_upar, &coef);
             bool iendk0 = ptam_is_complete(ir, Ipt);
             if(!iendk0){
-                grt_int_Pk(k, rs[ir], K->QWV, false, SUM3[ir][GRT_PTAM_WINDOW_SIZE-1]);
+                if(ptam_fstatsnr != NULL && !K->calc_upar){
+                    grt_write_stats(ptam_fstatsnr[ir][0], k, K->QWV);
+                }
+                grt_int_Pk_coef(&coef, K->QWV, false, SUM3[ir][GRT_PTAM_WINDOW_SIZE-1]);
                 iendk0 = ptam_once(
                     ir, waits_max[ir], k, dk, SUM3, K->sumJ, Kpt, Fpt, Ipt, Gpt);
             }
@@ -322,7 +343,10 @@ void grt_PTA_method(
             if(K->calc_upar){
                 bool iendk_uiz = ptam_is_complete(ir, Ipt_uiz);
                 if(!iendk_uiz){
-                    grt_int_Pk(k, rs[ir], K->QWVz, false, SUM3_uiz[ir][GRT_PTAM_WINDOW_SIZE-1]);
+                    if(ptam_fstatsnr != NULL){
+                        grt_write_stats(ptam_fstatsnr[ir][0], k, K->QWVz);
+                    }
+                    grt_int_Pk_coef(&coef, K->QWVz, false, SUM3_uiz[ir][GRT_PTAM_WINDOW_SIZE-1]);
                     iendk_uiz = ptam_once(
                         ir, waits_max[ir], k, dk, SUM3_uiz, K->sumJz,
                         Kpt_uiz, Fpt_uiz, Ipt_uiz, Gpt_uiz);
@@ -330,7 +354,7 @@ void grt_PTA_method(
 
                 bool iendk_uir = ptam_is_complete(ir, Ipt_uir);
                 if(!iendk_uir){
-                    grt_int_Pk(k, rs[ir], K->QWV, true, SUM3_uir[ir][GRT_PTAM_WINDOW_SIZE-1]);
+                    grt_int_Pk_coef(&coef, K->QWV, true, SUM3_uir[ir][GRT_PTAM_WINDOW_SIZE-1]);
                     iendk_uir = ptam_once(
                         ir, waits_max[ir], k, dk, SUM3_uir, K->sumJr,
                         Kpt_uir, Fpt_uir, Ipt_uir, Gpt_uir);
@@ -349,7 +373,13 @@ void grt_PTA_method(
         if(GRT_IS_ZERO(rs[ir]))  continue;
 
         // 记录到文件
-        if(ptam_fstatsnr != NULL)  grt_write_stats_ptam(ptam_fstatsnr[ir][1], Kpt[ir], (K->calc_upar)? Fpt_uiz[ir] : Fpt[ir]);
+        if(ptam_fstatsnr != NULL){
+            if(K->calc_upar){
+                grt_write_stats_ptam(ptam_fstatsnr[ir][1], Kpt_uiz[ir], Fpt_uiz[ir]);
+            } else {
+                grt_write_stats_ptam(ptam_fstatsnr[ir][1], Kpt[ir], Fpt[ir]);
+            }
+        }
 
         GRT_LOOP_IntegGrid(im, v){
             _cplx_shrink(Ipt[ir][im][v], ir, im, v, Fpt);  

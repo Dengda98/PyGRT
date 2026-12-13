@@ -194,8 +194,8 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
                 Ctrl->P.active = true;
                 {
                     char extra;
-                    if(sscanf(optarg, "%lf%c", &Ctrl->P.rayp, &extra) != 1 || Ctrl->P.rayp <= 0.0){
-                        GRTBadOptionError(P, "rayp must be positive.");
+                    if((sscanf(optarg, "%lf%c", &Ctrl->P.rayp, &extra) != 1) || (Ctrl->P.rayp < 0.0)){
+                        GRTBadOptionError(P, "rayp must be nonnegative.");
                     }
                 }
                 break;
@@ -515,10 +515,6 @@ static int compute_one_frequency(
     MODEL1D_STATE *mstat, cplx_t k0, GRT_RCVFN_INCIDENT incident,
     cplx_t *q_m, cplx_t *w_m, cplx_t *incident_velocity)
 {
-    if(cabs(k0) == 0.0){
-        return GRT_INVERSE_FAILURE;
-    }
-
     grt_update_mod1d_state_k(mstat, k0);
 
     cplx_t R_EV[2][2] = {{0}};

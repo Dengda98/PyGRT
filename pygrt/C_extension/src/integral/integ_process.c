@@ -23,31 +23,35 @@ void grt_KPROC_init_fstats(
 {
     if(statsstr == NULL)  return;
 
-    if(Kproc->fstats != NULL){
-        GRTRaiseError("fstats != NULL in K_INTEG_PROCESS.");
+    if(Kproc->fstats[0] != NULL || Kproc->fstats[1] != NULL){
+        GRTRaiseError("Kernel statistics files are already open.");
     }
 
     // 为当前频率创建波数积分记录文件
-    // PTAM为每个震中距都创建波数积分记录文件
-    Kproc->ptam_fstatsnr = GRT_SAFE_CALLOC(nr, sizeof(*Kproc->ptam_fstatsnr));
     char *fname = NULL;
     GRT_SAFE_ASPRINTF(&fname, "%s/K%s", statsstr, suffix);
-    Kproc->fstats = fopen(fname, "wb");
+    Kproc->fstats[0] = GRTCheckOpenFile(fname, "wb");
 
-    // PTAM的积分中间结果，每个震中距两个文件，保持现有统计文件布局
-    // 在文件名后加后缀，区分不同震中距
+    // 改造后的核函数保存在同一目录，文件名前加 m
+    bool modifies_kernel = (Kproc->cvgmet == K_INTEG_CONVERG_DCM);
+    if(modifies_kernel){
+        GRT_SAFE_ASPRINTF(&fname, "%s/mK%s", statsstr, suffix);
+        Kproc->fstats[1] = GRTCheckOpenFile(fname, "wb");
+    }
+
+    // PTAM 按震中距分别保存实际使用的核函数和积分峰谷值
     char *ptam_dirname = NULL;
     if(Kproc->cvgmet == K_INTEG_CONVERG_PTAM){
+        Kproc->ptam_fstatsnr = GRT_SAFE_CALLOC(nr, sizeof(*Kproc->ptam_fstatsnr));
         for(size_t ir = 0; ir < nr; ++ir){
             // 新建文件夹目录 
             GRT_SAFE_ASPRINTF(&ptam_dirname, "%s/PTAM_%04zu_%.5e", statsstr, ir, rs[ir]);
             GRTCheckMakeDir(ptam_dirname);
 
-            Kproc->ptam_fstatsnr[ir][0] = Kproc->ptam_fstatsnr[ir][1] = NULL;
             GRT_SAFE_ASPRINTF(&fname, "%s/K%s", ptam_dirname, suffix);
-            Kproc->ptam_fstatsnr[ir][0] = fopen(fname, "wb");
+            Kproc->ptam_fstatsnr[ir][0] = GRTCheckOpenFile(fname, "wb");
             GRT_SAFE_ASPRINTF(&fname, "%s/PTAM%s", ptam_dirname, suffix);
-            Kproc->ptam_fstatsnr[ir][1] = fopen(fname, "wb");
+            Kproc->ptam_fstatsnr[ir][1] = GRTCheckOpenFile(fname, "wb");
         }
     }
     
@@ -56,22 +60,30 @@ void grt_KPROC_init_fstats(
 }
 
 
+/**
+ * 关闭一组积分记录文件
+ *
+ * @param[in,out]  fstats  文件指针数组
+ */
+static void close_fstats(FILE *fstats[2])
+{
+    for(int i = 0; i < 2; ++i){
+        if(fstats[i] != NULL){
+            fclose(fstats[i]);
+            fstats[i] = NULL;
+        }
+    }
+}
+
 void grt_KPROC_destroy_fstats(const size_t nr, K_INTEG_PROCESS *Kproc)
 {
-    if(Kproc->fstats!=NULL) fclose(Kproc->fstats);
-
+    close_fstats(Kproc->fstats);
     if(Kproc->ptam_fstatsnr != NULL){
-        for(size_t ir=0; ir<nr; ++ir){
-            if(Kproc->ptam_fstatsnr[ir][0]!=NULL){
-                fclose(Kproc->ptam_fstatsnr[ir][0]);
-            }
-            if(Kproc->ptam_fstatsnr[ir][1]!=NULL){
-                fclose(Kproc->ptam_fstatsnr[ir][1]);
-            }
+        for(size_t ir = 0; ir < nr; ++ir){
+            close_fstats(Kproc->ptam_fstatsnr[ir]);
         }
         GRT_SAFE_FREE_PTR(Kproc->ptam_fstatsnr);
     }
-
 }
 
 
@@ -80,46 +92,51 @@ void grt_KPROC_destroy_fstats(const size_t nr, K_INTEG_PROCESS *Kproc)
 K_INTEG * grt_wavenumber_integral(
     MODEL1D_STATE *mstat, size_t nr, real_t *rs, K_INTEG_PROCESS *Kproc, bool calc_upar, GRT_KernelFunc kerfunc)
 {
-    real_t k = 0.0;
-
-    real_t kcut = Kproc->kmax;
-
-    bool isFilon = Kproc->applyFIM || Kproc->applySAFIM;
-
-    if(isFilon){
-        kcut = GRT_MIN(Kproc->kcut, Kproc->kmax);
-    }
-
-    // 求和 sum F(ki,w)Jm(ki*r)ki 
     K_INTEG *Kint = grt_init_K_INTEG(calc_upar, nr);
     Kint->applyDCM = Kproc->cvgmet == K_INTEG_CONVERG_DCM;
-    Kint->kmax = Kproc->kmax;
+    if(Kproc->kmax <= 0.0){
+        return Kint;
+    }
 
-    // 准备 DCM，计算波数上限处的核函数
+    // DCM 的扣除和补回共用目标上限，不随积分网格取整
+    Kint->kmax = Kproc->kmax;
     if(Kint->applyDCM){
         kerfunc(mstat, Kint->kmax, Kint->QWV_kmax, Kint->calc_upar, Kint->QWVz_kmax);
+        if(mstat->stats == GRT_INVERSE_FAILURE){
+            return Kint;
+        }
     }
-    
-    // DWM
-    k = grt_discrete_integ(
-        mstat, Kproc->dk, kcut, Kproc->keps, nr, rs, 
-        Kint, Kproc->fstats, kerfunc);
-    if(mstat->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
 
-    // 基于线性插值的Filon积分，固定采样间隔
-    if(Kproc->applyFIM){
-        k = grt_linear_filon_integ(
-            mstat, k, Kproc->dk, Kproc->filondk, Kproc->kmax, Kproc->keps, nr, rs, 
-            Kint, Kproc->fstats, kerfunc);
-        if(mstat->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
+    // 零波数端点由 DWM 处理，指定 +o0 时也至少走一步
+    bool isFilon = Kproc->applyFIM || Kproc->applySAFIM;
+    real_t kcut = Kproc->kmax;
+    if(isFilon){
+        kcut = GRT_MIN(Kproc->kmax, GRT_MAX(Kproc->dk, Kproc->kcut));
     }
-    // 基于自适应采样的Filon积分
-    else if(Kproc->applySAFIM){
-        real_t kref = (creal(mstat->omega) > 0.0) ? creal(mstat->omega) / Kproc->vmin * Kproc->ampk : 0.0; // 静态解中频率位置给了负值
-        k = grt_sa_filon_integ(
-            mstat, k, Kproc->dk, Kproc->sa_tol, Kproc->kmax, kref, nr, rs, 
+    real_t k = grt_discrete_integ(
+        mstat, Kproc->dk, kcut, isFilon ? 0.0 : Kproc->keps, nr, rs,
+        Kint, Kproc->fstats, kerfunc);
+    if(mstat->stats == GRT_INVERSE_FAILURE){
+        return Kint;
+    }
+
+    // DWM 结束后，剩余区间至少有一个 dk 才继续做 Filon 积分
+    bool has_interval = (Kproc->kmax - k) >= Kproc->dk;
+    if(has_interval && Kproc->applyFIM){
+        k = grt_linear_filon_integ(
+            mstat, k, Kproc->dk, Kproc->filondk, Kproc->kmax, Kproc->keps, nr, rs,
             Kint, Kproc->fstats, kerfunc);
-        if(mstat->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
+    }
+    else if(has_interval && Kproc->applySAFIM){
+        // 用复频率的模确定分界，避免动态零频点的 kref 为 0
+        real_t kref = cabs(mstat->omega) / Kproc->vmin * Kproc->ampk;
+        k = grt_sa_filon_integ(
+            mstat, k, Kproc->dk, Kproc->sa_tol, Kproc->kmax, kref, nr, rs,
+            Kint, Kproc->fstats, kerfunc);
+    }
+
+    if(mstat->stats == GRT_INVERSE_FAILURE){
+        return Kint;
     }
 
     // 显式收敛
@@ -127,15 +144,10 @@ K_INTEG * grt_wavenumber_integral(
         grt_PTA_method(
             mstat, k, Kproc->dk, nr, rs, 
             Kint, Kproc->ptam_fstatsnr, kerfunc);
-        if(mstat->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
     }
-    else if(Kproc->cvgmet == K_INTEG_CONVERG_DCM){
-        // DWM、FIM和SAFIM均包含近场补偿，扣除与补回使用同一全局参考波数
+    else if(Kint->applyDCM){
         grt_dcm_correction(nr, rs, Kproc->dk, Kint->kmax, Kint, true);
     }
-
-
-    BEFORE_RETURN:
 
     return Kint;
 }

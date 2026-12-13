@@ -111,31 +111,15 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
         real_t w = grn->freqs[iw]*PI2;     // 实频率
         cplx_t omega = w - grn->wI*I; // 复数频率 omega = w - i*wI
 
-        K_INTEG_PROCESS *local_Kproc = NULL;
-    #ifdef _OPENMP 
-        // 定义局部对象
+        // 每个频点独立选择收敛方法和统计文件
         K_INTEG_PROCESS __KPROC = *Kproc;  // 只需浅拷贝
-        local_Kproc = &__KPROC;
-    #else 
-        local_Kproc = Kproc;
-    #endif
+        K_INTEG_PROCESS *local_Kproc = &__KPROC;
 
         MODEL1D_STATE *local_mstat = grt_init_mod1d_state(mod1d);
 
         // 将 omega 计入模型结构体
         grt_update_mod1d_state_omega(local_mstat, omega, false);
 
-        // 是否要输出积分过程文件
-        bool needfstats = (grn->statsstr!=NULL && (grt_findElement_size_t(grn->statsidxs, grn->nstatsidxs, iw) >= 0));
-
-        // 为当前频率创建波数积分记录文件
-        if(needfstats){
-            char *suffix = NULL;
-            GRT_SAFE_ASPRINTF(&suffix, "_%04zu_%.5e", iw, grn->freqs[iw]);
-            grt_KPROC_init_fstats(grn->nr, grn->rs, grn->statsstr, suffix, local_Kproc);
-            GRT_SAFE_FREE_PTR(suffix);
-        }
-        
         // 计算核函数过程中是否有遇到除零错误
         freq_invstats[iw]=GRT_INVERSE_SUCCESS;
 
@@ -147,65 +131,39 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
 
         // ===================================================================================
         //                          Wavenumber Integration
-        // 每个频率根据 kmax_ref 与核函数振幅搜索实际积分上限
+        // 先用搜索结果决定是否启用 DCM，积分时再按步长确定末点
         real_t kmax_ref = hypot(local_Kproc->k0, local_Kproc->ampk * w / local_Kproc->vmin);
+        size_t ncount = 0;
+        bool kmax_reaches_ref = false;
         if(local_Kproc->use_kmax_ref){
             local_Kproc->kmax = kmax_ref;
-            size_t nk = floor(local_Kproc->kmax / local_Kproc->dk + 1e-8) + 1;
-            #pragma omp critical(grn_console)
-            {
-                // 同步终端输出，避免日志覆盖进度条
-                if(print_log){
-                    printf("\r\033[K");
-                    GRTRaiseInfo("iw=%zu, freq=%.3e, kmax=%.3e, nk=%zu",
-                        iw, w/PI2, local_Kproc->kmax, nk);
-                    grt_printprogressBar("Computing Green Functions: ", progress*100/nf_valid);
-                }
-            }
         } else {
-            size_t ncount = 0;
             local_Kproc->kmax = grt_predict_kmax(local_mstat, grt_kernel, local_Kproc->dk,
                 w / local_Kproc->vmin, kmax_ref, &ncount);
-                
-            size_t nk = floor(local_Kproc->kmax / local_Kproc->dk + 1e-8) + 1;
-            bool kmax_reaches_ref = (local_Kproc->cvgmet == K_INTEG_CONVERG_AUTO &&
-                local_Kproc->kmax >= kmax_ref);
+            kmax_reaches_ref = (local_Kproc->cvgmet == K_INTEG_CONVERG_AUTO) && (local_Kproc->kmax >= kmax_ref);
             if(kmax_reaches_ref){
                 local_Kproc->cvgmet = K_INTEG_CONVERG_DCM;
                 local_Kproc->keps = 0.0;
             }
+        }
 
-            #pragma omp critical(grn_console)
-            {
-                // 同步终端输出，允许日志按线程完成顺序显示
-                if(print_log){
-                    printf("\r\033[K");
-                    GRTRaiseInfo("iw=%zu, freq=%.3e, kmax=%.3e, (DWM)nk=%zu, kref=%.3e, ncount=%zu",
-                        iw, w/PI2, local_Kproc->kmax, nk, kmax_ref, ncount);
-                    if(kmax_reaches_ref){
-                        GRTRaiseWarning("iw=%zu, freq=%.3e: kmax reaches kmax_ref, apply %s.",
-                            iw, w/PI2, GRT_EXPLAIN_CVGMETHOD(local_Kproc->cvgmet));
-                    }
-                    grt_printprogressBar("Computing Green Functions: ", progress*100/nf_valid);
-                }
-            }
-
-            // 若 nk 不够，适当调整 dk（与静态解一致）
-            if(nk < GRT_MIN_NK){
-                real_t new_dk = local_Kproc->kmax / GRT_MIN_NK;
-                #pragma omp critical(grn_console)
-                {
-                    if(print_log){
-                        printf("\r\033[K");
-                        GRTRaiseInfo("iw=%zu, freq=%.3e: To increase nk(%zu) to %d, adjust dk from %.3e to %.3e",
-                            iw, w/PI2, nk, GRT_MIN_NK, local_Kproc->dk, new_dk);
-                    }
-                }
-                local_Kproc->dk = new_dk;
-            }
+        real_t dk = local_Kproc->dk;
+        size_t nk = ceil(local_Kproc->kmax / dk) + 1;
+        bool adjust_dk = (dk >= local_Kproc->kmax) || (!local_Kproc->use_kmax_ref && (nk < GRT_MIN_NK));
+        if(adjust_dk && (local_Kproc->kmax > 0.0)){
+            local_Kproc->dk = local_Kproc->kmax / GRT_MIN_NK;
         }
         // coef 必须用最终 dk（可能因 nk 下限被收紧）
         cplx_t coef = - local_Kproc->dk * fac / GRT_SQUARE(omega);
+
+        // 确定收敛方法后再创建当前频率的积分记录文件
+        bool needfstats = (grn->statsstr != NULL && grt_findElement_size_t(grn->statsidxs, grn->nstatsidxs, iw) >= 0);
+        if(needfstats){
+            char *suffix = NULL;
+            GRT_SAFE_ASPRINTF(&suffix, "_%04zu_%.5e", iw, grn->freqs[iw]);
+            grt_KPROC_init_fstats(grn->nr, grn->rs, grn->statsstr, suffix, local_Kproc);
+            GRT_SAFE_FREE_PTR(suffix);
+        }
 
         K_INTEG *Kint = grt_wavenumber_integral(local_mstat, grn->nr, grn->rs, local_Kproc, grn->calc_upar, grt_kernel);
 
@@ -228,8 +186,21 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
         #pragma omp critical(grn_console)
         {
             progress++;
-            // 与日志输出使用同一临界区，避免进度条被多线程日志覆盖
-            if(print_log) grt_printprogressBar("Computing Green Functions: ", progress*100/nf_valid);
+            // 输出按网格确定的上限，nk 表示全程使用 DWM 时的采样点数
+            if(print_log){
+                printf("\r\033[K");
+                if(dk != local_Kproc->dk){
+                    GRTRaiseInfo("iw=%zu, freq=%.3e: adjust dk from %.3e to %.3e", iw, w/PI2, dk, local_Kproc->dk);
+                    nk = ceil(local_Kproc->kmax / local_Kproc->dk) + 1;
+                }
+                GRTRaiseInfo("iw=%zu, freq=%.3e, kmax=%.3e, (DWM)nk=%zu, kref=%.3e, ncount=%zu",
+                    iw, w/PI2, Kint->kmax, nk, kmax_ref, ncount);
+                if(kmax_reaches_ref){
+                    GRTRaiseWarning("iw=%zu, freq=%.3e: kmax reaches kmax_ref, apply %s.",
+                        iw, w/PI2, GRT_EXPLAIN_CVGMETHOD(local_Kproc->cvgmet));
+                }
+                grt_printprogressBar("Computing Green Functions: ", progress*100/nf_valid);
+            }
         } 
         
         // Free allocated memory for temporary variables

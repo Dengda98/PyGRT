@@ -59,10 +59,11 @@
 
 void __GRT_MATRIX_FUNC__(MODEL1D_STATE *mstat, const cplx_t k)
 {
+    mstat->stats = GRT_INVERSE_SUCCESS;
+    #ifdef __DYNAMIC_KERNEL__
+    grt_update_mod1d_state_k(mstat, k);
+    #else
     mstat->k = k;
-    // 为动态解计算xa,xb,caca,cbcb
-    #if defined(__DYNAMIC_KERNEL__)
-        grt_update_mod1d_state_k(mstat, k);
     #endif
 
     size_t isrc = mstat->mod1d->isrc; // 震源所在虚拟层位, isrc>=1
@@ -88,93 +89,85 @@ void __GRT_MATRIX_FUNC__(MODEL1D_STATE *mstat, const cplx_t k)
     size_t nlay = mstat->mod1d->n;
 
     // 从顶到底进行矩阵递推, 公式(5.5.3)
-    size_t maxidx = (imax+1 == nlay)? nlay : nlay - 1;
-    for(size_t iy = 1; iy < maxidx; ++iy) // 因为n>=3, 故一定会进入该循环
-    {   
-        // 定义物理层内的反射透射系数矩阵
-        RT_MATRIX *M = &(RT_MATRIX){};
-        grt_reset_RT_matrix(M);
-
-        // 只有动态解才可以使用这个 if 简化，
-        // 对于静态解，即使是震源层、接收层这种虚拟层位也需要显式计算R/T矩阵
+    size_t maxidx = (imax + 1 == nlay) ? nlay : nlay - 1;
+    for(size_t iy = 1; iy < maxidx; ++iy){
         #ifdef __DYNAMIC_KERNEL__
-        if(iy != isrc && iy != ircv){
-        #endif
-            // 对第iy层的系数矩阵赋值
-            __grt_RT_matrix_PSV(mstat, iy, M);
-            __grt_RT_matrix_SH(mstat, iy, M);
-            if(M->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
-        #ifdef __DYNAMIC_KERNEL__
+        // 动态解的虚拟界面只引入时延，尚未递推时广义矩阵已初始化为全透射
+        if(iy == imin){
+            grt_delay_GRT_matrix(mstat, iy, M_FA);
+            continue;
+        }
+        if(iy == imax){
+            grt_delay_GRT_matrix(mstat, iy, M_RS);
+            continue;
         }
         #endif
 
-        // 加入时间延迟因子(第iy-1界面与第iy界面之间)
-        __grt_delay_RT_matrix(mstat, iy, M);
+        // 静态解的虚拟界面仍需显式计算 R/T 矩阵
+        RT_MATRIX M;
+        grt_reset_RT_matrix(&M);
+        __grt_RT_matrix_PSV(mstat, iy, &M);
+        __grt_RT_matrix_SH(mstat, iy, &M);
+        if(M.stats == GRT_INVERSE_FAILURE){
+            goto FAILURE;
+        }
+        __grt_delay_RT_matrix(mstat, iy, &M);
 
-        // FA
-        if(iy <= imin){ 
-            if(iy == 1){ // 初始化FA
-                memcpy(M_FA, M, sizeof(*M));
+        RT_MATRIX *layer;
+        size_t first;
+        if(iy <= imin){
+            layer = M_FA;
+            first = 1;
+        } else if(iy <= imax){
+            layer = M_RS;
+            first = imin + 1;
+        } else {
+            layer = M_BL;
+            first = imax + 1;
+        }
+        if(iy == first){
+            *layer = M;
+        } else {
+            grt_recursion_RT_matrix(layer, &M, layer);
+            if(layer->stats == GRT_INVERSE_FAILURE){
+                goto FAILURE;
             }
-            #ifdef __DYNAMIC_KERNEL__
-            else if(iy == imin){
-                grt_delay_GRT_matrix(mstat, iy, M_FA);
-            }
-            #endif
-            else { // 递推FA
-                grt_recursion_RT_matrix(M_FA, M, M_FA);  // 写入原地址
-                if(M_FA->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
-            }
-        } 
-        // RS
-        else if(iy <= imax){
-            if(iy == imin+1){// 初始化RS
-                memcpy(M_RS, M, sizeof(*M));
-            }
-            #ifdef __DYNAMIC_KERNEL__
-            else if(iy == imax){
-                grt_delay_GRT_matrix(mstat, iy, M_RS);
-            }
-            #endif
-            else { // 递推RS
-                grt_recursion_RT_matrix(M_RS, M, M_RS);  // 写入原地址
-                if(M_RS->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
-            }
-        } 
-        // BL
-        else {
-            if(iy == imax+1){// 初始化BL
-                memcpy(M_BL, M, sizeof(*M));
-            } else { // 递推BL
-                // 只有 RD 矩阵最终会被使用到
-                grt_recursion_RT_matrix(M_BL, M, M_BL);  // 写入原地址
-                if(M_BL->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
-            }
-        } // END if
-
-
-    } // END for loop 
-    //===================================================================================
+        }
+    }
 
     // 递推RU_FA
     __grt_topbound_RU_PSV(mstat);
+    if(M_top->stats == GRT_INVERSE_FAILURE){
+        goto FAILURE;
+    }
     __grt_topbound_RU_SH(mstat);
-    if(M_top->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
+    if(M_top->stats == GRT_INVERSE_FAILURE){
+        goto FAILURE;
+    }
     grt_recursion_RU(M_top, M_FA, M_FA);
-    if(M_FA->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
+    if(M_FA->stats == GRT_INVERSE_FAILURE){
+        goto FAILURE;
+    }
 
     // 递推RD_BL, 在模型定义阶段已检查震源/台站的虚拟层成为底层时，只能是半无限空间
     if(imax+1 < nlay){ // 此 if 仅减少不必要的计算
         __grt_botbound_RD_PSV(mstat);
+        if(M_bot->stats == GRT_INVERSE_FAILURE){
+            goto FAILURE;
+        }
         __grt_botbound_RD_SH(mstat);
-        if(M_bot->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
+        if(M_bot->stats == GRT_INVERSE_FAILURE){
+            goto FAILURE;
+        }
         grt_recursion_RD(M_BL, M_bot, M_BL);
-        if(M_BL->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
+        if(M_BL->stats == GRT_INVERSE_FAILURE){
+            goto FAILURE;
+        }
     }
-    
-    
-    BEFORE_RETURN:
     return;
+
+    FAILURE:
+    mstat->stats = GRT_INVERSE_FAILURE;
 }
 
 
@@ -182,114 +175,89 @@ void __BUILD_QWV__(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxCh
 {
     // 初始化qwv为0
     memset(QWV, 0, sizeof(cplxChnlGrid));
-    if(calc_uiz)  memset(QWV_uiz, 0, sizeof(cplxChnlGrid));
+    if(calc_uiz){
+        memset(QWV_uiz, 0, sizeof(cplxChnlGrid));
+    }
 
+    if(mstat->stats == GRT_INVERSE_FAILURE){
+        return;
+    }
     MODEL1D *mod1d = mstat->mod1d;
     bool ircvup = mod1d->ircvup;
-    // 广义层的反射透射系数
-    RT_MATRIX *M_BL = &mstat->M_BL;
-    RT_MATRIX *M_AL = &mstat->M_AL;
-    RT_MATRIX *M_RS = &mstat->M_RS;
-    RT_MATRIX *M_FA = &mstat->M_FA;
-    RT_MATRIX *M_FB = &mstat->M_FB;
 
-    // 计算震源系数 P_m, SV_m, SH_m 
-    cplxChnlGrid src_coefD;
-    cplxChnlGrid src_coefU;
+    // R 为震源背向接收点一侧的反射矩阵，M 为包含接收点一侧的广义矩阵
+    RT_MATRIX *M;
+    const cplx_t (*R)[2], (*R_rcv)[2];
+    cplx_t RL, RL_rcv;
+    if(ircvup){
+        M = &mstat->M_FB;
+        grt_recursion_RU(&mstat->M_FA, &mstat->M_RS, M);
+        R = mstat->M_BL.RD;
+        RL = mstat->M_BL.RDL;
+        R_rcv = M->RU;
+        RL_rcv = M->RUL;
+    } else {
+        M = &mstat->M_AL;
+        grt_recursion_RD(&mstat->M_RS, &mstat->M_BL, M);
+        R = mstat->M_FA.RU;
+        RL = mstat->M_FA.RUL;
+        R_rcv = M->RD;
+        RL_rcv = M->RDL;
+    }
+    if(M->stats == GRT_INVERSE_FAILURE){
+        goto FAILURE;
+    }
+
+    // 公式(5.7.12-13,26-27)，位移和深度导数共用震源处的多次反射和透射项
+    cplx_t inv[2][2], T[2][2], RT[2][2];
+    grt_cmat2x2_mul(R, R_rcv, inv);
+    grt_cmat2x2_one_sub(inv);
+    M->stats = grt_cmat2x2_inv(inv, inv);
+    cplx_t denom = 1.0 - RL*RL_rcv;
+    if((M->stats == GRT_INVERSE_FAILURE) || (denom == 0.0)){
+        goto FAILURE;
+    }
+    grt_cmat2x2_mul(M->invT, inv, T);
+    cplx_t TL = M->invTL / denom;
+
+    cplxChnlGrid src_coefD, src_coefU;
     __grt_source_coef(mstat, src_coefD, src_coefU);
+    __grt_wave2qwv_REV_PSV(mstat);
+    __grt_wave2qwv_REV_SH(mstat);
+    grt_cmat2x2_mul(mstat->R_EV, T, RT);
+    grt_construct_qwv(ircvup, RT, mstat->R_EVL*TL, R, RL, src_coefD, src_coefU, QWV);
 
-    // 临时中转矩阵 (temperary)
-    cplx_t tmpR2[2][2], tmp2x2[2][2], tmpRL, tmp2x2_uiz[2][2], tmpRL2;
-    
-    // 根据震源和台站相对位置，计算最终的系数
-    if(ircvup){ // A接收  B震源
-
-        // 计算R_EV
-        __grt_wave2qwv_REV_PSV(mstat);
-        __grt_wave2qwv_REV_SH(mstat);
-
-        // 递推RU_FS
-        grt_recursion_RU(M_FA, M_RS, M_FB); // 已从ZR变为FR，加入了自由表面的效应
-        if(M_FB->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
-        
-        // 公式(5.7.12-13)
-        grt_cmat2x2_mul(M_BL->RD, M_FB->RU, tmpR2);
-        grt_cmat2x2_one_sub(tmpR2);
-        if((M_FB->stats = grt_cmat2x2_inv(tmpR2, tmpR2)) == GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;// (I - xx)^-1
-        grt_cmat2x2_mul(M_FB->invT, tmpR2, tmp2x2);
-
-        if(calc_uiz) grt_cmat2x2_assign(tmp2x2, tmp2x2_uiz); // 为后续计算空间导数备份
-
-        grt_cmat2x2_mul(mstat->R_EV, tmp2x2, tmp2x2);
-        tmpRL = M_FB->invTL  / (1.0 - M_BL->RDL * M_FB->RUL);
-        tmpRL2 = mstat->R_EVL * tmpRL;
-
-        grt_construct_qwv(ircvup, tmp2x2, tmpRL2, M_BL->RD, M_BL->RDL, src_coefD, src_coefU, QWV);
-
-
-        if(calc_uiz){
-            __grt_wave2qwv_z_REV_PSV(mstat);
-            __grt_wave2qwv_z_REV_SH(mstat);
-            grt_cmat2x2_mul(mstat->uiz_R_EV, tmp2x2_uiz, tmp2x2_uiz);
-            tmpRL2 = mstat->uiz_R_EVL * tmpRL;
-
-            grt_construct_qwv(ircvup, tmp2x2_uiz, tmpRL2, M_BL->RD, M_BL->RDL, src_coefD, src_coefU, QWV_uiz);
-        }
-    } 
-    else { // A震源  B接收
-
-        // 计算R_EV
-        __grt_wave2qwv_REV_PSV(mstat);    
-        __grt_wave2qwv_REV_SH(mstat);    
-
-        // 递推RD_SL
-        grt_recursion_RD(M_RS, M_BL, M_AL);
-        if(M_AL->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
-        
-        // 公式(5.7.26-27)
-        grt_cmat2x2_mul(M_FA->RU, M_AL->RD, tmpR2);
-        grt_cmat2x2_one_sub(tmpR2);
-        if((M_AL->stats = grt_cmat2x2_inv(tmpR2, tmpR2)) == GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;// (I - xx)^-1
-        grt_cmat2x2_mul(M_AL->invT, tmpR2, tmp2x2);
-
-        if(calc_uiz) grt_cmat2x2_assign(tmp2x2, tmp2x2_uiz); // 为后续计算空间导数备份
-
-        grt_cmat2x2_mul(mstat->R_EV, tmp2x2, tmp2x2);
-        tmpRL = M_AL->invTL / (1.0 - M_FA->RUL * M_AL->RDL);
-        tmpRL2 = mstat->R_EVL * tmpRL;
-
-        grt_construct_qwv(ircvup, tmp2x2, tmpRL2, M_FA->RU, M_FA->RUL, src_coefD, src_coefU, QWV);
-
-
-        if(calc_uiz){
-            __grt_wave2qwv_z_REV_PSV(mstat);    
-            __grt_wave2qwv_z_REV_SH(mstat);    
-            grt_cmat2x2_mul(mstat->uiz_R_EV, tmp2x2_uiz, tmp2x2_uiz);
-            tmpRL2 = mstat->uiz_R_EVL * tmpRL;
-            
-            grt_construct_qwv(ircvup, tmp2x2_uiz, tmpRL2, M_FA->RU, M_FA->RUL, src_coefD, src_coefU, QWV_uiz);
-        }
-
-    } // END if
-
-
-
-    BEFORE_RETURN:
+    if(calc_uiz){
+        __grt_wave2qwv_z_REV_PSV(mstat);
+        __grt_wave2qwv_z_REV_SH(mstat);
+        grt_cmat2x2_mul(mstat->uiz_R_EV, T, RT);
+        grt_construct_qwv(ircvup, RT, mstat->uiz_R_EVL*TL, R, RL, src_coefD, src_coefU, QWV_uiz);
+    }
 
     // 对一些特殊情况的修正
-    // 当震源和场点均位于地表时，可理论验证DS分量恒为0，这里直接赋0以避免后续的精度干扰
-    if(mod1d->depsrc == 0.0 && mod1d->deprcv == 0.0)
-    {
-        for(int c=0; c<GRT_CHANNEL_NUM; ++c){
+    // 当震源和场点均位于自由地表时，可理论验证DS分量恒为0，这里直接赋0以避免后续的精度干扰
+    if((mod1d->topbound == GRT_BOUND_FREE) && (mod1d->depsrc == 0.0) && (mod1d->deprcv == 0.0)){
+        for(int c = 0; c < GRT_CHANNEL_NUM; ++c){
             QWV[GRT_SRC_M_DS_INDEX][c] = 0.0;
-            if(calc_uiz)  QWV_uiz[GRT_SRC_M_DS_INDEX][c] = 0.0;
+            if(calc_uiz){
+                QWV_uiz[GRT_SRC_M_DS_INDEX][c] = 0.0;
+            }
         }
     }
+    return;
+
+    FAILURE:
+    mstat->stats = GRT_INVERSE_FAILURE;
 }
 
 
 void __KERNEL_FUNC__(MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz)
 {
+    #ifdef __STATIC_KERNEL__
+    if(k == 0.0){
+        GRTRaiseError("The static force kernel is singular at k=0.");
+    }
+    #endif
     __GRT_MATRIX_FUNC__(mstat, k);
     __BUILD_QWV__(mstat, QWV, calc_uiz, QWV_uiz);
 }
@@ -303,7 +271,10 @@ void __KERNEL_FUNC__(MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, boo
 #undef __grt_RT_matrix_SH
 #undef __grt_delay_RT_matrix
 #undef __grt_source_coef
-#undef __grt_topfree_RU
+#undef __grt_topbound_RU_PSV
+#undef __grt_topbound_RU_SH
+#undef __grt_botbound_RD_PSV
+#undef __grt_botbound_RD_SH
 #undef __grt_wave2qwv_REV_PSV
 #undef __grt_wave2qwv_REV_SH
 #undef __grt_wave2qwv_z_REV_PSV

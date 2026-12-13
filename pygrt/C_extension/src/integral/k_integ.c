@@ -64,19 +64,21 @@ void grt_free_K_INTEG(K_INTEG *K)
 
 void grt_int_dcm_revision(real_t kmax, real_t k, cplxChnlGrid QWV, cplxChnlGrid QWV_kmax, bool calc_upar, cplxChnlGrid QWVz, cplxChnlGrid QWVz_kmax)
 {
-    GRT_LOOP_ChnlGrid(im, c){
+    // 正波数处力源扣除 C/k，矩源扣除常数，深度导数各提高一阶
+    const real_t force_scale = kmax / k;
+    const real_t moment_zscale = k / kmax;
+    for(int im = 0; im < GRT_SRC_M_NUM; ++im){
         real_t scale = 1.0, zscale = 1.0;
         if(GRT_SRC_M_INDEX_IS_FORCE(im)){
-            scale = kmax / k;
-            zscale = 1.0;
+            scale = force_scale;
         } else {
-            scale = 1.0;
-            zscale = k / kmax;
+            zscale = moment_zscale;
         }
-
-        QWV[im][c] -= QWV_kmax[im][c] * scale;
-        if(calc_upar){
-            QWVz[im][c] -= QWVz_kmax[im][c] * zscale;
+        for(int c = 0; c < GRT_CHANNEL_NUM; ++c){
+            QWV[im][c] -= QWV_kmax[im][c] * scale;
+            if(calc_upar){
+                QWVz[im][c] -= QWVz_kmax[im][c] * zscale;
+            }
         }
     }
 }
@@ -84,53 +86,53 @@ void grt_int_dcm_revision(real_t kmax, real_t k, cplxChnlGrid QWV, cplxChnlGrid 
 
 void grt_int_Pk(real_t k, real_t r, const cplxChnlGrid QWV, bool calc_uir, cplxIntegGrid SUM)
 {
-    real_t bjmk[GRT_MORDER_MAX+1] = {0};
-    real_t kr = k*r;
-    real_t kcoef = k;
+    GRT_BESSEL_COEF coef;
+    grt_bessel_coef(k, r, calc_uir, &coef);
+    grt_int_Pk_coef(&coef, QWV, calc_uir, SUM);
+}
 
-    real_t Jmcoef[GRT_MORDER_MAX+1] = {0};
 
-    // r=0 ⇒ kr≡0（任意 k）。近场项含 J_m(kr)/r、∂_r(J_m/r)，直接取 x=kr→0 极限，
-    // 避免 1/kr。仅当 GRT_IS_ZERO(r) 时成立，不可对一般小 r、大 k 套用。
-    if(GRT_IS_ZERO(r)){
-        if(calc_uir){
-            // bjmk ← J_m'(0): J0'=0, J1'=1/2, J2'=0
-            bjmk[0] = 0.0;
-            bjmk[1] = 0.5;
-            bjmk[2] = 0.0;
-            // Jmcoef ← lim (J_m' - J_m/x)/x ；×k² 后即 lim ∂_r(J_m/r)
-            // m=1 → 0, m=2 → 1/8
-            Jmcoef[1] = 0.0;
-            Jmcoef[2] = 0.125;
-            kcoef = k*k;
-        } else {
-            // bjmk ← J_m(0): J0=1, J1=J2=0
-            bjmk[0] = 1.0;
-            bjmk[1] = 0.0;
-            bjmk[2] = 0.0;
-            // Jmcoef ← lim J_m(x)/x ；×k 后即 lim J_m/r
-            // m=1 → 1/2, m=2 → 0
-            Jmcoef[1] = 0.5;
-            Jmcoef[2] = 0.0;
-        }
-    } else {
-        grt_bessel012(kr, &bjmk[0], &bjmk[1], &bjmk[2]);
-        if(calc_uir){
-            real_t bjmk0[GRT_MORDER_MAX+1] = {0};
-            for(int i=0; i<=GRT_MORDER_MAX; ++i)  bjmk0[i] = bjmk[i];
-            real_t kr_inv = 1.0/kr;
-            grt_besselp012(kr, &bjmk[0], &bjmk[1], &bjmk[2]);
-            for(int i=1; i<=GRT_MORDER_MAX; ++i)  Jmcoef[i] = kr_inv * (-kr_inv * bjmk0[i] + bjmk[i]);
-            kcoef = k*k;
-        } else {
-            real_t kr_inv = 1.0/kr;
-            for(int i=1; i<=GRT_MORDER_MAX; ++i)  Jmcoef[i] = bjmk[i]*kr_inv;
-        }
+void grt_bessel_coef(real_t k, real_t r, bool calc_uir, GRT_BESSEL_COEF *coef)
+{
+    // 测度 k 只乘到 Bessel 系数上，所有震源共用
+    real_t x = k*r;
+    if((x == 0.0) || GRT_IS_ZERO(r)){
+        // J1(x)/x 趋于 1/2，J2(x)/x 的一阶导数趋于 1/8
+        *coef = (GRT_BESSEL_COEF){
+            .J       = {k,   0.0,     0.0},
+            .near_J  = {0.0, 0.5*k,   0.0},
+            .Jr      = {0.0, 0.5*k*k, 0.0},
+            .near_Jr = {0.0, 0.0,     0.125*k*k}
+        };
+        return;
     }
 
-    for(int i=1; i<=GRT_MORDER_MAX; ++i)  Jmcoef[i] *= kcoef;
-    for(int i=0; i<=GRT_MORDER_MAX; ++i)  bjmk[i] *= kcoef;
+    real_t *J = coef->J;
+    grt_bessel012(x, &J[0], &J[1], &J[2]);
+    for(int m = 0; m <= GRT_MORDER_MAX; ++m){
+        J[m] *= k;
+    }
+    coef->near_J[1] = J[1]/x;
+    coef->near_J[2] = J[2]/x;
+    if(calc_uir){
+        // d[J1(x)/x]/dx = -J2(x)/x，避免小 x 时相减损失精度
+        coef->Jr[0] = -k*J[1];
+        coef->Jr[1] =  k*(J[0] - coef->near_J[1]);
+        coef->Jr[2] =  k*(J[1] - 2.0*coef->near_J[2]);
+        coef->near_Jr[1] = -k*coef->near_J[2];
+        coef->near_Jr[2] =  k*(J[1] - 3.0*coef->near_J[2])/x;
+    }
+}
 
+
+void grt_int_Pk_coef(const GRT_BESSEL_COEF *coef, const cplxChnlGrid QWV, bool calc_uir, cplxIntegGrid SUM)
+{
+    const real_t *bjmk = coef->J;
+    const real_t *Jmcoef = coef->near_J;
+    if(calc_uir){
+        bjmk = coef->Jr;
+        Jmcoef = coef->near_Jr;
+    }
 
     // 公式(5.6.22), 将公式分解为F(k,w)Jm(kr)k的形式
     for(int i=0; i<GRT_SRC_M_NUM; ++i){
@@ -242,10 +244,13 @@ void grt_int_Pk_sa_filon(const real_t k3[3], real_t r, const cplxChnlGrid QWV3[3
     // 使用bessel递推公式 Jm'(x) = m/x * Jm(x) - J_{m+1}(x)
     // 考虑大震中距，忽略第一项，再使用bessel渐近公式
     // 近场径向导数简化为 m*H*k*J_{m+1}/r，省略 1/r^2 次阶项，其中 H=qm+vm
-    int modr0 = (calc_uir)? 1 : 0;
-    int kodr0 = (calc_uir)? 1 : 0;
-    int sgn = (calc_uir)? -1 : 1;
-
+    // 径向导数同时使 Bessel 阶数和 k 的幂次增加 1
+    int shift = calc_uir;
+    real_t sgn = calc_uir ? -1.0 : 1.0;
+    real_t amp[3];
+    for(int d = 0; d < 3; ++d){
+        amp[d] = sgn * sqrt(k3[d]);
+    }
     // 普通项对sqrt(k)*F(k,w)拟合，近场项在下方单独对(qm+vm)/sqrt(k)拟合
     // 拟合二次函数的参数
     cplxChnlGrid quad_a={0};
@@ -253,9 +258,13 @@ void grt_int_Pk_sa_filon(const real_t k3[3], real_t r, const cplxChnlGrid QWV3[3
     cplxChnlGrid quad_c={0};
     GRT_LOOP_ChnlGrid(im, c){
         int modr = GRT_SRC_M_ORDERS[im];
-        if(modr==0 && GRT_QWV_CODES[c] == 'v')  continue;
+        if((modr == 0) && (GRT_QWV_CODES[c] == 'v')){
+            continue;
+        }
         cplx_t F3[3];
-        for(int d=0; d<3; ++d)  F3[d] = QWV3[d][im][c] * sqrt(k3[d]) * sgn;
+        for(int d = 0; d < 3; ++d){
+            F3[d] = QWV3[d][im][c] * amp[d];
+        }
 
         // 拟合参数
         grt_quad_term(k3, F3, &quad_a[im][c], &quad_b[im][c], &quad_c[im][c]);
@@ -266,20 +275,20 @@ void grt_int_Pk_sa_filon(const real_t k3[3], real_t r, const cplxChnlGrid QWV3[3
     for(int im=0; im<GRT_SRC_M_NUM; ++im){
         int modr = GRT_SRC_M_ORDERS[im];  // 对应m阶数
         if(modr == 0){
-            SUM[im][0] = - interg_quad_cos(quad_a[im][0],quad_b[im][0],quad_c[im][0],1+modr0,r,kmin,kmax,kodr0);   // - q0*J1*k
-            SUM[im][2] =   interg_quad_cos(quad_a[im][1],quad_b[im][1],quad_c[im][1],0+modr0,r,kmin,kmax,kodr0);   //   w0*J0*k
+            SUM[im][0] = - interg_quad_cos(quad_a[im][0],quad_b[im][0],quad_c[im][0],1+shift,r,kmin,kmax,shift);   // - q0*J1*k
+            SUM[im][2] =   interg_quad_cos(quad_a[im][1],quad_b[im][1],quad_c[im][1],shift,r,kmin,kmax,shift);   //   w0*J0*k
         }
         else{
-            SUM[im][0]  =   interg_quad_cos(quad_a[im][0],quad_b[im][0],quad_c[im][0],modr-1+modr0,r,kmin,kmax,kodr0);         // qm*Jm-1*k
+            SUM[im][0]  =   interg_quad_cos(quad_a[im][0],quad_b[im][0],quad_c[im][0],modr-1+shift,r,kmin,kmax,shift);         // qm*Jm-1*k
             // 近场项直接拟合 (qm+vm)/sqrt(k)，径向导数沿用大震中距简化
             cplx_t near3[3], near_a, near_b, near_c;
-            for(int d=0; d<3; ++d){
-                near3[d] = (QWV3[d][im][0] + QWV3[d][im][2]) / sqrt(k3[d]) * sgn;
+            for(int d = 0; d < 3; ++d){
+                near3[d] = (QWV3[d][im][0] + QWV3[d][im][2]) / amp[d];
             }
             grt_quad_term(k3, near3, &near_a, &near_b, &near_c);
-            SUM[im][1]  = - modr / r * interg_quad_cos(near_a,near_b,near_c,modr+modr0,r,kmin,kmax,kodr0);
-            SUM[im][2]  =   interg_quad_cos(quad_a[im][1],quad_b[im][1],quad_c[im][1],modr+modr0,r,kmin,kmax,kodr0);           // wm*Jm*k
-            SUM[im][3]  = - interg_quad_cos(quad_a[im][2],quad_b[im][2],quad_c[im][2],modr-1+modr0,r,kmin,kmax,kodr0);;         // -vm*Jm-1*k
+            SUM[im][1]  = - modr / r * interg_quad_cos(near_a,near_b,near_c,modr+shift,r,kmin,kmax,shift);
+            SUM[im][2]  =   interg_quad_cos(quad_a[im][1],quad_b[im][1],quad_c[im][1],modr+shift,r,kmin,kmax,shift);           // wm*Jm*k
+            SUM[im][3]  = - interg_quad_cos(quad_a[im][2],quad_b[im][2],quad_c[im][2],modr-1+shift,r,kmin,kmax,shift);         // -vm*Jm-1*k
         }
     }
 }

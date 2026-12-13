@@ -109,7 +109,7 @@ int ker2asc_main(int argc, char **argv){
     const char *basename = grt_get_basename(Ctrl->s_filepath);
     if(strncmp(basename, "PTAM", 4) == 0) {
         print_PTAM(fp);
-    } else if(strncmp(basename, "K", 1) == 0) {
+    } else if(strncmp(basename, "K", 1) == 0 || strncmp(basename, "mK", 2) == 0) {
         print_K(fp, "k");
     } else if(strncmp(basename, "C", 1) == 0) {
         print_K(fp, "c");

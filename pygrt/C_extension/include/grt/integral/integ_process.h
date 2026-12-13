@@ -16,6 +16,8 @@
 #include "grt/integral/k_integ.h"
 #include "grt/integral/kernel.h"
 
+#define GRT_GREENFN_L_OFFSET 10.0  ///< -L+o 的默认分界参数，分界波数为 offset/rmax
+
 // 波数积分收敛方法
 typedef enum {
     K_INTEG_CONVERG_AUTO = 0,  ///< 默认收敛处理由程序根据情况来决定
@@ -37,15 +39,15 @@ typedef struct {
     real_t k0;      ///< 用户参数 k0 经 \f$ \pi/hs \f$ 缩放后的零频项，
                     ///< 与 \f$ ampk*\omega/vmin \f$ 共同确定搜索上界 kmax_ref；
                     ///< hs=max(震源和台站深度差, 0.1)
-    bool use_kmax_ref;  ///< 为 true 时直接将 kmax_ref 作为积分上限，不进行基于振幅的搜索
+    bool use_kmax_ref;  ///< 为 true 时直接将 kmax_ref 作为目标上限，不进行基于振幅的搜索
     real_t ampk;    ///< 影响 kmax_ref 中频率相关项的系数，默认 2.0
     real_t keps;    ///< 波数积分的收敛条件，要求在某震中距下所有格林函数都收敛；
                     ///< 为负数代表不提前判断收敛
     real_t vmin;    ///< 参考最小速度，用于定义 kmax_ref
 
-    real_t kcut;    ///< 波数积分和Filon积分的分割点
+    real_t kcut;    ///< DWM 和 Filon 积分的分界点
 
-    real_t kmax;    ///< 实际波数积分上限，默认在 [dk, kmax_ref] 内由振幅搜索确定，
+    real_t kmax;    ///< 波数积分的目标上限，默认在 [dk, kmax_ref] 内由振幅搜索确定，
                     ///< 程序运行中会随频率变动
 
     real_t dk;      ///< DWM 的波数积分间隔
@@ -58,8 +60,8 @@ typedef struct {
     
     K_INTEG_CONVERG_METHOD cvgmet;  ///< 波数积分收敛方法
     
-    FILE *fstats;  ///< 保存核函数的文件指针
-    FILE *(*ptam_fstatsnr)[2];  ///< 保存 PTAM 中核函数以及波峰波谷的文件指针
+    FILE *fstats[2];            ///< [0] 原始核函数，[1] 改造后的核函数
+    FILE *(*ptam_fstatsnr)[2];  ///< 每个震中距对应的 PTAM 文件，[0] 实际使用的核函数，[1] 积分峰谷值
     
 } K_INTEG_PROCESS;
 

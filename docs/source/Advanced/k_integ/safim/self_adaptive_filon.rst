@@ -26,7 +26,7 @@
 
         + ``Length:float``  定义离散波数积分的积分间隔 （见 :doc:`../kmax` 部分）
         + ``safilonTol:float`` 定义自适应采样精度，见 (|chen2001|; |zhang2021|) ，通常取 1e-2 即可。
-        + ``filonCut:float`` 定义了两个积分的分割点， :math:`k^*=` ``<filonCut>`` :math:`/r_{\text{max}}` 
+        + ``filonCut:float`` 设置分界点 :math:`k^*=\mathrm{filonCut}/r_{\max}`，默认为 10。
 
 
 示例程序

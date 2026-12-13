@@ -80,6 +80,9 @@ static_greenfn
 .. include:: explain_-R.rst_
 
 .. include:: explain_-Bbound.rst_
+..
+
+  静态解不支持上下边界同时自由（**-BfF**）。
 
 .. include:: explain_-L.rst_
 
@@ -94,25 +97,24 @@ static_greenfn
     若搜索达到 :math:`k_{\text{max,ref}}` 仍未收敛，或震源与场点完全同深度时，
     默认模式下将自动启用 DCM 。
 
-    + **+k**\ *k0* - 零频项系数 [50.0]，
-      其中深度差 :math:`\Delta h = \max(|z_s - z_r|, 0.1)` 。
+    + **+k**\ *k0* - 波数上限系数，须大于 0 [50.0]。
     + **+f** - 直接使用 :math:`k_{\text{max,ref}}` 作为积分上限，
       不进行振幅搜索。
     + **+e**\ *keps* - 用于判断提前结束波数积分的收敛精度[0.0, 默认不使用]，
       详见 Yao and Harkrider (1983) 和 :doc:`/Advanced/k_integ/kmax` 。
-
-    当震源和接收点同深度，或自动搜索达到参考上限仍未收敛时，自动收敛模式会使用 DCM。
 
 .. include:: explain_-Cconverg.rst_
 
 .. _-S:
 
 **-S**
-    输出波数积分过程中的核函数文件，保存目录为 ``stgrtstats`` 。
-    该选项仅适用于单个震源深度和单个接收深度；计算多深度格林函数时不会输出这些统计文件。
+    将原始核函数保存为 ``stgrtstats/{model}_{depsrc}_{deprcv}/K`` 。
+    
+    + 若收敛算法改造了核函数，则在同一目录下额外保存 **mK** 。
+    + 多深度计算时忽略此选项。
+    + 使用 **-e** 时输出核函数对 z 的偏导。使用 **-Cp** 时额外保存 PTAM 续积分实际使用的核函数和积分峰谷值。
+    
     关于文件格式及其读取详见 :doc:`/Advanced/integ_converg/integ_converg` 。
-
-    .. include:: explain_-Sstats.rst_
 
 .. include:: explain_-egrn.rst_
 

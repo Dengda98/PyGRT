@@ -29,5 +29,5 @@ void grt_source_coef(const MODEL1D_STATE *mstat, cplxChnlGrid src_coefD, cplxChn
 /* P-SV 波的震源系数  */
 void grt_source_coef_PSV(const MODEL1D_STATE *mstat, cplxChnlGrid src_coefD, cplxChnlGrid src_coefU);
 
-/* SH 波的震源系数  */
+/* 全波 SH 震源系数已吸收接收矩阵中的 k */
 void grt_source_coef_SH(const MODEL1D_STATE *mstat, cplxChnlGrid src_coefD, cplxChnlGrid src_coefU);

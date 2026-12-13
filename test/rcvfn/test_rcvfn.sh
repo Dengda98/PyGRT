@@ -6,6 +6,11 @@ source ../common.sh
 grt rcvfn -h
 grt rcvfn -M../milrow -P0.12 -TP -N32/0.1 -Oreceiver
 grt rcvfn -M../milrow -I20/2 -TS -N32/0.1+w0.9+n2+a+f -A0.8 -E0.5 -W -Oreceiver
+grt rcvfn -M../milrow -P0 -TP -N32/0.1 -W -Oreceiver
+grt rcvfn -M../milrow -I0 -TS -N32/0.1 -W -Oreceiver
+
+# 水平射线参数不可为负
+expect_fail grt rcvfn -M../milrow -P-0.1 -TP -N32/0.1 -Oreceiver
 
 # 不可同时设置水平射线参数和入射角
 expect_fail grt rcvfn -M../milrow -P0.12 -I20 -TP -N32/0.1 -Oreceiver

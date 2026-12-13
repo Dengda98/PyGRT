@@ -1168,16 +1168,16 @@ static void make_motion_F(const cplx_t p, const cplx_t q, const real_t cbar, VAR
 {
     const cplx_t pp = p * p;
     const cplx_t qq = q * q;
-    const cplx_t etaa = csqrt(V->kk + pp - qq);
-    const cplx_t etab = csqrt(1.0 + pp - qq);
+    const cplx_t eta = csqrt(V->kk + pp - qq);
+    const cplx_t etb = csqrt(1.0 + pp - qq);
     const cplx_t gamma = 1.0 + 2.0 * (pp - qq);
     const cplx_t motion = 1.0 + cbar * q * V->cf;
-    const cplx_t common = gamma - 2.0 * etaa * etab;
+    const cplx_t common = gamma - 2.0 * eta * etb;
 
     F[0] = -(q * V->cf * motion + cbar * pp * V->sf * V->sf) * common;
     F[1] = -(q * motion - cbar * pp * V->cf) * common * V->sf;
-    F[2] = etaa * motion;
-    *R = gamma * gamma + 4.0 * etaa * etab * (qq - pp);
+    F[2] = eta * motion;
+    *R = gamma * gamma + 4.0 * eta * etb * (qq - pp);
 }
 
 

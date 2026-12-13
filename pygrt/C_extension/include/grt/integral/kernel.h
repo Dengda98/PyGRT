@@ -13,7 +13,7 @@
 #include "grt/common/model.h"
 
 /**
- * 计算核函数的函数指针，动态与静态的接口一致
+ * 动态和静态解均返回原始核函数及其 z 导数，积分测度 k 由积分方法处理
  */
 typedef void (*GRT_KernelFunc) (MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz);
 
@@ -94,7 +94,7 @@ void grt_GRT_matrix(MODEL1D_STATE *mstat, const cplx_t k);
 /** 从广义 R/T 矩阵出发，计算每个震源对应的核函数 QWV。 作为 kernel 函数中的第二部分 */
 void grt_GRT_build_QWV(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz);
 
-/** 静态解的核函数 */
+/** 静态解的核函数，单力源在 k=0 处奇异，仅适用于非零波数 */
 void grt_static_kernel(MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz);
 
 /** 静态广义反射透射系数矩阵 */

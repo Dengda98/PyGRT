@@ -113,11 +113,9 @@ typedef struct {
     /** 波数积分过程的核函数文件 */
     struct {
         bool active;
-        char *s_raw;
-        char **s_statsidxs;
-        size_t *statsidxs;
-        size_t nstatsidxs;
-        char *s_statsdir;  ///< 保存目录，和SAC文件目录同级
+        size_t *statsidxs;  ///< 频率索引数组
+        size_t nstatsidxs;  ///< 频率索引数量
+        char *s_statsdir;   ///< 保存目录，和 SAC 文件目录同级
     } S;
     /** 震中距 */
     struct {
@@ -172,12 +170,8 @@ static void free_Ctrl(GRT_MODULE_CTRL *Ctrl){
     GRT_SAFE_FREE_PTR(Ctrl->R.rs);
 
     // S
-    if(Ctrl->S.active){
-        GRT_SAFE_FREE_PTR(Ctrl->S.s_raw);
-        GRT_SAFE_FREE_PTR_ARRAY(Ctrl->S.s_statsidxs, Ctrl->S.nstatsidxs);
-        GRT_SAFE_FREE_PTR(Ctrl->S.statsidxs);
-        GRT_SAFE_FREE_PTR(Ctrl->S.s_statsdir);
-    }
+    GRT_SAFE_FREE_PTR(Ctrl->S.statsidxs);
+    GRT_SAFE_FREE_PTR(Ctrl->S.s_statsdir);
 
     GRT_SAFE_FREE_PTR(Ctrl);
 }
@@ -312,9 +306,8 @@ printf("\n"
 "                 + +a<Ftol> defines the tolerance of the SAFIM.\n"
 "                   SAFIM includes near-field terms.\n"
 "                   you can't set both.\n"
-"                 + +o<offset> split the integration into two parts,\n"
-"                   [0, k*] and [k*, kmax], in which k*=<offset>/rmax,\n"
-"                   the former uses DWM and the latter uses FIM/SAFIM.\n"
+"                 + +o<offset> switches from DWM to Filon at <offset>/rmax.\n"
+"                   Default: %.0f.\n", GRT_GREENFN_L_OFFSET); printf(
 "\n"
 "    -Cd|p|n      Set global convergence method.\n"
 "                 + d: Direct Convergence Method (DCM).\n"
@@ -345,7 +338,7 @@ printf("\n"
 "                         kernel amplitude. If the search reaches kmax_ref without\n"
 "                         convergence, or source and receiver are at the same depth,\n"
 "                         DCM will be applied (in Auto mode).\n"
-"                         If use +f, directly set kmax to kmax_ref.\n"
+"                         +f uses kmax_ref without an amplitude search.\n"
 "                 <ampk>: amplification factor, default is %.2f.\n", GRT_GREENFN_K_AMPK); printf(
 "                 <keps>: a threshold for break wavenumber \n"
 "                         integration in advance. See \n"
@@ -377,11 +370,10 @@ printf("\n"
 "                 h|H: Halfspace.\n"
 "\n"
 "    -S[<i1>,<i2>,...]\n"
-"                 Frequency (index) of statsfile in wavenumber\n"
-"                 integration to be output, require 0 <= i <= nf-1,\n"
-"                 where nf=nt/2+1. These option is designed to check\n"
-"                 the trend of kernel with wavenumber.\n"
-"                 Empty -S means all frequency index.\n"
+"                 Save the original kernels at frequency indices\n"
+"                 0 <= i <= nt/2. Omit indices for all frequencies.\n"
+"                 Save K_<index>_<freq> and, when modified,\n"
+"                 mK_<index>_<freq> in the same directory.\n"
 "\n"
 "    -e           Compute the spatial derivatives, ui_z and ui_r,\n"
 "                 of displacement u. In filenames, prefix \"r\" means \n"
@@ -416,6 +408,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     Ctrl->H.freq1 = GRT_GREENFN_H_FREQ1;
     Ctrl->H.freq2 = GRT_GREENFN_H_FREQ2;
     Ctrl->K.k0 = GRT_GREENFN_K_K0;
+    Ctrl->L.kcut = GRT_GREENFN_L_OFFSET;
     Ctrl->K.ampk = GRT_GREENFN_K_AMPK;
     Ctrl->G.doEX = GRT_GREENFN_G_EX;
     Ctrl->G.doVF = GRT_GREENFN_G_VF;
@@ -756,22 +749,18 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                 }
                 break;
 
-            // 输出波数积分中间文件， -Sidx1,idx2,idx3,...
+            // 输出波数积分中间文件，-S[i1,i2,...]
             case 'S':
                 Ctrl->S.active = true;
-                // 如果非空，则读取对应索引，要求不能为负数；否则在 switch 外手动创建所有索引值
-                if(optarg != NULL){
-                    Ctrl->S.s_raw = strdup(optarg);
-                    Ctrl->S.s_statsidxs = grt_string_split(optarg, ",", &Ctrl->S.nstatsidxs);
-                    // 转为浮点数
-                    Ctrl->S.statsidxs = GRT_SAFE_REALLOC(Ctrl->S.statsidxs, sizeof(size_t)*(Ctrl->S.nstatsidxs));
-                    for(size_t i=0; i<Ctrl->S.nstatsidxs; ++i){
-                        int tmp = atoi(Ctrl->S.s_statsidxs[i]);
-                        if(tmp < 0){
-                            GRTBadOptionError(S, "index (%d) can't negative.", tmp);
-                        }
-                        Ctrl->S.statsidxs[i] = (size_t)tmp;
+                for(const char *p = optarg; p != NULL; ){
+                    char *end;
+                    long idx = strtol(p, &end, 10);
+                    if(end == p || idx < 0 || (*end != '\0' && *end != ',')){
+                        GRTBadOptionError(S, "Expected comma-separated nonnegative frequency indices.");
                     }
+                    Ctrl->S.statsidxs = GRT_SAFE_REALLOC(Ctrl->S.statsidxs, sizeof(size_t) * (Ctrl->S.nstatsidxs + 1));
+                    Ctrl->S.statsidxs[Ctrl->S.nstatsidxs++] = (size_t)idx;
+                    p = (*end == ',') ? end + 1 : NULL;
                 }
                 break;
 
@@ -860,7 +849,7 @@ static void prepare_grn_spec(
     GRNSPEC *grn)
 {
     // FIM/SAFIM 面向远震中距，公式含 1/r、1/√r，不能用于 r=0（含 kcut 分段）
-    if(filonLength > 0.0 || safilonTol > 0.0){
+    if((filonLength > 0.0) || (safilonTol > 0.0)){
         for(size_t ir = 0; ir < nr; ++ir){
             if(GRT_IS_ZERO(rs[ir])){
                 GRTRaiseError("FIM/SAFIM cannot be used with zero epicentral distance.");
@@ -927,16 +916,20 @@ static void prepare_grn_spec(
         Kproc->keps = (convmet != K_INTEG_CONVERG_AUTO) ? 0.0 : keps;
         Kproc->vmin = vmin_ref;
 
-        Kproc->kcut = filonCut / rmax;
-
         // rmax=0 时用阈值防止除零，此时 dk 偏大，后续由 GRT_MIN_NK 收紧
         Kproc->dk = PI2 / (Length * GRT_MAX(rmax, GRT_ZERO_DISTANCE));
 
-        Kproc->applyFIM = filonLength > 0.0;
-        Kproc->filondk = (filonLength > 0.0) ? PI2 / (filonLength * rmax) : 0.0;
-
-        Kproc->applySAFIM = safilonTol > 0.0;
-        Kproc->sa_tol = safilonTol;
+        // 启用 Filon 时已经检查过所有震中距均非零
+        if(filonLength > 0.0){
+            Kproc->applyFIM = true;
+            Kproc->filondk = PI2 / (filonLength * rmax);
+        } else if(safilonTol > 0.0){
+            Kproc->applySAFIM = true;
+            Kproc->sa_tol = safilonTol;
+        }
+        if(Kproc->applyFIM || Kproc->applySAFIM){
+            Kproc->kcut = filonCut / rmax;
+        }
 
         Kproc->cvgmet = convmet;
     }
@@ -976,9 +969,7 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
         Ctrl->N.nt, Ctrl->N.dt, Ctrl->N.zeta, Ctrl->N.keepAllFreq,
         Ctrl->H.freq1, Ctrl->H.freq2,
         Ctrl->L.Length,
-        Ctrl->L.FIM.active ? Ctrl->L.FIM.Length : 0.0,
-        Ctrl->L.SAFIM.active ? Ctrl->L.SAFIM.tol : 0.0,
-        Ctrl->L.kcut,
+        Ctrl->L.FIM.Length, Ctrl->L.SAFIM.tol, Ctrl->L.kcut,
         Ctrl->K.k0, Ctrl->K.ampk, Ctrl->K.keps, Ctrl->K.vmin, Ctrl->K.use_kmax_ref,
         Ctrl->C.convmet,
         Ctrl->E.delayT0, Ctrl->E.delayV0, Ctrl->E.refFirstP,
@@ -987,15 +978,13 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
 
     real_t df = 1.0 / (Ctrl->N.nt * Ctrl->N.dt);
 
-    // 如果只传入了 -S, 未指定索引，则默认所有频率索引
+    // -S 未指定索引时默认输出所有频率
     if(Ctrl->S.active && Ctrl->S.statsidxs == NULL){
-        // 另外两个字符相关的指针仍指向 NULL
         Ctrl->S.nstatsidxs = grn->nf;
         Ctrl->S.statsidxs = GRT_SAFE_REALLOC(Ctrl->S.statsidxs, sizeof(size_t)*(Ctrl->S.nstatsidxs));
         for(size_t i=0; i < Ctrl->S.nstatsidxs; ++i){
             Ctrl->S.statsidxs[i] = i;
         }
-        Ctrl->S.s_raw = strdup("(all)");
     }
 
     // 波数积分中间文件输出目录
