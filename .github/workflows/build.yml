@@ -146,14 +146,18 @@ jobs:
           yum install -y gcc gcc-c++ make wget m4
           EOF
 
-      - name: Install dependencies (macOS)
-        # 匹配包含 "macos" 的操作系统
-        if: contains(matrix.os, 'macos')    
+      # 只提取 FFTW 头文件和静态库，避免 brew install fftw 在 Intel 上编译 libomp 和 CMake
+      - name: Extract FFTW from Homebrew bottle (macOS)
+        if: contains(matrix.os, 'macos')
         run: |
-          brew install libomp
-          brew install fftw
+          export HOMEBREW_CACHE="$RUNNER_TEMP/homebrew-fftw"
+          brew fetch --force-bottle fftw
 
-          FFTW_PREFIX=$(brew --prefix fftw)
+          FFTW_PREFIX="$RUNNER_TEMP/fftw"
+          mkdir -p "$FFTW_PREFIX"
+          tar -xf "$HOMEBREW_CACHE"/downloads/*--fftw-*.bottle.tar.gz -C "$FFTW_PREFIX" --strip-components 2 \
+              'fftw/*/include/fftw3.h' 'fftw/*/lib/libfftw3.a' 'fftw/*/lib/libfftw3f.a'
+
           echo "FFTW_INC_PATH=$FFTW_PREFIX/include" >> $GITHUB_ENV
           echo "FFTW_LIB_PATH=$FFTW_PREFIX/lib" >> $GITHUB_ENV
 
@@ -342,19 +346,6 @@ jobs:
           
           echo $PACK_NAME
           echo $SUFFIX_PLAT_NAME
-
-      # --------------------------- 安装依赖 ------------------------------------------
-      # 实际使用时可能需要安装libomp
-      # - name: Install libomp (Ubuntu)
-      #   if: contains(matrix.os, 'ubuntu')    
-      #   run: |
-      #     sudo apt install -y libomp-dev
-
-      - name: Set alias (MacOS)
-        if: contains(matrix.os, 'macos')    
-        run: |
-          brew install coreutils
-          echo "alias timeout=gtimeout" >> ~/.bashrc
 
       # --------------------搭建python环境，开始测试，并制作wheel文件 ------------------------------
       - name: Set up Python
