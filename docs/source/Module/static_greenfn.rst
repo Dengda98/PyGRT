@@ -80,6 +80,9 @@ static_greenfn
 .. include:: explain_-R.rst_
 
 .. include:: explain_-Bbound.rst_
+..
+
+  静态解不支持上下边界同时自由（**-BfF**）。
 
 .. include:: explain_-L.rst_
 
@@ -94,8 +97,7 @@ static_greenfn
     若搜索达到 :math:`k_{\text{max,ref}}` 仍未收敛，或震源与场点完全同深度时，
     默认模式下将自动启用 DCM 。
 
-    + **+k**\ *k0* - 零频项系数 [50.0]，
-      其中深度差 :math:`\Delta h = \max(|z_s - z_r|, 0.1)` 。
+    + **+k**\ *k0* - 波数上限系数，须大于 0 [50.0]。
     + **+f** - 直接使用 :math:`k_{\text{max,ref}}` 作为积分上限，
       不进行振幅搜索。
     + **+e**\ *keps* - 用于判断提前结束波数积分的收敛精度[0.0, 默认不使用]，

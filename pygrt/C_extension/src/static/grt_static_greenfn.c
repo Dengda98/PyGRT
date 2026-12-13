@@ -230,20 +230,19 @@ printf("\n"
 "    -Bf|F|r|R|h|H\n"
 "                 Boundary condition of top layer (lowercase) and\n"
 "                 bottom layer (uppercase).\n"
-"                 f|F: Free boundary.\n"
+"                 f|F: Free boundary. Two free boundaries (-BfF) are not supported.\n"
 "                 r|R: Rigid boundary.\n"
 "                 h|H: Halfspace.\n"
 "\n"
 "    -K[+k<k0>][+f][+e<keps>]\n"
 "                 Define the reference upper bound of wavenumber integration\n"
-"                 kmax_ref = <k0> * PI / hs,\n"
-"                 <k0>:   coefficient, default is %.1f, and multiply PI/hs \n", GRT_GREENFN_K_K0); printf(
-"                         in program, where hs = max(fabs(depsrc-deprcv), %.1f).\n", GRT_MIN_DEPTH_GAP_SRC_RCV); printf(
+"                 kmax_ref = <k0> * PI / hs, where hs = max(fabs(depsrc-deprcv), %.1f).\n", GRT_MIN_DEPTH_GAP_SRC_RCV); printf(
+"                 <k0>:   positive coefficient, default is %.1f.\n", GRT_GREENFN_K_K0); printf(
 "                         The program searches kmax in [dk, kmax_ref] based on\n"
 "                         kernel amplitude. If the search reaches kmax_ref without\n"
 "                         convergence, or source and receiver are at the same depth,\n"
 "                         DCM will be applied (in Auto mode).\n"
-"                         If use +f, directly set kmax to kmax_ref.\n"
+"                         +f uses kmax_ref without an amplitude search.\n"
 "                 <keps>: a threshold for break wavenumber \n"
 "                         integration in advance. See \n"
 "                         (Yao and Harkrider, 1983) for details.\n"
@@ -423,8 +422,8 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                             if(1 != sscanf(token+1, "%lf", &Ctrl->K.k0)){
                                 GRTBadOptionError(K+k, "");
                             }
-                            if(Ctrl->K.k0 < 0.0){
-                                GRTBadOptionError(K, "Can't set negative k0(%f).", Ctrl->K.k0);
+                            if(Ctrl->K.k0 <= 0.0){
+                                GRTBadOptionError(K, "Can't set nonpositive k0(%f).", Ctrl->K.k0);
                             }
                             break;
 
@@ -534,6 +533,10 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     GRTCheckOptionActive(Ctrl, X);
     GRTCheckOptionActive(Ctrl, Y);
     GRTCheckOptionActive(Ctrl, O);
+
+    if((Ctrl->B.topbound == GRT_BOUND_FREE) && (Ctrl->B.botbound == GRT_BOUND_FREE)){
+        GRTBadOptionError(B, "Static Green's functions do not support two free boundaries (-BfF).");
+    }
 
     // 深度选项：-D 与 -Ds/-Dr 互斥；-Ds/-Dr 必须成对
     if(Ctrl->D.active && (Ctrl->D.s_active || Ctrl->D.r_active)){

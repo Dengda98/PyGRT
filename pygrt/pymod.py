@@ -1226,10 +1226,8 @@ class PyModel1D:
         :param    keps:              Automatic convergence condition. See Yao and
                                      Harkrider (1983) for more details. A negative
                                      value disables this condition.
-        :param    k0:                Coefficient in the reference maximum wavenumber,
+        :param    k0:                Positive coefficient in :math:`k_{\mathrm{max,ref}}=k_0\pi/h_s`,
                                      where :math:`h_s=\max(|depsrc-deprcv|,0.1)`.
-                                     The actual maximum wavenumber is searched based
-                                     on the kernel amplitude.
         :param    use_kmax_ref:      Whether to use the reference maximum wavenumber
                                      directly, without amplitude searching.
         :param    Length:            Integration step :math:`dk=2\pi/(Lr_{\max})`.

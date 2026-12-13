@@ -18,6 +18,11 @@ model.static_greenfn(depsrc=2, deprcv=0, dists=[100, 120], safilonTol=1e-3)
 model.static_greenfn(depsrc=2, deprcv=0, norths=[-2, 2, 2], easts=[-2, 2, 2])
 model.static_greenfn(depsrc=[1, 2], deprcv=[0, 1], dists=[2, 5, 10], calc_upar=True)
 
+# 静态解的上下边界不可同时自由
+model = pygrt.PyModel1D(stgrn="stgrn.nc", modelpath="../milrow", topbound="free", botbound="free")
+with raises(RuntimeError):
+    model.static_greenfn(depsrc=2, deprcv=0, dists=5)
+
 model = pygrt.PyModel1D(stgrn="stgrn.nc", modelpath="../milrow", topbound="rigid", botbound="free")
 model.static_greenfn(depsrc=2, deprcv=0, dists=[0, 2, 4])
 model = pygrt.PyModel1D(stgrn="stgrn.nc", modelpath="../milrow", topbound="halfspace", botbound="rigid")

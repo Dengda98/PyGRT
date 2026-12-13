@@ -6,7 +6,6 @@ rm -rf *.svg *.tar.gz
 
 python plot.py free halfspace n
 python plot.py rigid halfspace n
-python plot.py free free n
 python plot.py halfspace halfspace y
 python infinite_space.py
 
