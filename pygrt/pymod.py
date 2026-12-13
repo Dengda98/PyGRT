@@ -1121,7 +1121,12 @@ class PyModel1D:
             "M": f"-M{self.modelpath}",
         }
         if rayp is not None:
-            rayp = positive_number(rayp, "rayp")
+            try:
+                rayp = float(rayp)
+            except (TypeError, ValueError):
+                raise TypeError("rayp must be a number.") from None
+            if rayp < 0.0:
+                raise ValueError("rayp must be nonnegative.")
             command["P"] = f"-P{format_float(rayp)}"
         else:
             try:
