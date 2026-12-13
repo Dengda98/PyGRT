@@ -24,7 +24,6 @@
 
 void grt_GRT_matrix_allLayer_Rayl(MODEL1D_STATE *mstat, const cplx_t k, RT_MATRIX *Mall_RL, RT_MATRIX *Mall_FR)
 {
-    mstat->k = k;
     grt_update_mod1d_state_k(mstat, k);
 
     size_t nlay = mstat->mod1d->n;
@@ -87,7 +86,6 @@ void grt_GRT_matrix_allLayer_Rayl(MODEL1D_STATE *mstat, const cplx_t k, RT_MATRI
 
 void grt_GRT_matrix_allLayer_Love(MODEL1D_STATE *mstat, const cplx_t k, RT_MATRIX *Mall_RL, RT_MATRIX *Mall_FR)
 {
-    mstat->k = k;
     grt_update_mod1d_state_k(mstat, k);
 
     size_t nlay = mstat->mod1d->n;
@@ -148,7 +146,6 @@ void grt_GRT_matrix_allLayer_Love(MODEL1D_STATE *mstat, const cplx_t k, RT_MATRI
 
 void grt_GRT_matrix_Rayl(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref)
 {
-    mstat->k = k;
     grt_update_mod1d_state_k(mstat, k);
     
     size_t nlay = mstat->mod1d->n;
@@ -231,7 +228,6 @@ void grt_GRT_matrix_Rayl(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref
 
 void grt_GRT_matrix_Love(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref)
 {
-    mstat->k = k;
     grt_update_mod1d_state_k(mstat, k);
 
     size_t nlay = mstat->mod1d->n;
@@ -352,22 +348,25 @@ void grt_secular_function_potential_Rayl(
     if(single_upper_halfspace && mod1d->isLiquid[0] && (!bottom_halfspace || mod1d->isLiquid[1])){
         // 单一声学半空间的有限端点，或两个声学半空间直接接触，均无离散俘获模态
         grt_update_mod1d_state_k(mstat, k);
-        *psec = mod1d->botbound == GRT_BOUND_RIGID ? mstat->xa[0] : 1.0;
         if(bottom_halfspace){
-            *psec = mstat->xa[0]/mod1d->Rho[0] + mstat->xa[1]/mod1d->Rho[1];
+            *psec = cphase*(mstat->eta[0]/mod1d->Rho[0] + mstat->eta[1]/mod1d->Rho[1]);
+        } else if(mod1d->botbound == GRT_BOUND_RIGID){
+            *psec = cphase*mstat->eta[0];
+        } else {
+            *psec = 1.0;
         }
         return;
     }
     if(single_upper_halfspace && !(bottom_halfspace && (mod1d->isLiquid[0] || mod1d->isLiquid[1]))){
         grt_update_mod1d_state_k(mstat, k);
         cplx_t upper[4][4], lower[4][4], match[4][4] = {0};
-        grt_get_layer_D(mstat, 0, false, 1, upper);
+        grt_get_layer_D(mstat, 0, false, upper);
         size_t dim = 2;
-        size_t row = mod1d->botbound == GRT_BOUND_FREE ? 2 : 0;
+        size_t row = (mod1d->botbound == GRT_BOUND_FREE) ? 2 : 0;
         if(bottom_halfspace){
             dim = 4;
             row = 0;
-            grt_get_layer_D(mstat, 1, false, 1, lower);
+            grt_get_layer_D(mstat, 1, false, lower);
         }
         for(size_t j = 0; j < dim; ++j){
             for(size_t l = 0; l < 2; ++l){
@@ -445,7 +444,7 @@ void grt_secular_function_potential_Rayl(
         if(bottom_reference){
             // 从本层底面施加边界条件，避免底面局域模态落在反射矩阵的极点上
             cplx_t upper[2][2], lower[2][2], delayed[2][2];
-            cplx_t factors[2] = {exp(-k*Thk[iref]*mstat->xa[iref]), exp(-k*Thk[iref]*mstat->xb[iref])};
+            cplx_t factors[2] = {exp(-mstat->omega*Thk[iref]*mstat->eta[iref]), exp(-mstat->omega*Thk[iref]*mstat->etb[iref])};
             for(size_t j = 0; j < 2; ++j){
                 for(size_t l = 0; l < 2; ++l){
                     delayed[j][l] = factors[j]*mstat->M_FA.RU[j][l]*factors[l];
@@ -462,8 +461,10 @@ void grt_secular_function_potential_Rayl(
             grt_cmat2x2_add(upper, Det, Det);
             *psec = Det[0][0]*Det[1][1] - Det[0][1]*Det[1][0];
             if(ppot != NULL && ppotUp != NULL){
-                size_t row = hypot(cabs(Det[0][0]), cabs(Det[0][1])) >= hypot(cabs(Det[1][0]), cabs(Det[1][1])) ? 0 : 1;
-                real_t norm = hypot(cabs(Det[row][0]), cabs(Det[row][1]));
+                real_t norm0 = hypot(cabs(Det[0][0]), cabs(Det[0][1]));
+                real_t norm1 = hypot(cabs(Det[1][0]), cabs(Det[1][1]));
+                size_t row = (norm0 >= norm1) ? 0 : 1;
+                real_t norm = GRT_MAX(norm0, norm1);
                 ppotUp[0] = -Det[row][1]/norm;
                 ppotUp[1] =  Det[row][0]/norm;
                 grt_cmat2x1_mul(delayed, ppotUp, ppotUp + 2);
@@ -474,29 +475,21 @@ void grt_secular_function_potential_Rayl(
             }
             return;
         }
-        if(top_reference && cphase < cref) {
+        if(top_reference && (cphase < cref)){
             // 直接施加顶面约束，避免自由表面反射矩阵在 Rayleigh 波速处出现极点
-
-            // 对于首层，改为 D21*RD_RL + D22
-            // 计算顶层的D22 
-            cplx_t D22[2][2], D21[2][2];
-            cplx_t top_xa=0.0, top_xb=0.0;
-            cplx_t top_cbcb=0.0;
-
-            top_xa = mstat->xa[0];
-            top_xb = mstat->xb[0];
-            top_cbcb = mstat->cbcb[0];
-
-            // 使用归一化的 D21, D22
-            D21[0][0] = 1.0 - 0.5*top_cbcb;   D21[0][1] = top_xb;
-            D21[1][0] = top_xa;               D21[1][1] = 1.0 - 0.5*top_cbcb;
-
-            D22[0][0] = 1.0 - 0.5*top_cbcb;   D22[0][1] = - top_xb;
-            D22[1][0] = - top_xa;             D22[1][1] = 1.0 - 0.5*top_cbcb;
-
+            cplx_t D21[2][2], D22[2][2];
             if(mod1d->topbound == GRT_BOUND_RIGID){
                 grt_get_layer_D11(mstat, 0, D21);
                 grt_get_layer_D12(mstat, 0, D22);
+            } else {
+                // 自由表面保持久期函数原有的无量纲幅度
+                cplx_t gamma = 1.0 - 0.5*cphase*cphase*mstat->sb2[0];
+                cplx_t cp = cphase*mstat->eta[0];
+                cplx_t cs = cphase*mstat->etb[0];
+                D21[0][0] = gamma;    D21[0][1] =  cs;
+                D21[1][0] =  cp;      D21[1][1] = gamma;
+                D22[0][0] = gamma;    D22[0][1] = -cs;
+                D22[1][0] = -cp;      D22[1][1] = gamma;
             }
             grt_cmat2x2_mul(D21, mstat->M_BL.RD, Det);
             grt_cmat2x2_add(D22, Det, Det);
@@ -513,8 +506,10 @@ void grt_secular_function_potential_Rayl(
         // 返回对应的垂直波函数
         if(ppot != NULL){
             // 假设一个比例
-            size_t row = hypot(cabs(Det[0][0]), cabs(Det[0][1])) >= hypot(cabs(Det[1][0]), cabs(Det[1][1])) ? 0 : 1;
-            real_t norm = hypot(cabs(Det[row][0]), cabs(Det[row][1]));
+            real_t norm0 = hypot(cabs(Det[0][0]), cabs(Det[0][1]));
+            real_t norm1 = hypot(cabs(Det[1][0]), cabs(Det[1][1]));
+            size_t row = (norm0 >= norm1) ? 0 : 1;
+            real_t norm = GRT_MAX(norm0, norm1);
             ppot[2] = -Det[row][1]/norm;
             ppot[3] =  Det[row][0]/norm;
             grt_cmat2x1_mul(mstat->M_BL.RD, ppot+2, ppot);
@@ -542,7 +537,7 @@ void grt_secular_function_potential_Rayl(
         cplx_t RU_FA_delay[2][2] = {0};
         if(isLiquid[iref-1]){
             cref = GRT_MIN(Va[iref-1], Vb[iref]);
-            cplx_t ex2a = exp( - 2.0 * creal(mstat->k) * Thk[iref-1] * mstat->xa[iref-1]);
+            cplx_t ex2a = exp( - 2.0 * mstat->omega * Thk[iref-1] * mstat->eta[iref-1]);
             R3[0][0] = RU_FA_delay[0][0] = ex2a * mstat->M_FA.RU[0][0];
             R3[1][1] = mstat->M_BL.RD[0][0];
             R3[1][2] = mstat->M_BL.RD[0][1];
@@ -551,12 +546,12 @@ void grt_secular_function_potential_Rayl(
         } else {
             cref = GRT_MIN(Vb[iref-1], Va[iref]);
             real_t thk = Thk[iref-1];
-            cplx_t xa1 = mstat->xa[iref-1];
-            cplx_t xb1 = mstat->xb[iref-1];
+            cplx_t eta1 = mstat->eta[iref-1];
+            cplx_t etb1 = mstat->etb[iref-1];
             
             cplx_t exa, exb, ex2a, ex2b, exab;
-            exa = exp(- k*thk*xa1);
-            exb = exp(- k*thk*xb1);
+            exa = exp(- mstat->omega*thk*eta1);
+            exb = exp(- mstat->omega*thk*etb1);
             ex2a = exa * exa;
             ex2b = exb * exb;
             exab = exa * exb;
@@ -650,7 +645,6 @@ void grt_secular_function_potential_Love(
 
     // 1 - RUL_FR*RDL_RL
     // 对于首层，1 - RDL_RL
-    // fprintf(stderr, "%f, %f, %f\n", creal(mod1d->c_phase), creal(mod1d->M_FA.RUL), creal(mod1d->M_BL.RDL));
     *psec = 1.0 - mstat->M_FA.RUL*mstat->M_BL.RDL;
 
     // TEMP!!!

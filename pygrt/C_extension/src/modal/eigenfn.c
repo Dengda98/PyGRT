@@ -41,16 +41,17 @@ static void grt_potential_propagate_UpDown_Rayl(
 {
     if(iy + 1 == mstat->mod1d->n && mstat->mod1d->botbound != GRT_BOUND_HALFSPACE){
         if(mstat->mod1d->isLiquid[iy - 1]){
-            potRaylLove2_Up[2] = potRaylLove1[2]*exp(-mstat->k*mstat->mod1d->Thk[iy - 1]*mstat->xa[iy - 1]);
-            potRaylLove2_Up[0] = (mstat->mod1d->botbound == GRT_BOUND_FREE ? -1.0 : 1.0)*potRaylLove2_Up[2];
+            potRaylLove2_Up[2] = potRaylLove1[2]*exp(-mstat->omega*mstat->mod1d->Thk[iy - 1]*mstat->eta[iy - 1]);
+            potRaylLove2_Up[0] = ((mstat->mod1d->botbound == GRT_BOUND_FREE) ? -1.0 : 1.0)*potRaylLove2_Up[2];
             return;
         }
         cplx_t D[4][4], reflection[2][2], incoming[2], inverse[2][2], outgoing[2][2];
-        grt_get_layer_D(mstat, iy - 1, false, 1, D);
-        size_t row = mstat->mod1d->botbound == GRT_BOUND_FREE ? 2 : 0;
+        grt_get_layer_D(mstat, iy - 1, false, D);
+        size_t row = (mstat->mod1d->botbound == GRT_BOUND_FREE) ? 2 : 0;
+        cplx_t wh = mstat->omega * mstat->mod1d->Thk[iy - 1];
+        incoming[0] = potRaylLove1[2]*exp(-wh*mstat->eta[iy - 1]);
+        incoming[1] = potRaylLove1[3]*exp(-wh*mstat->etb[iy - 1]);
         for(size_t j = 0; j < 2; ++j){
-            incoming[j] = potRaylLove1[j + 2]*exp(-mstat->k*mstat->mod1d->Thk[iy - 1]*
-                (j == 0 ? mstat->xa[iy - 1] : mstat->xb[iy - 1]));
             for(size_t l = 0; l < 2; ++l){
                 inverse[j][l] = D[row + j][l];
                 outgoing[j][l] = -D[row + j][l + 2];
@@ -68,15 +69,15 @@ static void grt_potential_propagate_UpDown_Rayl(
     grt_RT_matrix_PSV(mstat, iy, M);
 
     real_t thk0 = mstat->mod1d->Thk[iy-1];
-    cplx_t xa0 = mstat->xa[iy-1];
-    cplx_t xb0 = mstat->xb[iy-1];
+    cplx_t eta0 = mstat->eta[iy-1];
+    cplx_t etb0 = mstat->etb[iy-1];
 
     cplx_t exa, exb;
     cplx_t E[2][2] = GRT_INIT_ZERO_2x2_MATRIX; 
     
-    real_t eigenK = creal(mstat->k);
-    exa = exp(- eigenK*thk0*xa0);
-    exb = exp(- eigenK*thk0*xb0);
+    real_t omega = creal(mstat->omega);
+    exa = exp(- omega*thk0*eta0);
+    exb = exp(- omega*thk0*etb0);
     E[0][0] = exa;
     E[1][1] = exb;
     
@@ -111,8 +112,8 @@ static void grt_potential_propagate_UpDown_Love(
     const cplx_t potRaylLove1[GRT_LOVE_DIM], cplx_t potRaylLove2[GRT_LOVE_DIM], cplx_t potRaylLove2_Up[GRT_LOVE_DIM])
 {
     if(iy + 1 == mstat->mod1d->n && mstat->mod1d->botbound != GRT_BOUND_HALFSPACE){
-        potRaylLove2_Up[1] = potRaylLove1[1]*exp(-mstat->k*mstat->mod1d->Thk[iy - 1]*mstat->xb[iy - 1]);
-        potRaylLove2_Up[0] = (mstat->mod1d->botbound == GRT_BOUND_FREE ? 1.0 : -1.0)*potRaylLove2_Up[1];
+        potRaylLove2_Up[1] = potRaylLove1[1]*exp(-mstat->omega*mstat->mod1d->Thk[iy - 1]*mstat->etb[iy - 1]);
+        potRaylLove2_Up[0] = ((mstat->mod1d->botbound == GRT_BOUND_FREE) ? 1.0 : -1.0)*potRaylLove2_Up[1];
         return;
     }
     RT_MATRIX *M = &(RT_MATRIX){};
@@ -120,12 +121,12 @@ static void grt_potential_propagate_UpDown_Love(
 
     grt_RT_matrix_SH(mstat, iy, M);
 
-    real_t eigenK = creal(mstat->k);
+    real_t omega = creal(mstat->omega);
     real_t thk0 = mstat->mod1d->Thk[iy-1];
-    cplx_t xb0 = mstat->xb[iy-1];
+    cplx_t etb0 = mstat->etb[iy-1];
     bool *isLiquid = mstat->mod1d->isLiquid;
 
-    cplx_t exb = exp(- eigenK*thk0*xb0);
+    cplx_t exb = exp(- omega*thk0*etb0);
         
     // 先延时得到 \phi+_{j-}
     // 如果上层为液体
@@ -175,15 +176,15 @@ static void grt_potential_propagate_DownUp_Rayl(
     grt_RT_matrix_PSV(mstat, iy+1, M);
     
     real_t thk0 = mstat->mod1d->Thk[iy];
-    cplx_t xa0 = mstat->xa[iy];
-    cplx_t xb0 = mstat->xb[iy];
+    cplx_t eta0 = mstat->eta[iy];
+    cplx_t etb0 = mstat->etb[iy];
 
     cplx_t exa, exb;
     cplx_t E[2][2] = GRT_INIT_ZERO_2x2_MATRIX; 
     
-    real_t eigenK = creal(mstat->k);
-    exa = exp(- eigenK*thk0*xa0);
-    exb = exp(- eigenK*thk0*xb0);
+    real_t omega = creal(mstat->omega);
+    exa = exp(- omega*thk0*eta0);
+    exb = exp(- omega*thk0*etb0);
     E[0][0] = exa;
     E[1][1] = exb;
 
@@ -230,11 +231,11 @@ static void grt_potential_propagate_DownUp_Love(
 
     grt_RT_matrix_SH(mstat, iy+1, M);
 
-    real_t eigenK = creal(mstat->k);
+    real_t omega = creal(mstat->omega);
     real_t thk0 = mstat->mod1d->Thk[iy];
-    cplx_t xb0 = mstat->xb[iy];
+    cplx_t etb0 = mstat->etb[iy];
 
-    cplx_t exb = exp(- eigenK*thk0*xb0);
+    cplx_t exb = exp(- omega*thk0*etb0);
     cplx_t ex2b = exb * exb;
     cplx_t RUL_FR_delay = M_FR->RUL * ex2b;
     // \phi-_{j+1}-
@@ -272,9 +273,9 @@ void grt_get_mod_potential_Up_Down_Rayl(
     }
     if(single_upper_halfspace){
         cplx_t upper[4][4], lower[4][4], amplitude[4] = {0};
-        grt_get_layer_D(mstat, 0, false, 1, upper);
+        grt_get_layer_D(mstat, 0, false, upper);
         if(bottom_halfspace){
-            grt_get_layer_D(mstat, 1, false, 1, lower);
+            grt_get_layer_D(mstat, 1, false, lower);
             cplx_t match[4][4];
             for(size_t j = 0; j < 4; ++j){
                 for(size_t l = 0; l < 2; ++l){
@@ -313,7 +314,7 @@ void grt_get_mod_potential_Up_Down_Rayl(
                 }
             }
         } else {
-            size_t row = mod1d->botbound == GRT_BOUND_FREE ? 2 : 0;
+            size_t row = (mod1d->botbound == GRT_BOUND_FREE) ? 2 : 0;
             amplitude[0] = -upper[row][1];
             amplitude[1] =  upper[row][0];
         }
@@ -446,15 +447,14 @@ void grt_get_eigenfn_single_depth_Rayl(
 {
     real_t dz = zsamp - mstat->mod1d->Dep[ziref];
     real_t thk = mstat->mod1d->Thk[ziref];
-    cplx_t xa=0.0, xb=0.0;
     memset(eigenfn, 0, sizeof(cplx_t)*4);
 
-    real_t eigenK = creal(mstat->k);
-    xa = mstat->xa[ziref];
-    xb = mstat->xb[ziref];
+    real_t omega = creal(mstat->omega);
+    cplx_t eta = mstat->eta[ziref];
+    cplx_t etb = mstat->etb[ziref];
 
     if(! reuseT){
-        grt_get_layer_D(mstat, ziref, false, 1, T0);
+        grt_get_layer_D(mstat, ziref, false, T0);
     }
     
     // 计算该点的垂直波函数，再得到本征函数
@@ -464,14 +464,14 @@ void grt_get_eigenfn_single_depth_Rayl(
     memcpy(eigenfn + 2, &mod_potRaylLove_Down[ziref][0] + 2, sizeof(cplx_t)*2);
 
     cplx_t E[2][2] = GRT_INIT_ZERO_2x2_MATRIX;
-    E[0][0] = exp(- eigenK * xa * dz);
-    E[1][1] = exp(- eigenK * xb * dz);
+    E[0][0] = exp(- omega * eta * dz);
+    E[1][1] = exp(- omega * etb * dz);
 
     // 向下传播 \phi+
     grt_cmat2x1_mul(E, eigenfn + 2, eigenfn + 2);
     // 向上传播 \phi-
-    E[0][0] = exp(- eigenK * xa * (thk - dz));
-    E[1][1] = exp(- eigenK * xb * (thk - dz));
+    E[0][0] = exp(- omega * eta * (thk - dz));
+    E[1][1] = exp(- omega * etb * (thk - dz));
     grt_cmat2x1_mul(E, eigenfn, eigenfn);
 
     // 本征函数
@@ -486,11 +486,10 @@ void grt_get_eigenfn_single_depth_Love(
 {
     real_t dz = zsamp - mstat->mod1d->Dep[ziref];
     real_t thk = mstat->mod1d->Thk[ziref];
-    cplx_t xb=0.0;
     memset(eigenfn, 0, sizeof(cplx_t)*4);
 
-    real_t eigenK = creal(mstat->k);
-    xb = mstat->xb[ziref];
+    real_t omega = creal(mstat->omega);
+    cplx_t etb = mstat->etb[ziref];
 
     // 直接跳过液体层
     if(mstat->mod1d->isLiquid[ziref])  return;
@@ -505,12 +504,12 @@ void grt_get_eigenfn_single_depth_Love(
     // 复制 z_{j}+ 侧的下传波场
     eigenfn[1] = mod_potRaylLove_Down[ziref][1];
 
-    cplx_t E = exp(- eigenK * xb * dz);
+    cplx_t E = exp(- omega * etb * dz);
 
     // 向下传播 \phi+
     eigenfn[1] *= E;
     // 向上传播 \phi-
-    E = exp(- eigenK * xb * (thk - dz));
+    E = exp(- omega * etb * (thk - dz));
     eigenfn[0] *= E;
 
     // 本征函数
@@ -603,8 +602,6 @@ static void compute_eigenfn_frequency(MODEL1D_STATE *state, EIGENFN_INFO *result
     grt_update_mod1d_state_omega(state, omega, true);
     for(size_t ic = 0; ic < roots->n; ++ic){
         real_t phase = roots->c_roots[ic];
-        real_t k = omega / phase;
-        state->c_phase = phase;
         EIGENFN *mode = &result->eigfn[iw][ic];
         cplx_t potential[ncols], potential_top[ncols];
         cplx_t secular = 0.0;
@@ -622,7 +619,7 @@ static void compute_eigenfn_frequency(MODEL1D_STATE *state, EIGENFN_INFO *result
             grt_energy_integrals(state, result->wtype, ncols, potential_down, potential_up, result, mode);
             cplx_t numerator = mode->egyint[1];
             if(result->wtype == GRT_DISPERSION_RAYL){
-                numerator -= mode->egyint[2] / (2.0 * k);
+                numerator -= mode->egyint[2] / (2.0 * creal(state->k));
             }
             roots->u_roots[ic] = creal(numerator / (phase * mode->egyint[0]));
         }

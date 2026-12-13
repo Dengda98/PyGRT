@@ -36,9 +36,8 @@ static cplx_t finite_exp_integral(cplx_t a, real_t h)
  * 其中 E1 = diag[e^{-a(H-h)}, e^{-b(H-h)}], E2 = diag[e^{-ah}, e^{-bh}], 
  * 
  * @param[in]     H            层厚
- * @param[in]     xa           P波归一化垂直波数 \f$ \sqrt{1 - (k_a/k)^2} \f$
- * @param[in]     xb           S波归一化垂直波数 \f$ \sqrt{1 - (k_a/k)^2} \f$
- * @param[in]     k            本征波数
+ * @param[in]     a            P 波垂向波数
+ * @param[in]     b            S 波垂向波数
  * @param[in]     M            提前构造好的 M 矩阵
  * @param[in]     potRaylLove  垂直波函数,用于构造 x,y 矢量
  * 
@@ -46,24 +45,31 @@ static cplx_t finite_exp_integral(cplx_t a, real_t h)
  * 
  */
 static cplx_t _solve_typical_integral_Rayl(
-    const real_t H, const cplx_t xa, const cplx_t xb, 
-    const real_t k, const cplx_t M[GRT_RAYL_DIM][GRT_RAYL_DIM], const cplx_t potRaylLove[GRT_RAYL_DIM])
+    const real_t H, const cplx_t a, const cplx_t b,
+    const cplx_t M[GRT_RAYL_DIM][GRT_RAYL_DIM], const cplx_t potRaylLove[GRT_RAYL_DIM])
 {
     // 将维度降至四项 2x2 ，然后计算各项积分的解析解
     // 辅助变量
     cplx_t c11, c12, c21, c22, x1, x2, y1, y2;
 
-    // 厚度 H 为负认作正无穷，由于exa=exb=0.0，res3和res4结果不受影响（均为0）
-    cplx_t exa = (H>=0.0) ? exp(- k*H*xa) : 0.0;
-    cplx_t exb = (H>=0.0) ? exp(- k*H*xb) : 0.0;
-    cplx_t a = k*xa;
-    cplx_t b = k*xb;
-    cplx_t ia = H < 0.0 ? 0.5/a : finite_exp_integral(2.0*a, H);
-    cplx_t ib = H < 0.0 ? 0.5/b : finite_exp_integral(2.0*b, H);
-    cplx_t iab = H < 0.0 ? 1.0/(a + b) : finite_exp_integral(a + b, H);
-    cplx_t cross = 0.0;
-    if(H >= 0.0){
-        cross = creal(a) >= creal(b) ? exb*finite_exp_integral(a - b, H) : exa*finite_exp_integral(b - a, H);
+    // H < 0 表示半空间，上下行波的交叉项为零
+    cplx_t exa = 0.0, exb = 0.0, cross = 0.0;
+    cplx_t ia, ib, iab;
+    if(H < 0.0){
+        ia  = 0.5/a;
+        ib  = 0.5/b;
+        iab = 1.0/(a + b);
+    } else {
+        exa = exp(-H*a);
+        exb = exp(-H*b);
+        ia  = finite_exp_integral(2.0*a, H);
+        ib  = finite_exp_integral(2.0*b, H);
+        iab = finite_exp_integral(a + b, H);
+        if(creal(a) >= creal(b)){
+            cross = exb*finite_exp_integral(a - b, H);
+        } else {
+            cross = exa*finite_exp_integral(b - a, H);
+        }
     }
 
     // 1, phi(-)^T * E1 * M11 * E1 * phi(-)
@@ -119,8 +125,7 @@ static cplx_t _solve_typical_integral_Rayl(
  * 其中 E = diag[e^{-b(H-h)}, e^{-bh}]
  * 
  * @param[in]     H            层厚
- * @param[in]     xb           S波归一化垂直波数 \f$ \sqrt{1 - (k_a/k)^2} \f$
- * @param[in]     k            本征波数
+ * @param[in]     b            S 波垂向波数
  * @param[in]     M            提前构造好的 M 矩阵
  * @param[in]     potRaylLove  垂直波函数,用于提取 x 矢量
  * 
@@ -128,21 +133,20 @@ static cplx_t _solve_typical_integral_Rayl(
  * 
  */
 static cplx_t _solve_typical_integral_Love(
-    const real_t H, const cplx_t xb, 
-    const real_t k, const cplx_t M[GRT_LOVE_DIM][GRT_LOVE_DIM], const cplx_t potRaylLove[GRT_LOVE_DIM])
+    const real_t H, const cplx_t b,
+    const cplx_t M[GRT_LOVE_DIM][GRT_LOVE_DIM], const cplx_t potRaylLove[GRT_LOVE_DIM])
 {
     // 辅助变量
     cplx_t c11, c12, c21, c22, x1, x2, y1, y2;
 
-    // 厚度 H 为负认作正无穷，由于exa=exb=0.0，res3和res4结果不受影响（均为0）
-    cplx_t exb = (H>=0.0) ? exp(- k*H*xb) : 0.0;
+    // H < 0 表示半空间，上下行波的交叉项为零
+    cplx_t exb = (H >= 0.0) ? exp(-H*b) : 0.0;
     cplx_t ex2b = exb*exb;
 
-    cplx_t b = k*xb;
     cplx_t bH = b*H;
     cplx_t int_exp;
     // 有限层在 |bH| 很小时使用三阶展开，避免 b=0 除零和指数相减损失精度
-    if(H >= 0.0 && cabs(bH) < 1e-4){
+    if((H >= 0.0) && (cabs(bH) < 1e-4)){
         int_exp = H*(1.0 - bH*(1.0 - bH*(2.0/3.0 - bH/3.0)));
     } else {
         int_exp = (1.0 - ex2b)/(2.0*b);
@@ -204,51 +208,50 @@ static void energy_integrals_single_layer_Rayl(
     grt_cmatmxn_block_assign(2, 4, D2x4_uiz, 0, 2, 2, 2, D12_uiz);
     grt_cmatmxn_transpose(2, 4, D2x4_uiz, D4x2_uiz);
     
-    real_t k  = creal(mstat->k);
-    cplx_t xa = mstat->xa[iy];
-    cplx_t xb = mstat->xb[iy];
+    cplx_t a = mstat->omega * mstat->eta[iy];
+    cplx_t b = mstat->omega * mstat->etb[iy];
 
     // 1. (q)^2
     memset(Diag, 0, sizeof(cplx_t)*4);
     Diag[0][0] = 1.0;
     grt_cmatmxn_mul(4, 2, 2, D4x2, Diag, tmp4x2);
     grt_cmatmxn_mul(4, 2, 4, tmp4x2, D2x4, M);
-    sub_egyint[0] = _solve_typical_integral_Rayl(H, xa, xb, k, M, potRaylLove);
+    sub_egyint[0] = _solve_typical_integral_Rayl(H, a, b, M, potRaylLove);
 
     // 2. (w)^2
     memset(Diag, 0, sizeof(cplx_t)*4);
     Diag[1][1] = 1.0;
     grt_cmatmxn_mul(4, 2, 2, D4x2, Diag, tmp4x2);
     grt_cmatmxn_mul(4, 2, 4, tmp4x2, D2x4, M);
-    sub_egyint[1] = _solve_typical_integral_Rayl(H, xa, xb, k, M, potRaylLove);
+    sub_egyint[1] = _solve_typical_integral_Rayl(H, a, b, M, potRaylLove);
 
     // 3. q*(dw/dz)
     memset(Diag, 0, sizeof(cplx_t)*4);
     Diag[0][1] = 1.0;
     grt_cmatmxn_mul(4, 2, 2, D4x2, Diag, tmp4x2);
     grt_cmatmxn_mul(4, 2, 4, tmp4x2, D2x4_uiz, M);
-    sub_egyint[2] = _solve_typical_integral_Rayl(H, xa, xb, k, M, potRaylLove);
+    sub_egyint[2] = _solve_typical_integral_Rayl(H, a, b, M, potRaylLove);
 
     // 4. w*(dq/dz)
     memset(Diag, 0, sizeof(cplx_t)*4);
     Diag[1][0] = 1.0;
     grt_cmatmxn_mul(4, 2, 2, D4x2, Diag, tmp4x2);
     grt_cmatmxn_mul(4, 2, 4, tmp4x2, D2x4_uiz, M);
-    sub_egyint[3] = _solve_typical_integral_Rayl(H, xa, xb, k, M, potRaylLove);
+    sub_egyint[3] = _solve_typical_integral_Rayl(H, a, b, M, potRaylLove);
 
     // 5. (dq/dz)^2
     memset(Diag, 0, sizeof(cplx_t)*4);
     Diag[0][0] = 1.0;
     grt_cmatmxn_mul(4, 2, 2, D4x2_uiz, Diag, tmp4x2);
     grt_cmatmxn_mul(4, 2, 4, tmp4x2, D2x4_uiz, M);
-    sub_egyint[4] = _solve_typical_integral_Rayl(H, xa, xb, k, M, potRaylLove);
+    sub_egyint[4] = _solve_typical_integral_Rayl(H, a, b, M, potRaylLove);
 
     // 6. (dw/dz)^2
     memset(Diag, 0, sizeof(cplx_t)*4);
     Diag[1][1] = 1.0;
     grt_cmatmxn_mul(4, 2, 2, D4x2_uiz, Diag, tmp4x2);
     grt_cmatmxn_mul(4, 2, 4, tmp4x2, D2x4_uiz, M);
-    sub_egyint[5] = _solve_typical_integral_Rayl(H, xa, xb, k, M, potRaylLove);
+    sub_egyint[5] = _solve_typical_integral_Rayl(H, a, b, M, potRaylLove);
 
 }
 
@@ -272,18 +275,18 @@ static void energy_integrals_single_layer_Love(
     cplx_t M[2][2] = {0};
 
     real_t k  = creal(mstat->k);
-    cplx_t xb = mstat->xb[iy];
+    cplx_t b = mstat->omega * mstat->etb[iy];
 
     // 1. (v)^2
     memset(M, 0, sizeof(cplx_t)*4);
     M[0][0] = M[0][1] = M[1][0] = M[1][1] = 1.0;
-    sub_egyint[0] = GRT_SQUARE(k) * _solve_typical_integral_Love(H, xb, k, M, potRaylLove);
+    sub_egyint[0] = GRT_SQUARE(k) * _solve_typical_integral_Love(H, b, M, potRaylLove);
 
     // 2. (dv/dz)^2
     memset(M, 0, sizeof(cplx_t)*4);
     M[0][0] = M[1][1] = 1;
     M[0][1] = M[1][0] = -1;
-    sub_egyint[1] = GRT_SQUARE(k*k*xb) * _solve_typical_integral_Love(H, xb, k, M, potRaylLove);
+    sub_egyint[1] = GRT_SQUARE(k*b) * _solve_typical_integral_Love(H, b, M, potRaylLove);
 }
 
 /**
@@ -359,7 +362,7 @@ void grt_energy_integrals_Rayl(
     memset(eigfn->egyint, 0, sizeof(cplx_t)*GRT_EGYINTS_MAX);
 
     cplx_t potRaylLove[GRT_RAYL_DIM], potRaylLove_bak[GRT_RAYL_DIM] = {0};
-    cplx_t xa=0.0, xb=0.0, mu=0.0, lambda=0.0;
+    cplx_t a = 0.0, b = 0.0, mu = 0.0, lambda = 0.0;
     real_t thk=0.0, rho=0.0;
 
     // 将每层的能量积分结果累加
@@ -379,16 +382,16 @@ void grt_energy_integrals_Rayl(
     }
 
     for(size_t iz = 0; iz < cpar_nz; ++iz){
-        ziref = (eigfnmet->cpar_z_irefs!=NULL)? eigfnmet->cpar_z_irefs[iz] : iz;
+        ziref = (eigfnmet->cpar_z_irefs != NULL) ? eigfnmet->cpar_z_irefs[iz] : iz;
 
         // 有限底边界以下没有介质，末行只保留为输出中的占位层
-        if(ziref + 1 == nlay && !bottom_halfspace){
+        if((ziref + 1 == nlay) && !bottom_halfspace){
             continue;
         }
         // 应用深度有序的性质
         if(ziref != last_ziref){
-            xa = mstat->xa[ziref];
-            xb = mstat->xb[ziref];
+            a = mstat->omega * mstat->eta[ziref];
+            b = mstat->omega * mstat->etb[ziref];
             lambda = mstat->lambda[ziref];
             mu = mstat->mu[ziref];
             thk = mstat->mod1d->Thk[ziref];  
@@ -400,25 +403,27 @@ void grt_energy_integrals_Rayl(
         }
 
         if(eigfnmet->cpar_zs!=NULL){
-            dz = (iz < cpar_nz-1)? eigfnmet->cpar_zs[iz+1] - eigfnmet->cpar_zs[iz] : -1.0;   // 这里负厚度用于表示正无穷
+            dz = (iz + 1 < cpar_nz) ? eigfnmet->cpar_zs[iz+1] - eigfnmet->cpar_zs[iz] : -1.0;   // 这里负厚度用于表示正无穷
             h = eigfnmet->cpar_zs[iz] - mstat->mod1d->Dep[ziref];
         } else {
             // 模型物理层
-            dz = (iz < cpar_nz-1)? mstat->mod1d->Thk[ziref] : -1.0;
+            dz = (iz + 1 < cpar_nz) ? mstat->mod1d->Thk[ziref] : -1.0;
             h = 0.0;
         }
 
-        bool top_halfspace = ziref == 0 && mstat->mod1d->topbound == GRT_BOUND_HALFSPACE;
-        if(!bottom_halfspace && (dz < 0.0 || h + dz > thk)){
+        bool top_halfspace = (ziref == 0) && (mstat->mod1d->topbound == GRT_BOUND_HALFSPACE);
+        if(!bottom_halfspace && ((dz < 0.0) || (h + dz > thk))){
             dz = thk - h;
         }
 
         // 为薄层重新定义上行和下行垂直波函数
         cplx_t E[GRT_RAYL_DIM][GRT_RAYL_DIM] = {0};
-        E[0][0] = (iz < cpar_nz-1)? exp( - eigenK * xa * (thk - h - dz)) : 0.0;
-        E[1][1] = (iz < cpar_nz-1)? exp( - eigenK * xb * (thk - h - dz)) : 0.0;
-        E[2][2] = exp( - eigenK * xa * h);
-        E[3][3] = exp( - eigenK * xb * h);
+        if(iz + 1 < cpar_nz){
+            E[0][0] = exp(-a * (thk - h - dz));
+            E[1][1] = exp(-b * (thk - h - dz));
+        }
+        E[2][2] = exp(-a * h);
+        E[3][3] = exp(-b * h);
         grt_cmatmx1_mul(GRT_RAYL_DIM, GRT_RAYL_DIM, E, potRaylLove_bak, potRaylLove);
 
         if(top_halfspace){
@@ -443,13 +448,13 @@ void grt_energy_integrals_Rayl(
         if(eigfn->csens!=NULL){
             phase_sensitivity_numerator_single_layer_Rayl(rho, creal(mstat->omega), eigenK, lambda, mu, sub_egyint, eigfn->csens[iz]);
             // 去掉系数
-            eigfn->csens[iz][0] /= mstat->mod1d->Va[ziref] / mstat->c_phase;
+            eigfn->csens[iz][0] /= mstat->mod1d->Va[ziref];
             if(mstat->mod1d->isLiquid[ziref]) {
                 eigfn->csens[iz][1] = 0.0;
             } else {
-                eigfn->csens[iz][1] /= mstat->mod1d->Vb[ziref] / mstat->c_phase;
+                eigfn->csens[iz][1] /= mstat->mod1d->Vb[ziref];
             }
-            eigfn->csens[iz][2] /= rho / mstat->c_phase;
+            eigfn->csens[iz][2] /= rho;
         }
 
         last_ziref = ziref;
@@ -461,9 +466,10 @@ void grt_energy_integrals_Rayl(
         if(dom == 0.0){
             GRTRaiseError("Wrong execution.");
         }
+        cplx_t factor = mstat->c_phase / dom;
         for(size_t iz = 0; iz < cpar_nz; ++iz){
             for(int j = 0; j < GRT_SNSTVTY_MAX; ++j){
-                eigfn->csens[iz][j] /= dom;
+                eigfn->csens[iz][j] *= factor;
             }
         }
     }
@@ -480,7 +486,7 @@ void grt_energy_integrals_Love(
     memset(eigfn->egyint, 0, sizeof(cplx_t)*GRT_EGYINTS_MAX);
 
     cplx_t potRaylLove[2], potRaylLove_bak[2] = {0};
-    cplx_t xb=0.0, mu=0.0;
+    cplx_t b = 0.0, mu = 0.0;
     real_t thk=0.0, rho=0.0;
     
     // 将每层的能量积分结果累加
@@ -499,21 +505,22 @@ void grt_energy_integrals_Love(
         GRTRaiseError("cpar_xx variables error.\n");
     }
 
-    for(size_t iz=0; iz<cpar_nz; ++iz){
-        ziref = (eigfnmet->cpar_z_irefs!=NULL)? eigfnmet->cpar_z_irefs[iz] : iz;
+    for(size_t iz = 0; iz < cpar_nz; ++iz){
+        ziref = (eigfnmet->cpar_z_irefs != NULL) ? eigfnmet->cpar_z_irefs[iz] : iz;
 
         // 有限底边界以下没有介质，末行只保留为输出中的占位层
-        if(ziref + 1 == nlay && !bottom_halfspace){
+        if((ziref + 1 == nlay) && !bottom_halfspace){
             continue;
         }
         // 应用深度有序的性质
         if(ziref != last_ziref){
-            xb = mstat->xb[ziref];
+            b = mstat->omega * mstat->etb[ziref];
             mu = mstat->mu[ziref];
             thk = mstat->mod1d->Thk[ziref];  
             rho = mstat->mod1d->Rho[ziref];
 
             // 构造垂直波函数
+            last_ziref = ziref;
             potRaylLove_bak[0] = mod_potRaylLove_Up[ziref+1][0];
             potRaylLove_bak[1] = mod_potRaylLove_Down[ziref][1];
         }
@@ -524,24 +531,26 @@ void grt_energy_integrals_Love(
         }
 
         if(eigfnmet->cpar_zs!=NULL){
-            dz = (iz < cpar_nz-1)? eigfnmet->cpar_zs[iz+1] - eigfnmet->cpar_zs[iz] : -1.0;   // 这里负厚度用于表示正无穷
+            dz = (iz + 1 < cpar_nz) ? eigfnmet->cpar_zs[iz+1] - eigfnmet->cpar_zs[iz] : -1.0;   // 这里负厚度用于表示正无穷
             h = eigfnmet->cpar_zs[iz] - mstat->mod1d->Dep[ziref];
         } else {
             // 模型物理层
-            dz = (iz < cpar_nz-1)? mstat->mod1d->Thk[ziref] : -1.0;
+            dz = (iz + 1 < cpar_nz) ? mstat->mod1d->Thk[ziref] : -1.0;
             h = 0.0;
         }
         
 
-        bool top_halfspace = ziref == 0 && mstat->mod1d->topbound == GRT_BOUND_HALFSPACE;
-        if(!bottom_halfspace && (dz < 0.0 || h + dz > thk)){
+        bool top_halfspace = (ziref == 0) && (mstat->mod1d->topbound == GRT_BOUND_HALFSPACE);
+        if(!bottom_halfspace && ((dz < 0.0) || (h + dz > thk))){
             dz = thk - h;
         }
 
         // 为薄层重新定义上行和下行垂直波函数
         cplx_t E[2][2] = {0};
-        E[0][0] = (iz < cpar_nz-1)? exp( - eigenK * xb * (thk - h - dz)) : 0.0;
-        E[1][1] = exp( - eigenK * xb * h);
+        if(iz + 1 < cpar_nz){
+            E[0][0] = exp(-b * (thk - h - dz));
+        }
+        E[1][1] = exp(-b * h);
         grt_cmat2x1_mul(E, potRaylLove_bak, potRaylLove);
 
         if(top_halfspace){
@@ -569,12 +578,8 @@ void grt_energy_integrals_Love(
         if(eigfn->csens!=NULL){
             phase_sensitivity_numerator_single_layer_Love(rho, creal(mstat->omega), eigenK, mu, sub_egyint, eigfn->csens[iz]);
             // 去掉系数
-            if(mstat->mod1d->isLiquid[ziref]) {
-                eigfn->csens[iz][1] = 0.0;
-            } else {
-                eigfn->csens[iz][1] /= mstat->mod1d->Vb[ziref] / mstat->c_phase;
-            }
-            eigfn->csens[iz][2] /= rho / mstat->c_phase;
+            eigfn->csens[iz][1] /= mstat->mod1d->Vb[ziref];
+            eigfn->csens[iz][2] /= rho;
         }
 
     }
@@ -585,9 +590,10 @@ void grt_energy_integrals_Love(
         if(dom == 0.0){
             GRTRaiseError("Wrong execution.");
         }
+        cplx_t factor = mstat->c_phase / dom;
         for(size_t iz = 0; iz < cpar_nz; ++iz){
             for(int j = 0; j < GRT_SNSTVTY_MAX; ++j){
-                eigfn->csens[iz][j] /= dom;
+                eigfn->csens[iz][j] *= factor;
             }
         }
     }

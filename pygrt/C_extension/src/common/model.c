@@ -38,16 +38,16 @@
     X(delta, cplx_t)\
     X(atna, cplx_t)\
     X(atnb, cplx_t)\
-    X(xa, cplx_t)\
-    X(xb, cplx_t)\
-    X(caca, cplx_t)\
-    X(cbcb, cplx_t)\
+    X(eta, cplx_t)\
+    X(etb, cplx_t)\
+    X(sa2, cplx_t)\
+    X(sb2, cplx_t)\
 
 
-static cplx_t select_vertical_root(const cplx_t k, const cplx_t root)
+static cplx_t select_vertical_root(const cplx_t omega, const cplx_t root)
 {
     // 选择使垂向传播因子不增长的根
-    return (creal(k*root) < 0.0) ? -root : root;
+    return (creal(omega*root) < 0.0) ? -root : root;
 }
 
 
@@ -515,25 +515,26 @@ void grt_update_mod1d_state_omega(MODEL1D_STATE *mstat, const cplx_t omega, cons
     mstat->omega = omega;
 
     MODEL1D *mod1d = mstat->mod1d;
-    real_t Va0, Vb0;
-    cplx_t atna, atnb;
-
     for(size_t i = 0; i < mod1d->n; ++i){
-        Va0 = mod1d->Va[i];
-        Vb0 = mod1d->Vb[i];
-
-        if(isElastic) {
-            atna = atnb = 1.0;
-        } else {
-            atna = (mod1d->Qainv[i] > 0.0)? grt_attenuation_law(mod1d->Qainv[i], mod1d->omgref, omega) : 1.0;
-            atnb = (mod1d->Qbinv[i] > 0.0)? grt_attenuation_law(mod1d->Qbinv[i], mod1d->omgref, omega) : 1.0;
+        cplx_t atna = 1.0, atnb = 1.0;
+        if(!isElastic){
+            if(mod1d->Qainv[i] > 0.0){
+                atna = grt_attenuation_law(mod1d->Qainv[i], mod1d->omgref, omega);
+            }
+            if(mod1d->Qbinv[i] > 0.0){
+                atnb = grt_attenuation_law(mod1d->Qbinv[i], mod1d->omgref, omega);
+            }
         }
-
         mstat->atna[i] = atna;
         mstat->atnb[i] = atnb;
         
-        mstat->mu[i] = (Vb0*atnb)*(Vb0*atnb)*(mod1d->Rho[i]);
-        mstat->lambda[i] = (Va0*atna)*(Va0*atna)*(mod1d->Rho[i]) - 2*mstat->mu[i];
+        // 介质慢度只与频率相关，供所有水平波数复用
+        cplx_t va2 = GRT_SQUARE(mod1d->Va[i]*atna);
+        cplx_t vb2 = GRT_SQUARE(mod1d->Vb[i]*atnb);
+        mstat->sa2[i] = 1.0 / va2;
+        mstat->sb2[i] = mod1d->isLiquid[i] ? 0.0 : 1.0 / vb2;
+        mstat->mu[i] = vb2 * mod1d->Rho[i];
+        mstat->lambda[i] = va2 * mod1d->Rho[i] - 2*mstat->mu[i];
         mstat->delta[i] = (mstat->lambda[i] + mstat->mu[i]) / (mstat->lambda[i] + 3.0*mstat->mu[i]);
     }
 }
@@ -543,40 +544,26 @@ void grt_update_mod1d_state_k(MODEL1D_STATE *mstat, const cplx_t k)
 {
     MODEL1D *mod1d = mstat->mod1d;
     mstat->k = k;
-    // 不合理的频率值，只可能是在计算静态解，此时不需要xa, xb等物理量
-    if(creal(mstat->omega) < 0.0)  return;
-    mstat->c_phase = mstat->omega/k;
+    if(mstat->omega == 0.0){
+        GRTRaiseError("Computing horizontal slowness requires a nonzero angular frequency.");
+    }
+    mstat->c_phase = (k == 0.0) ? 0.0 : mstat->omega / k;
+    mstat->p = k / mstat->omega;
+    mstat->p2 = mstat->p * mstat->p;
 
-
-    size_t isrc = mod1d->isrc;
-    size_t ircv = mod1d->ircv;
-
-    for(size_t i=0; i<mod1d->n; ++i){
-        if( mod1d->srcrcv_isInserted && (i == isrc || i == ircv) ){
-            mstat->xa[i]   = mstat->xa[i-1];
-            mstat->caca[i] = mstat->caca[i-1];
-            mstat->xb[i]   = mstat->xb[i-1];
-            mstat->cbcb[i] = mstat->cbcb[i-1];
+    // 垂向传播因子分别为 exp(-omega*eta*h) 和 exp(-omega*etb*h)，复频率下按整个乘积选根
+    for(size_t i = 0; i < mod1d->n; ++i){
+        if(mod1d->srcrcv_isInserted && ((i == mod1d->isrc) || (i == mod1d->ircv))){
+            mstat->eta[i] = mstat->eta[i-1];
+            mstat->etb[i] = mstat->etb[i-1];
             continue;
         }
-
-        real_t va, vb;
-        va = mod1d->Va[i];
-        vb = mod1d->Vb[i];
-        cplx_t atna, atnb;
-        atna = mstat->atna[i];
-        atnb = mstat->atnb[i];
-
-        cplx_t caca, cbcb;
-        caca = mstat->c_phase / (va*atna); 
-        caca *= caca;
-        mstat->caca[i] = caca;
-        mstat->xa[i] = select_vertical_root(k, sqrt(1.0 - caca));
-        
-        cbcb = (mod1d->isLiquid[i])? 0.0 : mstat->c_phase / (vb*atnb);  // 考虑液体层
-        cbcb *= cbcb;
-        mstat->cbcb[i] = cbcb;
-        mstat->xb[i] = select_vertical_root(k, sqrt(1.0 - cbcb));
+        mstat->eta[i] = select_vertical_root(mstat->omega, sqrt(mstat->p2 - mstat->sa2[i]));
+        if(mod1d->isLiquid[i]){
+            mstat->etb[i] = mstat->p;
+        } else {
+            mstat->etb[i] = select_vertical_root(mstat->omega, sqrt(mstat->p2 - mstat->sb2[i]));
+        }
     }
 }
 

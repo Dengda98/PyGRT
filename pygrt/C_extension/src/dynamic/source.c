@@ -16,53 +16,6 @@
 #include "grt/dynamic/source.h"
 
 
-inline GCC_ALWAYS_INLINE void _source_PSV(
-    const cplx_t xa, const cplx_t caca, 
-    const cplx_t xb, const cplx_t cbcb, const cplx_t k, cplxChnlGrid coefD, cplxChnlGrid coefU)
-{
-    cplx_t tmp;
-
-    // 爆炸源， 通过(4.9.8)的矩张量源公式，提取各向同性的量(M11+M22+M33)，-a+k^2/a -> ka^2/a
-    coefD[0][0] = tmp = (caca / xa) * k;   coefU[0][0] = tmp;    
-    
-    // 垂直力源 (4.6.15)
-    coefD[1][0] = tmp = -1.0;              coefU[1][0] = - tmp;
-    coefD[1][1] = tmp = -1.0 / xb;         coefU[1][1] = tmp;
-
-    // 水平力源 (4.6.21,26)
-    coefD[2][0] = tmp = -1.0 / xa;       coefU[2][0] = tmp;
-    coefD[2][1] = tmp = -1.0;            coefU[2][1] = - tmp;
-
-    // 剪切位错 (4.8.34)
-    // m=0
-    coefD[3][0] = tmp = ((2.0*caca - 3.0) / xa) * k;    coefU[3][0] = tmp;
-    coefD[3][1] = tmp = -3.0*k;                         coefU[3][1] = - tmp;
-    // m=1
-    coefD[4][0] = tmp = 2.0*k;                      coefU[4][0] = - tmp;
-    coefD[4][1] = tmp = ((2.0 - cbcb) / xb) * k;    coefU[4][1] = tmp;
-
-    // m=2
-    coefD[5][0] = tmp = - (1.0 / xa) * k;            coefU[5][0] = tmp;
-    coefD[5][1] = tmp = - k;                         coefU[5][1] = - tmp;
-
-}
-
-inline GCC_ALWAYS_INLINE void _source_SH(const cplx_t xb, const cplx_t cbcb, const cplx_t k, cplxChnlGrid coefD, cplxChnlGrid coefU)
-{
-    cplx_t tmp;
-
-    // 水平力源 (4.6.21,26)
-    coefD[2][2] = tmp = cbcb / xb;    coefU[2][2] = tmp;
-
-    // 剪切位错 (4.8.34)
-    // m=1
-    coefD[4][2] = tmp = - cbcb * k;              coefU[4][2] = - tmp;
-
-    // m=2
-    coefD[5][2] = tmp = (cbcb / xb) * k;         coefU[5][2] = tmp;
-}
-
-
 void grt_source_coef(const MODEL1D_STATE *mstat, cplxChnlGrid src_coefD, cplxChnlGrid src_coefU)
 {
     // 先全部赋0 
@@ -77,23 +30,46 @@ void grt_source_coef(const MODEL1D_STATE *mstat, cplxChnlGrid src_coefD, cplxChn
 void grt_source_coef_PSV(const MODEL1D_STATE *mstat, cplxChnlGrid src_coefD, cplxChnlGrid src_coefU)
 {
     size_t isrc = mstat->mod1d->isrc;
-    cplx_t xa = mstat->xa[isrc];
-    cplx_t caca = mstat->caca[isrc];
-    cplx_t xb = mstat->xb[isrc];
-    cplx_t cbcb = mstat->cbcb[isrc];
+    cplx_t eta = mstat->eta[isrc];
+    cplx_t etb = mstat->etb[isrc];
+    cplx_t sa2 = mstat->sa2[isrc];
+    cplx_t sb2 = mstat->sb2[isrc];
+    cplx_t omega = mstat->omega;
     cplx_t k = mstat->k;
+    cplx_t p = mstat->p;
+    cplx_t p2 = mstat->p2;
+    cplx_t tmp;
 
-    _source_PSV(xa, caca, xb, cbcb, k, src_coefD, src_coefU);
+    // 用 p, eta 和 etb 表示震源系数，避免垂直入射时除以 k
+    src_coefD[0][0] = tmp = omega*sa2/eta;                  src_coefU[0][0] = tmp;
+    src_coefD[1][0] = tmp = -1.0;                           src_coefU[1][0] = -tmp;
+    src_coefD[2][0] = tmp = -p/eta;                         src_coefU[2][0] = tmp;
+    src_coefD[3][0] = tmp = omega*(2.0*sa2 - 3.0*p2)/eta;   src_coefU[3][0] = tmp;
+    src_coefD[4][0] = tmp = 2.0*k;                          src_coefU[4][0] = -tmp;
+    src_coefD[5][0] = tmp = -k*p/eta;                       src_coefU[5][0] = tmp;
+
+    if(!mstat->mod1d->isLiquid[isrc]){
+        src_coefD[1][1] = tmp = -p/etb;                         src_coefU[1][1] = tmp;
+        src_coefD[2][1] = tmp = -1.0;                           src_coefU[2][1] = -tmp;
+        src_coefD[3][1] = tmp = -3.0*k;                         src_coefU[3][1] = -tmp;
+        src_coefD[4][1] = tmp = omega*(2.0*p2 - sb2)/etb;       src_coefU[4][1] = tmp;
+        src_coefD[5][1] = tmp = -k;                             src_coefU[5][1] = -tmp;
+    }
 }
 
 
 void grt_source_coef_SH(const MODEL1D_STATE *mstat, cplxChnlGrid src_coefD, cplxChnlGrid src_coefU)
 {
     size_t isrc = mstat->mod1d->isrc;
-    cplx_t xb = mstat->xb[isrc];
-    cplx_t cbcb = mstat->cbcb[isrc];
-    cplx_t k = mstat->k;
+    if(mstat->mod1d->isLiquid[isrc]){
+        return;
+    }
 
-    _source_SH(xb, cbcb, k, src_coefD, src_coefU);
+    // 全波 SH 振幅吸收接收矩阵中的 k，反射透射系数不变
+    cplx_t hf = mstat->omega * mstat->sb2[isrc] / mstat->etb[isrc];
+    cplx_t ds = -GRT_SQUARE(mstat->omega) * mstat->sb2[isrc];
+    src_coefD[2][2] = src_coefU[2][2] = hf;
+    src_coefD[4][2] = ds;
+    src_coefU[4][2] = -ds;
+    src_coefD[5][2] = src_coefU[5][2] = mstat->k * hf;
 }
-
