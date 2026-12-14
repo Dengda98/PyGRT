@@ -12,8 +12,7 @@ EOF
 grt faultdiv -Ffault.inp -I1/1 -R2.5+o4/2 -Dc/1/1 -Ofault_rupture.inp
 
 # BEGIN GRN
-# -N 的 +a 表示计算所有频点
-grt greenfn -Mmod3 -Ds2/6/1 -Dr0 -R2/36/2 -N512/0.1+a -L+a1e-3 -OGRN -e
+grt greenfn -Mmod3 -Ds2/6/1 -Dr0 -R2/36/2 -N512/0.1 -L+a1e-3 -OGRN -e
 # END GRN
 
 # BEGIN SRC SYN

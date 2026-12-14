@@ -8,7 +8,7 @@ raises = TestCase().assertRaises
 model = pygrt.PyModel1D(modelpath="../milrow")
 model.rcvfn(wtype="P", rayp=0.12, nt=32, dt=0.1, output_path="receiver")
 model.rcvfn(wtype="S", inca=20, idx=2, nt=32, dt=0.1, output_path="receiver", zeta=0.9, upsampling_n=2,
-            keepAllFreq=True, skipImagComps=True, alp=0.8, delay=0.5, write_components=True)
+            skipImagComps=True, alp=0.8, delay=0.5, write_components=True)
 model.rcvfn(wtype="P", rayp=0, nt=32, dt=0.1, output_path="receiver")
 model.rcvfn(wtype="S", inca=0, nt=32, dt=0.1, output_path="receiver")
 

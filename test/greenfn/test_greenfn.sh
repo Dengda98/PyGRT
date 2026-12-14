@@ -8,16 +8,16 @@ grt greenfn -h
 
 # 采样、频带、积分控制和时间偏移
 grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -OGRN
-grt greenfn -M../milrow -D2/0 -N32/0.1+w0.6+n2+a+f -R5 -e -P2 -OGRN
+grt greenfn -M../milrow -D2/0 -N32/0.1+w0.6+n2+f -R5 -e -P2 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -H0.5/2 -L10 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -K+k4+f+s1.2+e1e-3+v1.5 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/1 -R100 -L+l10+o2 -E-2/9 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/1 -R100 -L+a1e-3 -Ep-1 -OGRN
-grt greenfn -M../milrow -D2/0 -N16/1+a -R10 -L20+l8+o0 -Cd -e -OGRN
-grt greenfn -M../thin1 -D0.015/0 -N16/1+a -R1 -Cd -L+l10 -e -OGRN_thin1
-grt greenfn -M../seafloor -D5/1.1 -N16/1+a -R20,30 -Cd -L+a1e-3+o30 -e -OGRN_seafloor
-grt greenfn -M../seafloor2 -D1.2/0.3 -N16/1+a -R10 -L+a1e-2 -e -OGRN_seafloor2
-grt greenfn -M../fluid_guides -D1/2.5 -N16/1+a -R10 -L+a1e-2+o10 -OGRN_fluid
+grt greenfn -M../milrow -D2/0 -N16/1 -R10 -L20+l8+o0 -Cd -e -OGRN
+grt greenfn -M../thin1 -D0.015/0 -N16/1 -R1 -Cd -L+l10 -e -OGRN_thin1
+grt greenfn -M../seafloor -D5/1.1 -N16/1 -R20,30 -Cd -L+a1e-3+o30 -e -OGRN_seafloor
+grt greenfn -M../seafloor2 -D1.2/0.3 -N16/1 -R10 -L+a1e-2 -e -OGRN_seafloor2
+grt greenfn -M../fluid_guides -D1/2.5 -N16/1 -R10 -OGRN_fluid
 
 # 收敛方法、边界条件、源类型和积分统计
 grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -Cd -BrF -OGRN
@@ -42,8 +42,17 @@ expect_fail grt greenfn -M../milrow -D2/0 -N32/0 -R5 -OGRN
 expect_fail grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -H2/0.5 -OGRN
 # 不可同时设置 FIM 和 SAFIM
 expect_fail grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -L+l10+a1e-3 -OGRN
+# 双自由边界可使用离散波数积分，但不可使用 SAFIM
+grt greenfn -M../milrow -D2/0 -N16/1 -R20 -BfF -OGRN
+expect_fail grt greenfn -M../milrow -D2/0 -N16/1 -R20 -BfF -L+a1e-2 -OGRN
+# 液体夹层不可使用 SAFIM
+expect_fail grt greenfn -M../fluid_guides -D1/2.5 -N16/1 -R10 -L+a1e-2+o10 -OGRN_fluid
+# 海面为刚性边界时不可使用 SAFIM
+expect_fail grt greenfn -M../seafloor -D5/0.1 -N16/1 -R20 -BrH -L+a1e-2 -OGRN_seafloor
+# 海水模型底部为自由边界时不可使用 SAFIM
+expect_fail grt greenfn -M../seafloor -D5/0.1 -N16/1 -R20 -BfF -L+a1e-2 -OGRN_seafloor
 
 python -u test_greenfn.py
 
-rm -rf GRN GRN_grtstats GRN_thin1 GRN_seafloor GRN_seafloor2 GRN_fluid
+rm -rf GRN GRN_grtstats GRN_thin1 GRN_seafloor GRN_seafloor2 GRN_fluid GRN_killari
 remove_test_files

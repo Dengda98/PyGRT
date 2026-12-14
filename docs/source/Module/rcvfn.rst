@@ -16,7 +16,7 @@ rcvfn
 |-M|\ *model*
 ( |-P|\ *rayp* | |-I|\ *inca*\ [/\ *idx*] )
 |-T|\ **P|S**
-|-N|\ *nt/dt*\ [**+w**\ *zeta*][**+n**\ *fac*][**+a**][**+f**]
+|-N|\ *nt/dt*\ [**+w**\ *zeta*][**+n**\ *fac*][**+f**]
 |-O|\ *outdir*
 [ |-A|\ *alp* ]
 [ |-E|\ *delay* ]
