@@ -78,12 +78,25 @@ void grt_static_source_coef_PSV(const MODEL1D_STATE *mstat, cplxChnlGrid src_coe
     cplx_t delta = mstat->delta[isrc];
     real_t k = creal(mstat->k);
 
+    if(mstat->mod1d->isLiquid[isrc]){
+        // 液体以 k 乘位移势为振幅，爆炸源提出 -omega^2/Vp^2，其余取原始动态核的零频极限
+        src_coefD[0][0] = -1.0;       src_coefU[0][0] = -1.0;
+        src_coefD[1][0] = -k;         src_coefU[1][0] =  k;
+        src_coefD[2][0] = -k;         src_coefU[2][0] = -k;
+        src_coefD[3][0] = -3.0*k*k;  src_coefU[3][0] = -3.0*k*k;
+        src_coefD[4][0] =  2.0*k*k;  src_coefU[4][0] = -2.0*k*k;
+        src_coefD[5][0] = -k*k;       src_coefU[5][0] = -k*k;
+        return;
+    }
     _source_PSV(delta, k, src_coefD, src_coefU);
 }
 
 
 void grt_static_source_coef_SH(const MODEL1D_STATE *mstat, cplxChnlGrid src_coefD, cplxChnlGrid src_coefU)
 {
+    if(mstat->mod1d->isLiquid[mstat->mod1d->isrc]){
+        return;
+    }
     real_t k = creal(mstat->k);
     
     _source_SH(k, src_coefD, src_coefU);

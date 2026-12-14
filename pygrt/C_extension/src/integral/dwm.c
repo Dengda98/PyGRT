@@ -64,7 +64,7 @@ static void add_zero_endpoint(const MODEL1D_STATE *mstat, bool is_static, const 
     }
 
     for(size_t ir = 0; ir < K->nr; ++ir){
-        if((mod1d->depsrc == mod1d->deprcv) && GRT_IS_ZERO(rs[ir])){
+        if(GRT_SAME_DEPTH(mod1d->depsrc, mod1d->deprcv) && GRT_IS_ZERO(rs[ir])){
             continue;
         }
         cplx_t w0 = psv, q1 = psv, v1 = sh;
@@ -108,17 +108,9 @@ real_t grt_discrete_integ(
     for(size_t ik = 1; ik <= n; ++ik){
         k = ik*dk;
 
-        // DCM 已预先计算上限处的核函数
-        if(K->applyDCM && (k == K->kmax)){
-            memcpy(K->QWV, K->QWV_kmax, sizeof(cplxChnlGrid));
-            if(K->calc_upar){
-                memcpy(K->QWVz, K->QWVz_kmax, sizeof(cplxChnlGrid));
-            }
-        } else {
-            kerfunc(mstat, k, K->QWV, K->calc_upar, K->QWVz);
-            if(mstat->stats == GRT_INVERSE_FAILURE){
-                goto BEFORE_RETURN;
-            }
+        kerfunc(mstat, k, K->QWV, K->calc_upar, K->QWVz);
+        if(mstat->stats == GRT_INVERSE_FAILURE){
+            goto BEFORE_RETURN;
         }
 
         if(fstats != NULL && fstats[0] != NULL){
@@ -146,7 +138,7 @@ real_t grt_discrete_integ(
                 continue;
             }
             // 震源与接收点重合时格林函数奇异
-            if((mstat->mod1d->depsrc == mstat->mod1d->deprcv) && GRT_IS_ZERO(rs[ir])){
+            if(GRT_SAME_DEPTH(mstat->mod1d->depsrc, mstat->mod1d->deprcv) && GRT_IS_ZERO(rs[ir])){
                 continue;
             }
 

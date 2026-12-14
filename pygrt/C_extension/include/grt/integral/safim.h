@@ -29,7 +29,7 @@
  * \f]
  * 其中\f$x=kr\f$
  * 普通项拟合 sqrt(k)*F(k,w)，近场项(p=1)拟合 (qm+vm)/sqrt(k)
- * 自适应采样依据普通项及其 z 偏导，近场项沿用相同分段进行积分
+ * 在整个积分区间检查 P-SV 和 SH 的普通项及所需的 z 偏导，近场项沿用相同分段进行积分
  * 位移空间偏导也包含近场项，径向偏导沿用大 kr 下的简化
  * 
  * 
@@ -38,7 +38,6 @@
  * @param[in]      dk0           DWM 的波数积分间隔
  * @param[in]      tol           自适应Filon积分的采样精度
  * @param[in]      kmax          波数积分的上限
- * @param[in]      kref          k 超过正的 kref 后仅检查 v 分量，kref 为 0 或从震源层到接收层存在液层时始终检查全部分量
  * @param[in]      nr            震中距数量
  * @param[in]      rs            震中距数组
  *
@@ -50,7 +49,7 @@
  * @return  k        积分截至时的波数
  */
 real_t grt_sa_filon_integ(
-    MODEL1D_STATE *mstat, real_t k0, real_t dk0, real_t tol, real_t kmax, real_t kref,
+    MODEL1D_STATE *mstat, real_t k0, real_t dk0, real_t tol, real_t kmax,
     size_t nr, real_t *rs, K_INTEG *K, FILE *fstats[2], GRT_KernelFunc kerfunc);
 
 

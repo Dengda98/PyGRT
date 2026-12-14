@@ -691,8 +691,6 @@ static void compute_stgrnlib_to_nc(
                 exit(EXIT_FAILURE);
             }
             if(!have_model){
-                real_t vmax;
-                grt_get_mod1d_vmin_vmax(mod1d, &Kproc->vmin, &vmax);
                 grt_stgrnlib_set_modarr(lib, mod1d->nmodarr, mod1d->modarr);
                 have_model = true;
 

@@ -23,6 +23,7 @@
 #include "grt/dynamic/grnspec.h"
 #include "grt/integral/kmax.h"
 #include "grt/integral/integ_process.h"
+#include "grt/integral/kernel.h"
 
 #include "grt/common/const.h"
 #include "grt/common/model.h"
@@ -62,6 +63,16 @@ static void recordin_GRN(size_t iw, size_t nr, cplx_t coef, cplxIntegGrid sumJ[n
 
 void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, const bool print_log)
 {
+    // 刚性边界上只求位移时，直接返回零频谱，跳过频率循环和波数积分
+    if(Kproc->applySAFIM && !grn->calc_upar && grt_is_rigid_receiver(mod1d)){
+        for(size_t ir = 0; ir < grn->nr; ++ir){
+            GRT_LOOP_ChnlGrid(im, c){
+                memset(grn->u[ir][im][c], 0, grn->nf * sizeof(cplx_t));
+            }
+        }
+        return;
+    }
+
     // 程序运行开始时间
     struct timeval begin_t;
     gettimeofday(&begin_t, NULL);
@@ -76,6 +87,10 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
     int *freq_invstats = GRT_SAFE_CALLOC(grn->nf2 + 1, sizeof(int));
 
     mod1d->omgref = PI2*grn->freqs[grn->nf2];
+    // 只算零频格点时用复频率的模作参考，避免对数衰减律除以零
+    if(mod1d->omgref == 0.0){
+        mod1d->omgref = grn->wI;
+    }
 
     // k0 是动态核函数搜索上限中的零频部分
     if(print_log){
@@ -85,9 +100,9 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
         GRTRaiseInfo("Manually set the %s.", GRT_EXPLAIN_CVGMETHOD(Kproc->cvgmet));
     }
 
-    // 低频跳过只可能连续出现在频段起始处，因此在进入并行区前统一处理
+    // 含液体模型仍默认跳过极低频点，可通过 +a 保留
     size_t nf1_valid = grn->nf1;
-    if(!grn->keepAllFreq){
+    if(mod1d->hasLiquid && !grn->keepAllFreq){
         while(nf1_valid <= grn->nf2){
             cplx_t omega = grn->freqs[nf1_valid]*PI2 - grn->wI*I;
             if(fabs(omega) >= 0.1)  break;
@@ -124,7 +139,7 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
         freq_invstats[iw]=GRT_INVERSE_SUCCESS;
 
         // 如果深度一致，必须使用收敛算法
-        if(local_Kproc->cvgmet == K_INTEG_CONVERG_AUTO && mod1d->depsrc == mod1d->deprcv){
+        if(local_Kproc->cvgmet == K_INTEG_CONVERG_AUTO && GRT_SAME_DEPTH(mod1d->depsrc, mod1d->deprcv)){
             local_Kproc->cvgmet = K_INTEG_CONVERG_DCM;
             local_Kproc->keps = 0.0;
         }
@@ -138,7 +153,7 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
         if(local_Kproc->use_kmax_ref){
             local_Kproc->kmax = kmax_ref;
         } else {
-            local_Kproc->kmax = grt_predict_kmax(local_mstat, grt_kernel, local_Kproc->dk,
+            local_Kproc->kmax = grt_predict_kmax(local_mstat, grt_stable_kernel, local_Kproc->dk,
                 w / local_Kproc->vmin, kmax_ref, &ncount);
             kmax_reaches_ref = (local_Kproc->cvgmet == K_INTEG_CONVERG_AUTO) && (local_Kproc->kmax >= kmax_ref);
             if(kmax_reaches_ref){
@@ -165,7 +180,7 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
             GRT_SAFE_FREE_PTR(suffix);
         }
 
-        K_INTEG *Kint = grt_wavenumber_integral(local_mstat, grn->nr, grn->rs, local_Kproc, grn->calc_upar, grt_kernel);
+        K_INTEG *Kint = grt_wavenumber_integral(local_mstat, grn->nr, grn->rs, local_Kproc, grn->calc_upar, grt_stable_kernel);
 
         // 记录到格林函数结构体内
         // 如果计算核函数过程中存在除零错误，则放弃该频率【通常在大震中距的低频段】

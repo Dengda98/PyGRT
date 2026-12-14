@@ -88,6 +88,29 @@ typedef void (*GRT_KernelFunc) (MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGr
  */
 void grt_kernel(MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz);
 
+/** 当前模型及边界条件是否支持大慢度近似 */
+static inline bool grt_supports_large_p(const MODEL1D *mod1d)
+{
+    // 双自由边界的长波弯曲模态使静态展开不再可靠
+    if(mod1d->topbound == GRT_BOUND_FREE && mod1d->botbound == GRT_BOUND_FREE){
+        return false;
+    }
+    return !mod1d->hasLiquid || (mod1d->isOcean && mod1d->topbound == GRT_BOUND_FREE && mod1d->botbound == GRT_BOUND_HALFSPACE);
+}
+
+/**
+ * 除双自由边界外的全固体模型和自由海面下的海水覆盖固体半空间模型中，P-SV 波在大慢度区使用静态核加惯性修正，
+ * 其他模型直接计算动态解，
+ * SH 波及其深度导数始终使用目标频率下的动态解
+ *
+ * @param[in,out]  mstat     当前频率的模型状态，R/T 矩阵仅作计算中间量
+ * @param[in]      k         水平波数
+ * @param[out]     QWV       动态位移核函数
+ * @param[in]      calc_uiz  是否计算深度导数
+ * @param[out]     QWV_uiz   动态位移核函数的深度导数
+ */
+void grt_stable_kernel(MODEL1D_STATE *mstat, cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz);
+
 /** 构建广义反射透射系数矩阵。作为 kernel 函数中的第一部分 */
 void grt_GRT_matrix(MODEL1D_STATE *mstat, const cplx_t k);
 

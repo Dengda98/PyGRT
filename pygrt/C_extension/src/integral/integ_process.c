@@ -128,10 +128,8 @@ K_INTEG * grt_wavenumber_integral(
             Kint, Kproc->fstats, kerfunc);
     }
     else if(has_interval && Kproc->applySAFIM){
-        // 用复频率的模确定分界，避免动态零频点的 kref 为 0
-        real_t kref = cabs(mstat->omega) / Kproc->vmin * Kproc->ampk;
         k = grt_sa_filon_integ(
-            mstat, k, Kproc->dk, Kproc->sa_tol, Kproc->kmax, kref, nr, rs,
+            mstat, k, Kproc->dk, Kproc->sa_tol, Kproc->kmax, nr, rs,
             Kint, Kproc->fstats, kerfunc);
     }
 

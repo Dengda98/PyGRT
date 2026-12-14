@@ -147,7 +147,7 @@ static void get_maxabsQWV(const cplxChnlGrid F, real_t maxabsF[GRT_GTYPES_MAX]){
 
 /** 检查区间是否符合要求，返回True表示通过 */
 static bool check_fit(
-    const KInterval *ptKitv, const KInterval *ptKitvL, const KInterval *ptKitvR, real_t kref,
+    const KInterval *ptKitv, const KInterval *ptKitvL, const KInterval *ptKitvR,
     bool isuiz, const real_t maxabsQWV[GRT_GTYPES_MAX], real_t tol)
 {
     // 计算积分差异
@@ -172,11 +172,6 @@ static bool check_fit(
     GRT_LOOP_ChnlGrid(im, c){
         int igtyp = GRT_SRC_M_GTYPES[im];
         if(GRT_SRC_M_ORDERS[im]==0 && GRT_QWV_CODES[c]=='v'){
-            continue;
-        }
-
-        // k值在后段，只根据数值稳定的v分量判断是否拟合好
-        if((kref > 0.0) && (ptKitv->k3[0] > kref) && (GRT_QWV_CODES[c] != 'v')){
             continue;
         }
 
@@ -265,23 +260,11 @@ static void interv_integ(const KInterval *itv, real_t dk0, size_t nr, const real
 
 
 real_t grt_sa_filon_integ(
-    MODEL1D_STATE *mstat, real_t k0, real_t dk0, real_t tol, real_t kmax, real_t kref,
+    MODEL1D_STATE *mstat, real_t k0, real_t dk0, real_t tol, real_t kmax,
     size_t nr, real_t *rs, K_INTEG *K, FILE *fstats[2], GRT_KernelFunc kerfunc)
-{   
-    
+{
     if(k0 >= kmax){
         return k0;
-    }
-
-    // 从震源层到接收层存在液层时，SH 波无法传播，所有波数都要检查 P-SV 分量
-    if(kref > 0.0){
-        const MODEL1D *m = mstat->mod1d;
-        for(size_t i = GRT_MIN(m->isrc, m->ircv); i <= GRT_MAX(m->isrc, m->ircv); ++i){
-            if(m->isLiquid[i]){
-                kref = 0.0;
-                break;
-            }
-        }
     }
 
     // 区间栈
@@ -290,19 +273,12 @@ real_t grt_sa_filon_integ(
 
     // 初始化一个总区间
     KInterval Kitv = {.k3 = {k0, (k0 + kmax)*0.5, kmax}};
-    // 自适应判据使用未扣除 DCM 的核，复用 DWM 末点及 DCM 上限
+    // 左端点沿用 DWM 末点未扣除 DCM 的核函数
     memcpy(Kitv.F3[0], K->QWV_raw, sizeof(cplxChnlGrid));
     if(K->calc_upar){
         memcpy(Kitv.Fz3[0], K->QWVz_raw, sizeof(cplxChnlGrid));
     }
-    if(K->applyDCM){
-        memcpy(Kitv.F3[2], K->QWV_kmax, sizeof(cplxChnlGrid));
-        if(K->calc_upar){
-            memcpy(Kitv.Fz3[2], K->QWVz_kmax, sizeof(cplxChnlGrid));
-        }
-    }
-    int end = K->applyDCM ? 2 : 3;
-    for(int i = 1; i < end; ++i){
+    for(int i = 1; i < 3; ++i){
         kerfunc(mstat, Kitv.k3[i], Kitv.F3[i], K->calc_upar, Kitv.Fz3[i]);
         if(mstat->stats == GRT_INVERSE_FAILURE){
             goto BEFORE_RETURN;
@@ -321,7 +297,7 @@ real_t grt_sa_filon_integ(
     }
     stack_push(&stack, Kitv);
 
-    // PTAM 续积分需要右端点，DCM 则保留扣除后的左端点
+    // PTAM 续积分需要右端点
     if(!K->applyDCM){
         memcpy(K->QWV, Kitv.F3[2], sizeof(cplxChnlGrid));
         if(K->calc_upar){
@@ -360,9 +336,9 @@ real_t grt_sa_filon_integ(
         }
 
         // 使用普通核函数判断是否继续细分，近场项沿用相同分段进行积分
-        bool goodtol = check_fit(&Kitv, &children[0], &children[1], kref, false, maxabsQWV, tol);
+        bool goodtol = check_fit(&Kitv, &children[0], &children[1], false, maxabsQWV, tol);
         if(K->calc_upar){
-            goodtol = goodtol && check_fit(&Kitv, &children[0], &children[1], kref, true, maxabsQWV_uiz, tol);
+            goodtol = goodtol && check_fit(&Kitv, &children[0], &children[1], true, maxabsQWV_uiz, tol);
         }
         
         // 区间不符合要求，且采样间隔还足够继续细分
@@ -384,13 +360,6 @@ real_t grt_sa_filon_integ(
             // 区间已经确定，扣除 DCM 提取项后再累加积分
             if(K->applyDCM){
                 for(int i = 0; i < 3; ++i){
-                    if(Kitv.k3[i] == k0){
-                        memcpy(Kitv.F3[i], K->QWV, sizeof(cplxChnlGrid));
-                        if(K->calc_upar){
-                            memcpy(Kitv.Fz3[i], K->QWVz, sizeof(cplxChnlGrid));
-                        }
-                        continue;
-                    }
                     grt_int_dcm_revision(kmax, Kitv.k3[i], Kitv.F3[i], K->QWV_kmax, K->calc_upar, Kitv.Fz3[i], K->QWVz_kmax);
                 }
                 // 仅在需要输出时改造拟合检查用的子区间中点

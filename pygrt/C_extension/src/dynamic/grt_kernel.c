@@ -388,12 +388,10 @@ int kernel_main(int argc, char **argv)
     grt_set_mod1d_boundary(mod1d, Ctrl->B.topbound, Ctrl->B.botbound);
 
     // 最大最小速度
-    real_t vmin, vmax;
-    grt_get_mod1d_vmin_vmax(mod1d, &vmin, &vmax);
     if(! Ctrl->C.isset)
     {
-        Ctrl->C.cmin = 0.8 * vmin;
-        Ctrl->C.cmax = vmax;
+        Ctrl->C.cmin = 0.8 * mod1d->minV;
+        Ctrl->C.cmax = mod1d->maxV;
         Ctrl->C.nc = floor((Ctrl->C.cmax - Ctrl->C.cmin) / Ctrl->C.dc + 1e-8) + 1;
         Ctrl->C.c_phases = GRT_SAFE_CALLOC(Ctrl->C.nc, sizeof(real_t));
         for(size_t i=0; i<Ctrl->C.nc; ++i){
@@ -446,7 +444,7 @@ int kernel_main(int argc, char **argv)
         {
             real_t cc = Ctrl->C.c_phases[ic];
             real_t k = w/cc;
-            grt_kernel(local_mstat, k, QWV, Ctrl->e.active, QWV_uiz);
+            grt_stable_kernel(local_mstat, k, QWV, Ctrl->e.active, QWV_uiz);
 
             // 系数
             GRT_LOOP_ChnlGrid(im, c){

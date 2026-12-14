@@ -61,6 +61,7 @@ typedef double complex cplx_t;
 
 #define GRT_SWAP(type, a, b) { type temp = a; a = b; b = temp; } ///< 交换两个变量的值
 #define GRT_ZERO_DISTANCE   1e-8   ///< 判定为零震中距的阈值 (km)
+#define GRT_SAME_DEPTH(z1, z2)  (fabs((z1) - (z2)) <= GRT_ZERO_DISTANCE)   ///< 判断两个深度是否相同 (km)
 #define GRT_IS_ZERO(r)  ((r) <= GRT_ZERO_DISTANCE)   ///< 判断震中距是否为零（或数值上视为零）
 
 #define GRT_STRING_FMT "%18s"  ///< 字符串输出格式

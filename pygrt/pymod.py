@@ -874,8 +874,9 @@ class PyModel1D:
         :param    zeta:              Coefficient defining the imaginary angular frequency,
                                      :math:`\tilde{\omega} = \omega - j w_I`,
                                      where :math:`w_I = \zeta\pi/T` and :math:`T=nt\,dt`.
-        :param    keepAllFreq:       Whether to calculate all frequency points,
-                                     regardless of how low the frequency is.
+        :param    keepAllFreq:       Keep frequencies with :math:`|\tilde{\omega}| < 0.1` rad/s
+                                     in models with fluid layers. Solid models always
+                                     retain the entire selected frequency band.
         :param    vmin_ref:          Minimum reference velocity in km/s. ``0.0`` means the
                                      minimum model velocity, limited to 0.1 km/s.
         :param    keps:              Automatic convergence condition. See Yao and Harkrider

@@ -26,6 +26,14 @@
     T N##2 = MM->N[iy];\
 
 
+/** 液体仅保留 P 波势，振幅取 k 乘位移势，自由面势为零，刚性面法向位移为零 */
+static void liquid_boundary(GRT_BOUND_TYPE bound, cplx_t R[2][2])
+{
+    R[0][0] = (bound == GRT_BOUND_FREE) ? -1.0 : 1.0;
+    R[0][1] = R[1][0] = R[1][1] = 0.0;
+}
+
+
 static int __freeBound_R_PSV(real_t d, real_t k, cplx_t delta1, cplx_t M[2][2])
 {
     if(d <= 0.0){
@@ -71,7 +79,10 @@ void grt_static_topbound_RU_PSV(MODEL1D_STATE *mstat)
     MODEL1D *mod1d = mstat->mod1d;
     cplx_t delta = mstat->delta[0];
     real_t k = creal(mstat->k);
-    if(mod1d->topbound == GRT_BOUND_FREE){
+    if(mod1d->isLiquid[0] && mod1d->topbound != GRT_BOUND_HALFSPACE){
+        liquid_boundary(mod1d->topbound, mstat->M_top.RU);
+    }
+    else if(mod1d->topbound == GRT_BOUND_FREE){
         mstat->M_top.stats = __freeBound_R_PSV(0.0, k, delta, mstat->M_top.RU);
     }
     else if(mod1d->topbound == GRT_BOUND_RIGID){
@@ -90,7 +101,10 @@ void grt_static_topbound_RU_PSV(MODEL1D_STATE *mstat)
 void grt_static_topbound_RU_SH(MODEL1D_STATE *mstat)
 {
     MODEL1D *mod1d = mstat->mod1d;
-    if(mod1d->topbound == GRT_BOUND_FREE){
+    if(mod1d->isLiquid[0]){
+        mstat->M_top.RUL = 0.0;
+    }
+    else if(mod1d->topbound == GRT_BOUND_FREE){
         mstat->M_top.stats = __freeBound_R_SH(&mstat->M_top.RUL);
     }
     else if(mod1d->topbound == GRT_BOUND_RIGID){
@@ -113,7 +127,10 @@ void grt_static_botbound_RD_PSV(MODEL1D_STATE *mstat)
     cplx_t delta = mstat->delta[nlay-2];
     real_t thk = mod1d->Thk[nlay-2];
     real_t k = creal(mstat->k);
-    if(mod1d->botbound == GRT_BOUND_FREE){
+    if(mod1d->isLiquid[nlay-2] && mod1d->botbound != GRT_BOUND_HALFSPACE){
+        liquid_boundary(mod1d->botbound, mstat->M_bot.RD);
+    }
+    else if(mod1d->botbound == GRT_BOUND_FREE){
         mstat->M_bot.stats = __freeBound_R_PSV(thk, k, delta, mstat->M_bot.RD);
     }
     else if(mod1d->botbound == GRT_BOUND_RIGID){
@@ -141,7 +158,10 @@ void grt_static_botbound_RD_SH(MODEL1D_STATE *mstat)
     size_t nlay = mod1d->n;
     real_t thk = mod1d->Thk[nlay-2];
     real_t k = creal(mstat->k);
-    if(mod1d->botbound == GRT_BOUND_FREE){
+    if(mod1d->isLiquid[nlay-2]){
+        mstat->M_bot.RDL = 0.0;
+    }
+    else if(mod1d->botbound == GRT_BOUND_FREE){
         mstat->M_bot.stats = __freeBound_R_SH(&mstat->M_bot.RDL);
     }
     else if(mod1d->botbound == GRT_BOUND_RIGID){
@@ -164,6 +184,7 @@ void grt_static_botbound_RD_SH(MODEL1D_STATE *mstat)
 
 void grt_static_wave2qwv_REV_PSV(MODEL1D_STATE *mstat)
 {
+    // 液体只有第一列有贡献，上下行波的 (q,w) 分别为 (1,1) 和 (1,-1) 乘振幅
     cplx_t D11[2][2] = {{1.0, -1.0}, {1.0, 1.0}};
     cplx_t D12[2][2] = {{1.0, -1.0}, {-1.0, -1.0}};
 
@@ -220,10 +241,43 @@ void grt_static_wave2qwv_z_REV_SH(MODEL1D_STATE *mstat)
 
 void grt_static_RT_matrix_PSV(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX *M)
 {
+    const MODEL1D *model = mstat->mod1d;
     MODEL_2LAYS_ATTRIB(mstat, cplx_t, mu);
     MODEL_2LAYS_ATTRIB(mstat, cplx_t, delta);
     real_t thk = mstat->mod1d->Thk[iy-1];
     real_t k = creal(mstat->k);
+
+    if(model->isLiquid[iy-1] || model->isLiquid[iy]){
+        memset(M->RD, 0, sizeof(M->RD));
+        memset(M->RU, 0, sizeof(M->RU));
+        memset(M->TD, 0, sizeof(M->TD));
+        memset(M->TU, 0, sizeof(M->TU));
+
+        if(model->isLiquid[iy-1] && model->isLiquid[iy]){
+            // 液液界面，法向位移和压力连续，先约去压力中的公共因子 omega^2
+            real_t rho1 = model->Rho[iy-1];
+            real_t rho2 = model->Rho[iy];
+            M->RD[0][0] = (rho2 - rho1)/(rho1 + rho2);
+            M->RU[0][0] = -M->RD[0][0];
+            M->TD[0][0] = 2.0*rho1/(rho1 + rho2);
+            M->TU[0][0] = 2.0*rho2/(rho1 + rho2);
+        }
+        else if(model->isLiquid[iy-1]){
+            // 液上固下，静态极限下固体侧为自由面，液体侧由法向位移连续确定
+            __freeBound_R_PSV(0.0, k, delta2, M->RU);
+            M->RD[0][0] = 1.0;
+            M->TU[0][0] = 1.0 + 1.0/delta2;
+            M->TU[0][1] = 1.0 + delta2;
+        }
+        else {
+            // 固上液下，固体下行波到达界面时还包含 2*delta1*k*thk 的传播项
+            __freeBound_R_PSV(thk, k, delta1, M->RD);
+            M->RU[0][0] = 1.0;
+            M->TD[0][0] = 1.0 + 1.0/delta1;
+            M->TD[0][1] = (1.0 + delta1)*(1.0 + 2.0*k*thk);
+        }
+        return;
+    }
 
     // 公式(8.4.18)
     cplx_t dmu = mu1 - mu2;
@@ -262,6 +316,13 @@ void grt_static_RT_matrix_PSV(const MODEL1D_STATE *mstat, const size_t iy, RT_MA
 
 void grt_static_RT_matrix_SH(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX *M)
 {
+    const bool *liquid = mstat->mod1d->isLiquid;
+    if(liquid[iy-1] || liquid[iy]){
+        M->RDL = liquid[iy-1] ? 0.0 : 1.0;
+        M->RUL = liquid[iy]   ? 0.0 : 1.0;
+        M->TDL = M->TUL = 0.0;
+        return;
+    }
     MODEL_2LAYS_ATTRIB(mstat, cplx_t, mu);
     
     // 公式(8.4.30)

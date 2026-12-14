@@ -67,6 +67,12 @@ void grt_integ_static_grn(
     realChnlGrid grn_uir[nr],
     const char *statsstr) 
 {
+    // 刚性边界上只求位移时，直接返回零位移，跳过波数积分
+    if(Kproc->applySAFIM && !calc_upar && grt_is_rigid_receiver(mod1d)){
+        memset(grn, 0, nr * sizeof(*grn));
+        return;
+    }
+
     // 根据静态解传入的震中距形式，有必要对震中距去重，从而减少不必要的计算量
     size_t uniq_nr = nr;
     real_t *uniq_rs = GRT_SAFE_CALLOC(nr, sizeof(real_t));
@@ -92,7 +98,7 @@ void grt_integ_static_grn(
     }
 
     // 如果深度一致，必须使用收敛算法
-    if(Kproc->cvgmet == K_INTEG_CONVERG_AUTO && mod1d->depsrc == mod1d->deprcv){
+    if(Kproc->cvgmet == K_INTEG_CONVERG_AUTO && GRT_SAME_DEPTH(mod1d->depsrc, mod1d->deprcv)){
         Kproc->cvgmet = K_INTEG_CONVERG_DCM;
         Kproc->keps = 0.0;
     }

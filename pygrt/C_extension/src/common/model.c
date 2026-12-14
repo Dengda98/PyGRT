@@ -397,10 +397,16 @@ MODEL1D * grt_read_mod1d_from_modarr(
     mod1d->n = nlay;
     mod1d->srcrcv_isInserted = (depsrc >= 0.0 && deprcv >= 0.0)? true : false;
 
-    // 记录每层是否为液体层
+    // 海水模型允许多层海水，但进入固体后不能再出现液体
+    mod1d->isOcean = (mod1d->Vb[0] == 0.0 && mod1d->Vb[nlay-1] > 0.0);
     for(size_t i = 0; i < mod1d->n; ++i){
         mod1d->isLiquid[i] = (mod1d->Vb[i] == 0.0);
+        mod1d->hasLiquid |= mod1d->isLiquid[i];
+        if(i > 0 && !mod1d->isLiquid[i-1] && mod1d->isLiquid[i]){
+            mod1d->isOcean = false;
+        }
     }
+    grt_get_mod1d_vmin_vmax(mod1d, &mod1d->minV, &mod1d->maxV);
 
     // 检查，接收点不能位于液-液、固-液界面
     if(ircv < nlay-1 && mod1d->Thk[ircv] == 0.0 && mod1d->Vb[ircv]*mod1d->Vb[ircv+1] == 0.0){
