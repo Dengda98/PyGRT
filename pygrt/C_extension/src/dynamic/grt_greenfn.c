@@ -61,7 +61,6 @@ typedef struct {
         real_t dt;
         real_t zeta;  ///< 虚频率系数， w <- w - zeta*PI/T * 1j
         size_t upsample_n;  ///< 升采样倍数
-        bool keepAllFreq;    ///< 计算所有频率，不论频率多低
         bool skipImagComps;  ///< 跳过虚频率的补偿
     } N;
     /** 输出目录 */
@@ -222,7 +221,7 @@ printf("\n"
 "Usage:\n"
 "----------------------------------------------------------------\n"
 "    grt greenfn -M<model> (-D<depsrc>/<deprcv> | -Ds<source> -Dr<receiver>) \n"
-"        -N<nt>/<dt>[+w<zeta>][+n<fac>][+a][+f] \n"
+"        -N<nt>/<dt>[+w<zeta>][+n<fac>][+f]\n"
 "        -R<r1>,<r2>[,...]|<r1>/<r2>/<dr>|<file>\n"
 "        -O<outdir>     [-H<f1>/<f2>] \n"
 "        [-L<length>] [-C[d|p|n]] [-E[p]<t0>[/<v0>]] \n" 
@@ -260,7 +259,7 @@ printf("\n"
 "                 Receiver depth list (km), same syntax as -Ds.\n"
 "                 Must be paired with -Ds.\n"
 "\n"
-"    -N<nt>/<dt>[+w<zeta>][+n<fac>][+a][+f] \n"
+"    -N<nt>/<dt>[+w<zeta>][+n<fac>][+f]\n"
 "                 <nt>:   number of points. (NOT requires 2^n).\n"
 "                 <dt>:   time interval (secs). \n"
 "                 +w<zeta>: define the coefficient of imaginary \n"
@@ -270,8 +269,6 @@ printf("\n"
 "                           i.e.  nt <-- nt * <fac>\n"
 "                                 dt <-- dt / <fac>\n"
 "                           and calculated frequencies stay unchanged.\n"
-"                 +a:       All frequencies are calculated regardless of\n"
-"                           how low the frequency is.\n"
 "                 +f:       skip the amplitude compensation from \n"
 "                           imaginary frequency.\n"
 "\n"
@@ -470,7 +467,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                 }
                 break;
 
-            // 点数,采样间隔,虚频率 -Nnt/dt[+w<zeta>][+n<scale>][+a][+f]
+            // 点数,采样间隔,虚频率 -Nnt/dt[+w<zeta>][+n<scale>][+f]
             case 'N':
                 Ctrl->N.active = true;
                 {
@@ -503,10 +500,6 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                                 if(Ctrl->N.zeta <= 0.0){
                                     GRTBadOptionError(N, "+%s need positive float, but get (%lf).", token, Ctrl->N.zeta);
                                 }
-                                break;
-
-                            case 'a':
-                                Ctrl->N.keepAllFreq = true;
                                 break;
 
                             case 'f':
@@ -837,7 +830,7 @@ static void prepare_greenfn_output(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
 static void prepare_grn_spec(
     MODEL1D *mod1d,
     size_t nr, real_t *rs,
-    size_t nt, real_t dt, real_t zeta, bool keepAllFreq,
+    size_t nt, real_t dt, real_t zeta,
     real_t freq1, real_t freq2,
     real_t Length,
     real_t filonLength, real_t safilonTol, real_t filonCut,
@@ -857,12 +850,9 @@ static void prepare_grn_spec(
         }
     }
 
-    real_t vmin, vmax;
-    grt_get_mod1d_vmin_vmax(mod1d, &vmin, &vmax);
-
     // 参考最小速度
     if(vmin_ref == 0.0){
-        vmin_ref = GRT_MAX(vmin, GRT_GREENFN_K_VMIN);
+        vmin_ref = GRT_MAX(mod1d->minV, GRT_GREENFN_K_VMIN);
     }
 
     real_t winT = nt * dt;
@@ -881,7 +871,7 @@ static void prepare_grn_spec(
     // 自动选择积分间隔；rmax=0 时保留默认值
     if(Length == 0.0){
         Length = 15.0;
-        real_t jus = GRT_SQUARE(vmax * tmax) - GRT_SQUARE(mod1d->depgap);
+        real_t jus = GRT_SQUARE(mod1d->maxV * tmax) - GRT_SQUARE(mod1d->depgap);
         if(jus >= 0.0 && !GRT_IS_ZERO(rmax)){
             Length = GRT_MAX(1.0 + sqrt(jus) / rmax + 0.5, Length); // +0.5为保守值
         }
@@ -942,7 +932,6 @@ static void prepare_grn_spec(
     grn->nr = nr;
     grn->rs = rs;
     grn->wI = wI;
-    grn->keepAllFreq = keepAllFreq;
     grn->calc_upar = calc_upar;
 }
 
@@ -950,9 +939,6 @@ static void prepare_grn_spec(
 /** 计算一个震源深度和台站深度组合的格林函数 */
 static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
     MODEL1D *mod1d = Ctrl->M.mod1d;
-
-    // 边界条件
-    grt_set_mod1d_boundary(mod1d, Ctrl->B.topbound, Ctrl->B.botbound);
 
     // 当震源位于液体层中时，仅允许计算爆炸源对应的格林函数
     // 程序结束前会输出对应警告
@@ -966,7 +952,7 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
     prepare_grn_spec(
         mod1d,
         Ctrl->R.nr, Ctrl->R.rs,
-        Ctrl->N.nt, Ctrl->N.dt, Ctrl->N.zeta, Ctrl->N.keepAllFreq,
+        Ctrl->N.nt, Ctrl->N.dt, Ctrl->N.zeta,
         Ctrl->H.freq1, Ctrl->H.freq2,
         Ctrl->L.Length,
         Ctrl->L.FIM.Length, Ctrl->L.SAFIM.tol, Ctrl->L.kcut,
@@ -1126,7 +1112,12 @@ int greenfn_main(int argc, char **argv) {
             GRT_SAFE_ASPRINTF(&Ctrl->D.s_deprcv, "%g", Ctrl->D.deprcv);
             Ctrl->M.mod1d = grt_read_mod1d_from_file(
                 Ctrl->M.s_modelpath, Ctrl->D.depsrc, Ctrl->D.deprcv, true, false);
+            grt_set_mod1d_boundary(Ctrl->M.mod1d, Ctrl->B.topbound, Ctrl->B.botbound);
             if(!output_prepared){
+                // 自适应划分依赖核函数振幅，大慢度下的数值误差会干扰分段
+                if(Ctrl->L.SAFIM.tol > 0.0 && !grt_supports_large_p(Ctrl->M.mod1d)){
+                    GRTRaiseError("SAFIM is temporarily unavailable for this model and boundary conditions due to numerical instability.");
+                }
                 prepare_greenfn_output(Ctrl, argc, argv);
                 output_prepared = true;
             }

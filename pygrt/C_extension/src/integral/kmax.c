@@ -183,7 +183,7 @@ real_t grt_predict_kmax(
     MODEL1D_STATE *mstat, GRT_KernelFunc kerfunc,
     real_t kmax_init, real_t kmax_low, real_t kmax_ref, size_t *Ncount)
 {
-    if(mstat->mod1d->depsrc == mstat->mod1d->deprcv){
+    if(GRT_SAME_DEPTH(mstat->mod1d->depsrc, mstat->mod1d->deprcv)){
         return _decay_constant(mstat, kerfunc, kmax_init, kmax_low, kmax_ref, Ncount);
     } else {
         return _decay_zero(mstat, kerfunc, kmax_init, kmax_low, kmax_ref, Ncount);

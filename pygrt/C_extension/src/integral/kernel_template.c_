@@ -40,26 +40,11 @@
     #include "grt/static/static_source.h"
 #endif
 
-#define __KERNEL_FUNC__           CONCAT_PREFIX(kernel)
-#define __GRT_MATRIX_FUNC__       CONCAT_PREFIX(GRT_matrix)
-#define __BUILD_QWV__             CONCAT_PREFIX(GRT_build_QWV)
-#define __grt_RT_matrix_PSV       CONCAT_PREFIX(RT_matrix_PSV)
-#define __grt_RT_matrix_SH        CONCAT_PREFIX(RT_matrix_SH)
-#define __grt_delay_RT_matrix     CONCAT_PREFIX(delay_RT_matrix)
-#define __grt_source_coef         CONCAT_PREFIX(source_coef)
-#define __grt_topbound_RU_PSV     CONCAT_PREFIX(topbound_RU_PSV)
-#define __grt_topbound_RU_SH      CONCAT_PREFIX(topbound_RU_SH)
-#define __grt_botbound_RD_PSV     CONCAT_PREFIX(botbound_RD_PSV)
-#define __grt_botbound_RD_SH      CONCAT_PREFIX(botbound_RD_SH)
-#define __grt_wave2qwv_REV_PSV    CONCAT_PREFIX(wave2qwv_REV_PSV)
-#define __grt_wave2qwv_REV_SH     CONCAT_PREFIX(wave2qwv_REV_SH)
-#define __grt_wave2qwv_z_REV_PSV  CONCAT_PREFIX(wave2qwv_z_REV_PSV)
-#define __grt_wave2qwv_z_REV_SH   CONCAT_PREFIX(wave2qwv_z_REV_SH)
-
-
-void __GRT_MATRIX_FUNC__(MODEL1D_STATE *mstat, const cplx_t k)
+/** 递推指定波型的广义反射透射系数，参数同 GRT_matrix，waves 指定参与递推的波型 */
+static void CONCAT_PREFIX(GRT_matrix_for_waves)(MODEL1D_STATE *mstat, const cplx_t k, KERNEL_WAVES waves)
 {
-    mstat->stats = GRT_INVERSE_SUCCESS;
+    const bool calc_psv = (waves != KERNEL_SH_ONLY);
+    const bool calc_sh = (waves != KERNEL_PSV_ONLY);
     #ifdef __DYNAMIC_KERNEL__
     grt_update_mod1d_state_k(mstat, k);
     #else
@@ -88,6 +73,10 @@ void __GRT_MATRIX_FUNC__(MODEL1D_STATE *mstat, const cplx_t k)
 
     size_t nlay = mstat->mod1d->n;
 
+    // 每个界面都会覆盖所选波型的全部 R/T 系数，临时矩阵只需初始化一次
+    RT_MATRIX M;
+    grt_reset_RT_matrix(&M);
+
     // 从顶到底进行矩阵递推, 公式(5.5.3)
     size_t maxidx = (imax + 1 == nlay) ? nlay : nlay - 1;
     for(size_t iy = 1; iy < maxidx; ++iy){
@@ -104,14 +93,22 @@ void __GRT_MATRIX_FUNC__(MODEL1D_STATE *mstat, const cplx_t k)
         #endif
 
         // 静态解的虚拟界面仍需显式计算 R/T 矩阵
-        RT_MATRIX M;
-        grt_reset_RT_matrix(&M);
-        __grt_RT_matrix_PSV(mstat, iy, &M);
-        __grt_RT_matrix_SH(mstat, iy, &M);
-        if(M.stats == GRT_INVERSE_FAILURE){
-            goto FAILURE;
+        if(calc_psv){
+            CONCAT_PREFIX(RT_matrix_PSV)(mstat, iy, &M);
         }
-        __grt_delay_RT_matrix(mstat, iy, &M);
+        if(calc_sh){
+            CONCAT_PREFIX(RT_matrix_SH)(mstat, iy, &M);
+        }
+        // 仅计算动态 SH 时，无需计算 P 波的传播因子
+        #ifdef __DYNAMIC_KERNEL__
+        if(waves == KERNEL_SH_ONLY){
+            grt_delay_RT_matrix_SH(mstat, iy, &M);
+        } else {
+            grt_delay_RT_matrix(mstat, iy, &M);
+        }
+        #else
+        grt_static_delay_RT_matrix(mstat, iy, &M);
+        #endif
 
         RT_MATRIX *layer;
         size_t first;
@@ -128,115 +125,104 @@ void __GRT_MATRIX_FUNC__(MODEL1D_STATE *mstat, const cplx_t k)
         if(iy == first){
             *layer = M;
         } else {
-            grt_recursion_RT_matrix(layer, &M, layer);
-            if(layer->stats == GRT_INVERSE_FAILURE){
-                goto FAILURE;
-            }
+            recursion[waves].RT(layer, &M, layer);
         }
     }
 
-    // 递推RU_FA
-    __grt_topbound_RU_PSV(mstat);
-    if(M_top->stats == GRT_INVERSE_FAILURE){
-        goto FAILURE;
+    // 递推 RU_FA
+    if(calc_psv){
+        CONCAT_PREFIX(topbound_RU_PSV)(mstat);
     }
-    __grt_topbound_RU_SH(mstat);
-    if(M_top->stats == GRT_INVERSE_FAILURE){
-        goto FAILURE;
+    if(calc_sh){
+        CONCAT_PREFIX(topbound_RU_SH)(mstat);
     }
-    grt_recursion_RU(M_top, M_FA, M_FA);
-    if(M_FA->stats == GRT_INVERSE_FAILURE){
-        goto FAILURE;
-    }
+    recursion[waves].RU(M_top, M_FA, M_FA);
 
-    // 递推RD_BL, 在模型定义阶段已检查震源/台站的虚拟层成为底层时，只能是半无限空间
-    if(imax+1 < nlay){ // 此 if 仅减少不必要的计算
-        __grt_botbound_RD_PSV(mstat);
-        if(M_bot->stats == GRT_INVERSE_FAILURE){
-            goto FAILURE;
+    // 递推 RD_BL，震源或台站的虚拟层成为底层时，只能是半无限空间
+    if(imax + 1 < nlay){
+        if(calc_psv){
+            CONCAT_PREFIX(botbound_RD_PSV)(mstat);
         }
-        __grt_botbound_RD_SH(mstat);
-        if(M_bot->stats == GRT_INVERSE_FAILURE){
-            goto FAILURE;
+        if(calc_sh){
+            CONCAT_PREFIX(botbound_RD_SH)(mstat);
         }
-        grt_recursion_RD(M_BL, M_bot, M_BL);
-        if(M_BL->stats == GRT_INVERSE_FAILURE){
-            goto FAILURE;
-        }
+        recursion[waves].RD(M_BL, M_bot, M_BL);
     }
-    return;
-
-    FAILURE:
-    mstat->stats = GRT_INVERSE_FAILURE;
 }
 
 
-void __BUILD_QWV__(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz)
+/** 从广义矩阵计算指定波型的核函数，未选中的分量置零 */
+static void CONCAT_PREFIX(build_QWV_for_waves)(
+    MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz, KERNEL_WAVES waves)
 {
-    // 初始化qwv为0
     memset(QWV, 0, sizeof(cplxChnlGrid));
     if(calc_uiz){
         memset(QWV_uiz, 0, sizeof(cplxChnlGrid));
     }
 
-    if(mstat->stats == GRT_INVERSE_FAILURE){
-        return;
-    }
     MODEL1D *mod1d = mstat->mod1d;
     bool ircvup = mod1d->ircvup;
-
-    // R 为震源背向接收点一侧的反射矩阵，M 为包含接收点一侧的广义矩阵
-    RT_MATRIX *M;
-    const cplx_t (*R)[2], (*R_rcv)[2];
-    cplx_t RL, RL_rcv;
+    RT_MATRIX *M = ircvup ? &mstat->M_FB : &mstat->M_AL;
     if(ircvup){
-        M = &mstat->M_FB;
-        grt_recursion_RU(&mstat->M_FA, &mstat->M_RS, M);
-        R = mstat->M_BL.RD;
-        RL = mstat->M_BL.RDL;
-        R_rcv = M->RU;
-        RL_rcv = M->RUL;
+        recursion[waves].RU(&mstat->M_FA, &mstat->M_RS, M);
     } else {
-        M = &mstat->M_AL;
-        grt_recursion_RD(&mstat->M_RS, &mstat->M_BL, M);
-        R = mstat->M_FA.RU;
-        RL = mstat->M_FA.RUL;
-        R_rcv = M->RD;
-        RL_rcv = M->RDL;
-    }
-    if(M->stats == GRT_INVERSE_FAILURE){
-        goto FAILURE;
+        recursion[waves].RD(&mstat->M_RS, &mstat->M_BL, M);
     }
 
     // 公式(5.7.12-13,26-27)，位移和深度导数共用震源处的多次反射和透射项
-    cplx_t inv[2][2], T[2][2], RT[2][2];
-    grt_cmat2x2_mul(R, R_rcv, inv);
-    grt_cmat2x2_one_sub(inv);
-    M->stats = grt_cmat2x2_inv(inv, inv);
-    cplx_t denom = 1.0 - RL*RL_rcv;
-    if((M->stats == GRT_INVERSE_FAILURE) || (denom == 0.0)){
-        goto FAILURE;
+    cplxChnlGrid coefD = {0}, coefU = {0};
+    if(waves != KERNEL_SH_ONLY){
+        CONCAT_PREFIX(source_coef_PSV)(mstat, coefD, coefU);
     }
-    grt_cmat2x2_mul(M->invT, inv, T);
-    cplx_t TL = M->invTL / denom;
+    if(waves != KERNEL_PSV_ONLY){
+        CONCAT_PREFIX(source_coef_SH)(mstat, coefD, coefU);
+    }
 
-    cplxChnlGrid src_coefD, src_coefU;
-    __grt_source_coef(mstat, src_coefD, src_coefU);
-    __grt_wave2qwv_REV_PSV(mstat);
-    __grt_wave2qwv_REV_SH(mstat);
-    grt_cmat2x2_mul(mstat->R_EV, T, RT);
-    grt_construct_qwv(ircvup, RT, mstat->R_EVL*TL, R, RL, src_coefD, src_coefU, QWV);
+    if(waves != KERNEL_SH_ONLY){
+        const cplx_t (*R)[2], (*R_rcv)[2];
+        if(ircvup){
+            R = mstat->M_BL.RD;
+            R_rcv = M->RU;
+        } else {
+            R = mstat->M_FA.RU;
+            R_rcv = M->RD;
+        }
+        cplx_t inv[2][2], T[2][2], RT[2][2];
+        grt_cmat2x2_mul(R, R_rcv, inv);
+        grt_cmat2x2_one_sub(inv);
+        grt_cmat2x2_inv(inv, inv);
+        grt_cmat2x2_mul(M->invT, inv, T);
 
-    if(calc_uiz){
-        __grt_wave2qwv_z_REV_PSV(mstat);
-        __grt_wave2qwv_z_REV_SH(mstat);
-        grt_cmat2x2_mul(mstat->uiz_R_EV, T, RT);
-        grt_construct_qwv(ircvup, RT, mstat->uiz_R_EVL*TL, R, RL, src_coefD, src_coefU, QWV_uiz);
+        CONCAT_PREFIX(wave2qwv_REV_PSV)(mstat);
+        grt_cmat2x2_mul(mstat->R_EV, T, RT);
+        grt_construct_qw(ircvup, RT, R, coefD, coefU, QWV);
+        if(calc_uiz){
+            CONCAT_PREFIX(wave2qwv_z_REV_PSV)(mstat);
+            grt_cmat2x2_mul(mstat->uiz_R_EV, T, RT);
+            grt_construct_qw(ircvup, RT, R, coefD, coefU, QWV_uiz);
+        }
+    }
+
+    if(waves != KERNEL_PSV_ONLY){
+        cplx_t RL = ircvup ? mstat->M_BL.RDL : mstat->M_FA.RUL;
+        cplx_t RL_rcv = ircvup ? M->RUL : M->RDL;
+        cplx_t TL = M->invTL / (1.0 - RL*RL_rcv);
+        CONCAT_PREFIX(wave2qwv_REV_SH)(mstat);
+        grt_construct_v(ircvup, mstat->R_EVL*TL, RL, coefD, coefU, QWV);
+        if(calc_uiz){
+            CONCAT_PREFIX(wave2qwv_z_REV_SH)(mstat);
+            grt_construct_v(ircvup, mstat->uiz_R_EVL*TL, RL, coefD, coefU, QWV_uiz);
+        }
     }
 
     // 对一些特殊情况的修正
+    // 固体刚性边界的位移恒为零，消除舍入误差，仍保留深度导数
+    if(grt_is_rigid_receiver(mod1d)){
+        memset(QWV, 0, sizeof(cplxChnlGrid));
+    }
+
     // 当震源和场点均位于自由地表时，可理论验证DS分量恒为0，这里直接赋0以避免后续的精度干扰
-    if((mod1d->topbound == GRT_BOUND_FREE) && (mod1d->depsrc == 0.0) && (mod1d->deprcv == 0.0)){
+    if(mod1d->topbound == GRT_BOUND_FREE && GRT_SAME_DEPTH(mod1d->depsrc, 0.0) && GRT_SAME_DEPTH(mod1d->deprcv, 0.0)){
         for(int c = 0; c < GRT_CHANNEL_NUM; ++c){
             QWV[GRT_SRC_M_DS_INDEX][c] = 0.0;
             if(calc_uiz){
@@ -244,38 +230,39 @@ void __BUILD_QWV__(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxCh
             }
         }
     }
-    return;
-
-    FAILURE:
-    mstat->stats = GRT_INVERSE_FAILURE;
 }
 
 
-void __KERNEL_FUNC__(MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz)
+/** 内部按波型计算核函数，参数同 kernel，waves 指定需要的波型 */
+static void CONCAT_PREFIX(kernel_for_waves)(
+    MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz, KERNEL_WAVES waves)
 {
     #ifdef __STATIC_KERNEL__
     if(k == 0.0){
         GRTRaiseError("The static force kernel is singular at k=0.");
     }
     #endif
-    __GRT_MATRIX_FUNC__(mstat, k);
-    __BUILD_QWV__(mstat, QWV, calc_uiz, QWV_uiz);
+    CONCAT_PREFIX(GRT_matrix_for_waves)(mstat, k, waves);
+    CONCAT_PREFIX(build_QWV_for_waves)(mstat, QWV, calc_uiz, QWV_uiz, waves);
+}
+
+
+void CONCAT_PREFIX(GRT_matrix)(MODEL1D_STATE *mstat, const cplx_t k)
+{
+    CONCAT_PREFIX(GRT_matrix_for_waves)(mstat, k, KERNEL_ALL);
+}
+
+
+void CONCAT_PREFIX(GRT_build_QWV)(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz)
+{
+    CONCAT_PREFIX(build_QWV_for_waves)(mstat, QWV, calc_uiz, QWV_uiz, KERNEL_ALL);
+}
+
+
+void CONCAT_PREFIX(kernel)(MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz)
+{
+    CONCAT_PREFIX(kernel_for_waves)(mstat, k, QWV, calc_uiz, QWV_uiz, KERNEL_ALL);
 }
 
 
 #undef CONCAT_PREFIX
-#undef __KERNEL_FUNC__
-#undef __GRT_MATRIX_FUNC__
-#undef __BUILD_QWV__
-#undef __grt_RT_matrix_PSV
-#undef __grt_RT_matrix_SH
-#undef __grt_delay_RT_matrix
-#undef __grt_source_coef
-#undef __grt_topbound_RU_PSV
-#undef __grt_topbound_RU_SH
-#undef __grt_botbound_RD_PSV
-#undef __grt_botbound_RD_SH
-#undef __grt_wave2qwv_REV_PSV
-#undef __grt_wave2qwv_REV_SH
-#undef __grt_wave2qwv_z_REV_PSV
-#undef __grt_wave2qwv_z_REV_SH

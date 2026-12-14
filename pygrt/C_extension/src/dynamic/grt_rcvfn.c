@@ -63,7 +63,6 @@ typedef struct {
         real_t dt;               ///< 时间采样间隔，单位为 s
         real_t zeta;             ///< 虚频系数
         size_t upsample_n;       ///< 时域上采样倍数
-        bool keepAllFreq;        ///< 是否保留全部频率点
         bool skipImagComps;      ///< 是否跳过虚频补偿
     } N;
     /** 入射波类型选项 */
@@ -125,7 +124,7 @@ printf("\n"
 "Usage:\n"
 "----------------------------------------------------------------\n"
 "    grt rcvfn -M<model> (-P<rayp>|-I<inca>[/<idx>]) -T<P|S>\n"
-"             -N<nt>/<dt>[+w<zeta>][+n<fac>][+a][+f]\n"
+"             -N<nt>/<dt>[+w<zeta>][+n<fac>][+f]\n"
 "             [-A<alp>] [-E<delay>] [-W] -O<output_dir> [-s] [-h]\n\n"
 "\n"
 "\n\n"
@@ -141,7 +140,7 @@ printf("\n"
 "\n"
 "    -T<P|S>      Incident P or SV wave.\n"
 "\n"
-"    -N<nt>/<dt>[+w<zeta>][+n<fac>][+a][+f] \n"
+"    -N<nt>/<dt>[+w<zeta>][+n<fac>][+f]\n"
 "                 <nt>:   number of points. (NOT requires 2^n).\n"
 "                 <dt>:   time interval (secs). \n"
 "                 +w<zeta>: define the coefficient of imaginary \n"
@@ -151,8 +150,6 @@ printf("\n"
 "                           i.e.  nt <-- nt * <fac>\n"
 "                                 dt <-- dt / <fac>\n"
 "                           and calculated frequencies stay unchanged.\n"
-"                 +a:       All frequencies are calculated regardless of\n"
-"                           how low the frequency is.\n"
 "                 +f:       skip the amplitude compensation from \n"
 "                           imaginary frequency.\n"
 "\n"
@@ -219,7 +216,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
                 }
                 break;
 
-            // -N<nt>/<dt>[+w<zeta>][+n<fac>][+a][+f]
+            // -N<nt>/<dt>[+w<zeta>][+n<fac>][+f]
             case 'N':
                 Ctrl->N.active = true;
                 {
@@ -244,12 +241,6 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
                                 if(1 != sscanf(token + 1, "%lf", &Ctrl->N.zeta) || Ctrl->N.zeta <= 0.0){
                                     GRTBadOptionError(N, "");
                                 }
-                                break;
-
-                            // +a
-                            case 'a':
-                                if(token[1] != '\0') GRTBadOptionError(N, "");
-                                Ctrl->N.keepAllFreq = true;
                                 break;
 
                             // +f
@@ -342,9 +333,8 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
  *
  * @param[in,out] mstat  模型状态结构体
  * @param[out]    R_EV   自由表面位移响应矩阵
- * @return              矩阵求逆状态
  */
-static int compute_surface_REV(MODEL1D_STATE *mstat, cplx_t R_EV[2][2])
+static void compute_surface_REV(MODEL1D_STATE *mstat, cplx_t R_EV[2][2])
 {
     RT_MATRIX M_RL = {0};
     RT_MATRIX M_interface = {0};
@@ -355,21 +345,15 @@ static int compute_surface_REV(MODEL1D_STATE *mstat, cplx_t R_EV[2][2])
     for(size_t iy = 1; iy < mstat->mod1d->n; ++iy){
         grt_reset_RT_matrix_PSV(&M_interface);
         grt_RT_matrix_PSV(mstat, iy, &M_interface);
-        if(M_interface.stats == GRT_INVERSE_FAILURE) return GRT_INVERSE_FAILURE;
-
         grt_delay_RT_matrix_PSV(mstat, iy, &M_interface);
 
         grt_reset_RT_matrix_PSV(&M_next);
         grt_recursion_RT_matrix_PSV(&M_RL, &M_interface, &M_next);
-        if(M_next.stats == GRT_INVERSE_FAILURE) return GRT_INVERSE_FAILURE;
 
         M_RL = M_next;
     }
 
     grt_topbound_RU_PSV(mstat);
-    if(mstat->M_top.stats == GRT_INVERSE_FAILURE){
-        return GRT_INVERSE_FAILURE;
-    }
 
     // 计算自由表面到顶层向上传播波的位移转换矩阵
     cplx_t D11[2][2], D12[2][2], R_EV_surface[2][2];
@@ -382,13 +366,9 @@ static int compute_surface_REV(MODEL1D_STATE *mstat, cplx_t R_EV[2][2])
     cplx_t feedback[2][2], inv_feedback[2][2], upgoing[2][2];
     grt_cmat2x2_mul(M_RL.RD, mstat->M_top.RU, feedback);
     grt_cmat2x2_one_sub(feedback);
-    if(grt_cmat2x2_inv(feedback, inv_feedback) == GRT_INVERSE_FAILURE){
-        return GRT_INVERSE_FAILURE;
-    }
+    grt_cmat2x2_inv(feedback, inv_feedback);
     grt_cmat2x2_mul(inv_feedback, M_RL.TU, upgoing);
     grt_cmat2x2_mul(R_EV_surface, upgoing, R_EV);
-
-    return GRT_INVERSE_SUCCESS;
 }
 
 
@@ -509,18 +489,15 @@ static void prepare_incidence(GRT_MODULE_CTRL *Ctrl)
  * @param[out]    q_m               自由表面水平位移势响应
  * @param[out]    w_m               自由表面垂向位移势响应
  * @param[out]    incident_velocity 入射波速度因子
- * @return                          矩阵求逆状态
  */
-static int compute_one_frequency(
+static void compute_one_frequency(
     MODEL1D_STATE *mstat, cplx_t k0, GRT_RCVFN_INCIDENT incident,
     cplx_t *q_m, cplx_t *w_m, cplx_t *incident_velocity)
 {
     grt_update_mod1d_state_k(mstat, k0);
 
     cplx_t R_EV[2][2] = {{0}};
-    if(compute_surface_REV(mstat, R_EV) == GRT_INVERSE_FAILURE){
-        return GRT_INVERSE_FAILURE;
-    }
+    compute_surface_REV(mstat, R_EV);
 
     size_t incident_index = (incident == GRT_RCVFN_INCIDENT_P) ? 0 : 1;
     *q_m = R_EV[0][incident_index];
@@ -533,8 +510,6 @@ static int compute_one_frequency(
     else{
         *incident_velocity = mstat->mod1d->Vb[incident_layer] * mstat->atnb[incident_layer];
     }
-
-    return GRT_INVERSE_SUCCESS;
 }
 
 
@@ -547,14 +522,13 @@ static int compute_one_frequency(
  * @param[out]    q_m               自由表面水平位移势响应数组
  * @param[out]    w_m               自由表面垂向位移势响应数组
  * @param[out]    incident_velocity 入射波速度因子数组
- * @param[out]    valid             各频点是否求解成功
  * @param[in]     nf                频率点数
  * @param[in]     df                频率间隔
  * @param[in]     wI                虚频系数
  */
 static void compute_frequency_responses(
     MODEL1D *mod1d, const real_t rayp, const GRT_RCVFN_INCIDENT incident,
-    cplx_t q_m[], cplx_t w_m[], cplx_t incident_velocity[], bool valid[],
+    cplx_t q_m[], cplx_t w_m[], cplx_t incident_velocity[],
     const size_t nf, const real_t df, const real_t wI)
 {
     mod1d->omgref = PI2*(nf - 1)*df;
@@ -566,10 +540,8 @@ static void compute_frequency_responses(
 
         MODEL1D_STATE *mstat = grt_init_mod1d_state(mod1d);
         grt_update_mod1d_state_omega(mstat, omega, false);
-        int status = compute_one_frequency(
-            mstat, k0, incident, &q_m[iw], &w_m[iw], &incident_velocity[iw]);
+        compute_one_frequency(mstat, k0, incident, &q_m[iw], &w_m[iw], &incident_velocity[iw]);
         grt_free_mod1d_state(mstat);
-        valid[iw] = status == GRT_INVERSE_SUCCESS;
     }
 }
 
@@ -580,7 +552,6 @@ static void compute_frequency_responses(
  * @param[in]  q_m               自由表面水平位移势响应数组
  * @param[in]  w_m               自由表面垂向位移势响应数组
  * @param[in]  incident_velocity 入射波速度因子数组
- * @param[in]  valid             各频点是否求解成功
  * @param[in]  incident          入射波类型
  * @param[in]  output            输出结果类型
  * @param[out] spectrum          频率响应数组
@@ -591,7 +562,7 @@ static void compute_frequency_responses(
  * @return                       组装失败的频率点数
  */
 static size_t assemble_spectrum(
-    const cplx_t q_m[], const cplx_t w_m[], const cplx_t incident_velocity[], const bool valid[],
+    const cplx_t q_m[], const cplx_t w_m[], const cplx_t incident_velocity[],
     const GRT_RCVFN_INCIDENT incident, const GRT_RCVFN_OUTPUT output,
     cplx_t spectrum[], const size_t nf, const real_t df,
     const real_t wI, const real_t alp)
@@ -601,11 +572,6 @@ static size_t assemble_spectrum(
     const real_t gauss_exponent_limit = -log(DBL_MIN);
 
     for(size_t iw = 0; iw < nf; ++iw){
-        if(!valid[iw]) {
-            ++nfailed;
-            continue;
-        }
-
         real_t gauss_exponent = GRT_SQUARE(PI*(iw*df)/alp);
         if(gauss_exponent > gauss_exponent_limit) continue;
         real_t gauss = exp(-gauss_exponent);
@@ -790,13 +756,12 @@ int rcvfn_main(int argc, char **argv)
     cplx_t *q_m = GRT_SAFE_CALLOC(nf, sizeof(*q_m));
     cplx_t *w_m = GRT_SAFE_CALLOC(nf, sizeof(*w_m));
     cplx_t *incident_velocity = GRT_SAFE_CALLOC(nf, sizeof(*incident_velocity));
-    bool *valid = GRT_SAFE_CALLOC(nf, sizeof(*valid));
     cplx_t *spectrum = GRT_SAFE_CALLOC(nf, sizeof(*spectrum));
 
     // 频率递推只执行一次，后续输出复用 q_m 和 w_m
     compute_frequency_responses(
         Ctrl->M.mod1d, Ctrl->P.rayp, Ctrl->T.incident,
-        q_m, w_m, incident_velocity, valid, nf, df, wI);
+        q_m, w_m, incident_velocity, nf, df, wI);
 
     const GRT_RCVFN_OUTPUT output_types[] = {
         GRT_RCVFN_OUTPUT_RATIO, GRT_RCVFN_OUTPUT_Z, GRT_RCVFN_OUTPUT_R,
@@ -808,7 +773,7 @@ int rcvfn_main(int argc, char **argv)
     for(size_t ioutput = 0; ioutput < noutputs; ++ioutput){
         GRT_RCVFN_OUTPUT output = output_types[ioutput];
         size_t nfailed = assemble_spectrum(
-            q_m, w_m, incident_velocity, valid, Ctrl->T.incident, output,
+            q_m, w_m, incident_velocity, Ctrl->T.incident, output,
             spectrum, nf, df, wI, Ctrl->A.alp);
 
         if(nfailed > 0 && !Ctrl->s.active){
@@ -836,7 +801,6 @@ int rcvfn_main(int argc, char **argv)
         GRT_SAFE_FREE_PTR(path);
     }
 
-    GRT_SAFE_FREE_PTR(valid);
     GRT_SAFE_FREE_PTR(q_m);
     GRT_SAFE_FREE_PTR(w_m);
     GRT_SAFE_FREE_PTR(incident_velocity);

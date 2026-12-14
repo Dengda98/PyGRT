@@ -27,9 +27,6 @@ typedef struct {
     /* 一些辅助变量 */
     cplx_t invT[2][2];
     cplx_t invTL;
-
-    /* 状态变量 */
-    int stats;   ///< 是否有除零错误，非0为异常值
 } RT_MATRIX;
 
 

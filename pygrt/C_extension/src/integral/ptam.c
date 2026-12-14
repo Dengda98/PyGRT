@@ -321,7 +321,6 @@ void grt_PTA_method(
 
         // 计算一次核函数，供所有尚未完成的震中距复用
         kerfunc(mstat, k, K->QWV, K->calc_upar, K->QWVz);
-        if(mstat->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
 
         iendk = true;
         for(size_t ir = 0; ir < nr; ++ir){
@@ -394,8 +393,6 @@ void grt_PTA_method(
             }
         }
     }
-
-    BEFORE_RETURN:
 
     #define __FREE_ALL_ARRAY \
         X(SUM3)    X(SUM3_uiz)    X(SUM3_uir) \

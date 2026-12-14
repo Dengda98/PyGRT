@@ -61,6 +61,7 @@ typedef double complex cplx_t;
 
 #define GRT_SWAP(type, a, b) { type temp = a; a = b; b = temp; } ///< 交换两个变量的值
 #define GRT_ZERO_DISTANCE   1e-8   ///< 判定为零震中距的阈值 (km)
+#define GRT_SAME_DEPTH(z1, z2)  (fabs((z1) - (z2)) <= GRT_ZERO_DISTANCE)   ///< 判断两个深度是否相同 (km)
 #define GRT_IS_ZERO(r)  ((r) <= GRT_ZERO_DISTANCE)   ///< 判断震中距是否为零（或数值上视为零）
 
 #define GRT_STRING_FMT "%18s"  ///< 字符串输出格式
@@ -161,9 +162,6 @@ typedef double complex cplx_t;
 
 #define GRT_PTAM_PT_MAX   36         ///< 36， 最后统计波峰波谷的目标数量
 #define GRT_PTAM_WINDOW_SIZE  3      ///< 3，  使用连续点数判断是否为波峰或波谷
-
-#define GRT_INVERSE_SUCCESS   0      ///< 求逆或除法没有遇到除0错误
-#define GRT_INVERSE_FAILURE   -1     ///< 求逆或除法遇到除0错误
 
 #define GRT_GTYPES_MAX   2      ///< 2, 所有震源根据是否使用格林函数导数分为两类
 

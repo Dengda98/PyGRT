@@ -15,6 +15,8 @@ grt static greenfn -M../milrow -D2/0 -R0/4/2 -Cp -BhR -Ostgrn.nc
 grt static greenfn -M../milrow -D2/0 -R0/4/2 -Cn -BrH -Ostgrn.nc
 grt static greenfn -M../milrow -D2/0 -R100,120 -L+l10+o2 -Ostgrn.nc
 grt static greenfn -M../milrow -D2/0 -R100,120 -L+a1e-3 -Ostgrn.nc
+grt static greenfn -M../milrow -D2/0 -R100,120 -BrH -L+a1e-2 -Ostgrn.nc
+grt static greenfn -M../milrow -D2/37 -R100,120 -BfR -L+a1e-2 -e -Ostgrn.nc
 
 # 网格、距离、多个深度
 grt static greenfn -M../milrow -D2/0 -X-2/2/2 -Y-2/2/2 -Ostgrn.nc

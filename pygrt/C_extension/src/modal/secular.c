@@ -180,7 +180,6 @@ void grt_GRT_matrix_Rayl(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref
 
         // 对第iy层的系数矩阵赋值
         grt_RT_matrix_PSV(mstat, iy, M);
-        if(M->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
 
         // 加入时间延迟因子(第iy-1界面与第iy界面之间)
         grt_delay_RT_matrix_PSV(mstat, iy, M);
@@ -191,7 +190,6 @@ void grt_GRT_matrix_Rayl(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref
                 memcpy(M_FA, M, sizeof(*M));
             } else {
                 grt_recursion_RT_matrix_PSV(M_FA, M, M_FA);  // 写入原地址
-                if(M_FA->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
             }
         }
         // RL
@@ -200,7 +198,6 @@ void grt_GRT_matrix_Rayl(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref
                 memcpy(M_BL, M, sizeof(*M));
             } else {
                 grt_recursion_RT_matrix_PSV(M_BL, M, M_BL);  // 写入原地址
-                if(M_BL->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
             } 
         }
     } // END for loop 
@@ -208,21 +205,14 @@ void grt_GRT_matrix_Rayl(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref
 
     // 递推 RU_FR
     grt_topbound_RU_PSV(mstat);
-    if(M_top->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
     grt_recursion_RU_PSV(M_top, M_FA, M_FA);
-    if(M_FA->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
 
     // 递推 RD_RL
     // 参考界面若直接连接底部液固半空间，局部匹配已包含该界面，下方无返回波
     if(nlay > 1 && !(iref + 1 == nlay && isLiquid[iref] != isLiquid[iref - 1])){
         grt_botbound_RD_PSV(mstat);
     }
-    if(M_bot->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
     grt_recursion_RD_PSV(M_BL, M_bot, M_BL);
-    if(M_BL->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
-
-    BEFORE_RETURN:
-    return;
 }
 
 
@@ -260,7 +250,6 @@ void grt_GRT_matrix_Love(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref
         // fprintf(stderr, "RUL="GRT_CMPLX_FMT"\n", GRT_CMPLX_SPLIT(M->RUL));
         // fprintf(stderr, "TDL="GRT_CMPLX_FMT"\n", GRT_CMPLX_SPLIT(M->TDL));
         // fprintf(stderr, "TUL="GRT_CMPLX_FMT"\n", GRT_CMPLX_SPLIT(M->TUL));
-        if(M->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
 
         // 加入时间延迟因子(第iy-1界面与第iy界面之间)
         grt_delay_RT_matrix_SH(mstat, iy, M);
@@ -271,7 +260,6 @@ void grt_GRT_matrix_Love(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref
                 memcpy(M_FA, M, sizeof(*M));
             } else {
                 grt_recursion_RT_matrix_SH(M_FA, M, M_FA);  // 写入原地址
-                if(M_FA->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
             }
         }
         // RL
@@ -280,7 +268,6 @@ void grt_GRT_matrix_Love(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref
                 memcpy(M_BL, M, sizeof(*M));
             } else {
                 grt_recursion_RT_matrix_SH(M_BL, M, M_BL);  // 写入原地址
-                if(M_BL->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
             } 
         }
         
@@ -290,20 +277,13 @@ void grt_GRT_matrix_Love(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref
 
     // 递推 RU_FR
     grt_topbound_RU_SH(mstat);
-    if(M_top->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
     grt_recursion_RU_SH(M_top, M_FA, M_FA);
-    if(M_FA->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
 
     // 递推 RD_RL
     if(nlay > 1){
         grt_botbound_RD_SH(mstat);
     }
-    if(M_bot->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
     grt_recursion_RD_SH(M_BL, M_bot, M_BL);
-    if(M_BL->stats==GRT_INVERSE_FAILURE)  goto BEFORE_RETURN;
-
-    BEFORE_RETURN:
-    return;
 }
 
 real_t grt_secular_function_cbegin(const MODEL1D_STATE *mstat, const size_t iref, DISPER_TYPE wtype)

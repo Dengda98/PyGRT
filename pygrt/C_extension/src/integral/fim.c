@@ -13,7 +13,6 @@
 #include <stdio.h> 
 #include <complex.h>
 #include <stdlib.h>
-#include <string.h>
 
 #include "grt/integral/fim.h"
 #include "grt/integral/k_integ.h"
@@ -69,19 +68,9 @@ real_t grt_linear_filon_integ(
 
     for(size_t ik = 0; ik <= n; ++ik){
         k = k0 + ik*dk;
-        // 左端点沿用 DWM 末点，采样点与 DCM 参考波数重合时复用参考核
+        // 左端点沿用 DWM 末点
         if(ik > 0){
-            if(K->applyDCM && (k == K->kmax)){
-                memcpy(K->QWV, K->QWV_kmax, sizeof(cplxChnlGrid));
-                if(K->calc_upar){
-                    memcpy(K->QWVz, K->QWVz_kmax, sizeof(cplxChnlGrid));
-                }
-            } else {
-                kerfunc(mstat, k, K->QWV, K->calc_upar, K->QWVz);
-                if(mstat->stats == GRT_INVERSE_FAILURE){
-                    goto BEFORE_RETURN;
-                }
-            }
+            kerfunc(mstat, k, K->QWV, K->calc_upar, K->QWVz);
             if(fstats != NULL && fstats[0] != NULL){
                 grt_write_stats(fstats[0], k, K->calc_upar ? K->QWVz : K->QWV);
             }
@@ -123,7 +112,6 @@ real_t grt_linear_filon_integ(
         }
     }
 
-    BEFORE_RETURN:
     grt_free_K_INTEG(K2);
 
     GRT_SAFE_FREE_PTR(done);

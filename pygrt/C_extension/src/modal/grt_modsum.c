@@ -491,7 +491,6 @@ static void compute_modsum_one(
         grn->nr = Ctrl->R.nr;
         grn->rs = Ctrl->R.rs;
         grn->wI = 0.0;
-        grn->keepAllFreq = true;
         grn->calc_upar = Ctrl->e.active;
 
         grt_grnspec_allocate_u(grn);

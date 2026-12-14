@@ -23,7 +23,6 @@ typedef struct {
     size_t nr;            ///< 震中距数量
     real_t *rs;           ///< 震中距数组 
     real_t wI;            ///< 虚频率, \f$ \tilde{\omega} =\omega - i \omega_I  \f$ 
-    bool keepAllFreq;     ///< 是否计算所有频点，不论频率多低
     bool calc_upar;       ///< 是否计算位移u的空间导数
     
     pcplxChnlGrid *u;     ///< 不同震源不同阶数的格林函数的Z、R、T分量频谱结果

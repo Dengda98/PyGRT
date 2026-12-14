@@ -850,7 +850,7 @@ static void compute_noise_records(const GRT_MODULE_CTRL *Ctrl, size_t nevent)
         for(size_t start = 0; start < nevent;) {
             size_t end = start + 1;
             real_t depth = sources[start]->depth;
-            while(end < nevent && sources[end]->depth == depth) {
+            while(end < nevent && GRT_SAME_DEPTH(sources[end]->depth, depth)) {
                 ++end;
             }
             for(size_t is = start; is < end; ++is) {

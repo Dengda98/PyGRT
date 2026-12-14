@@ -18,8 +18,7 @@ read -r north east < <(awk -v r="$dist" -v a="$azimuth" \
     'BEGIN { a *= atan2(0, -1) / 180; printf "%.15g %.15g\n", r * cos(a), r * sin(a) }')
 
 for model in layered halfspace; do
-    # 保留全部低频，避免时间积分后的永久位移发生漂移
-    grt greenfn -M$model -D$depsrc/$deprcv -R$dist -N$nt/$dt+a -Gs -OGRN_$model
+    grt greenfn -M$model -D$depsrc/$deprcv -R$dist -N$nt/$dt -Gs -OGRN_$model
     grt syn -GGRN_$model -Ds$depsrc -Dr$deprcv -R$dist -A$azimuth -S$moment -M$strike/$dip/$rake \
         -Dt/0.1/0.1/0.1 -I1 -N -Osyn_$model
 

@@ -15,25 +15,19 @@
 #define GRT_INIT_IDENTITY_2x2_MATRIX {{1, 0}, {0, 1}}  ///< 初始化复数单位阵
 
 /**
- * 计算2x2复矩阵的逆  
+ * 计算2x2复矩阵的逆，行列式为零时报错退出
  * 
  * @param[in]      M        原矩阵
  * @param[out]     invM     逆矩阵
- * 
- * @return    状态代码，是否有除零错误，非0为异常值
  */ 
-inline GCC_ALWAYS_INLINE int grt_cmat2x2_inv(const cplx_t M[2][2], cplx_t invM[2][2]) {
+inline GCC_ALWAYS_INLINE void grt_cmat2x2_inv(const cplx_t M[2][2], cplx_t invM[2][2]) {
     cplx_t M00 = M[0][0];
     cplx_t M01 = M[0][1];
     cplx_t M10 = M[1][0];
     cplx_t M11 = M[1][1];
     cplx_t det = M00*M11 - M01*M10;
-    if ( det == 0.0 ){
-        // fprintf(stderr, "%.5e+%.5ej %.5e+%.5ej \n", creal(M[0][0]), cimag(M[0][0]), creal(M[0][1]), cimag(M[0][1]));
-        // fprintf(stderr, "%.5e+%.5ej %.5e+%.5ej \n", creal(M[1][0]), cimag(M[1][0]), creal(M[1][1]), cimag(M[1][1]));
-        // fprintf(stderr, "matrix2x2 det=0.0, set matrix inv = 0.0.\n");
-        // det = 0.0;
-        return GRT_INVERSE_FAILURE;
+    if(det == 0.0){
+        GRTRaiseError("Cannot invert a singular 2x2 matrix (det = 0).");
     }
     det = 1.0 / det;
 
@@ -41,7 +35,6 @@ inline GCC_ALWAYS_INLINE int grt_cmat2x2_inv(const cplx_t M[2][2], cplx_t invM[2
     invM[0][1] = - M01 * det;
     invM[1][0] = - M10 * det;
     invM[1][1] = M00 * det;
-    return GRT_INVERSE_SUCCESS;
 }
 
 /**

@@ -44,6 +44,10 @@ typedef struct {
     char *modelname; ///< 模型名称，不含路径，由结构体拥有
     size_t nmodarr;  ///< 原始模型层数（未插入震源/台站虚拟层）
     real_t (*modarr)[GRT_MODARR_NCOL];  ///< 原始模型矩阵，每行 Thk/Va/Vb/Rho/Qa/Qb
+    bool hasLiquid;    ///< 是否含有液体层
+    bool isOcean;      ///< 顶部为连续液体层，下方全部为固体层
+    real_t minV;       ///< 所有 P 波和 S 波速度中的最小非零值，单位 km/s
+    real_t maxV;       ///< 所有 P 波和 S 波速度中的最大值，单位 km/s
 } MODEL1D;
 
 
@@ -65,9 +69,6 @@ typedef struct {
     cplx_t *etb;      ///< S 波垂向衰减因子除以 omega，etb^2 = p^2 - sb2
     cplx_t *sa2;      ///< 复 P 波慢度平方
     cplx_t *sb2;      ///< 复 S 波慢度平方，液体中置零
-
-    /* 状态变量，非 0 为异常值 */
-    int stats;
 
     /* 根据震源和台站划分的广义 R/T 系数 */
     RT_MATRIX M_AL;
@@ -215,6 +216,15 @@ void grt_modarr_medium_at_depth(
  */
 void grt_set_mod1d_boundary(MODEL1D *mod1d, GRT_BOUND_TYPE topbound, GRT_BOUND_TYPE botbound);
 
+
+/** 台站是否位于固体的刚性边界上，液体的刚性边界仅约束法向位移 */
+static inline bool grt_is_rigid_receiver(const MODEL1D *mod1d)
+{
+    if(mod1d->isLiquid[mod1d->ircv])  return false;
+
+    return (mod1d->topbound == GRT_BOUND_RIGID && GRT_SAME_DEPTH(mod1d->deprcv, 0.0)) ||
+           (mod1d->botbound == GRT_BOUND_RIGID && GRT_SAME_DEPTH(mod1d->deprcv, mod1d->Dep[mod1d->n-1]));
+}
 
 
 // =====================================================================================================================
