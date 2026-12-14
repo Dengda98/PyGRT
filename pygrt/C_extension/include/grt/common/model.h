@@ -70,9 +70,6 @@ typedef struct {
     cplx_t *sa2;      ///< 复 P 波慢度平方
     cplx_t *sb2;      ///< 复 S 波慢度平方，液体中置零
 
-    /* 状态变量，非 0 为异常值 */
-    int stats;
-
     /* 根据震源和台站划分的广义 R/T 系数 */
     RT_MATRIX M_AL;
     RT_MATRIX M_BL;

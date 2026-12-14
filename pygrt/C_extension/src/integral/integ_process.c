@@ -102,9 +102,6 @@ K_INTEG * grt_wavenumber_integral(
     Kint->kmax = Kproc->kmax;
     if(Kint->applyDCM){
         kerfunc(mstat, Kint->kmax, Kint->QWV_kmax, Kint->calc_upar, Kint->QWVz_kmax);
-        if(mstat->stats == GRT_INVERSE_FAILURE){
-            return Kint;
-        }
     }
 
     // 零波数端点由 DWM 处理，指定 +o0 时也至少走一步
@@ -116,9 +113,6 @@ K_INTEG * grt_wavenumber_integral(
     real_t k = grt_discrete_integ(
         mstat, Kproc->dk, kcut, isFilon ? 0.0 : Kproc->keps, nr, rs,
         Kint, Kproc->fstats, kerfunc);
-    if(mstat->stats == GRT_INVERSE_FAILURE){
-        return Kint;
-    }
 
     // DWM 结束后，剩余区间至少有一个 dk 才继续做 Filon 积分
     bool has_interval = (Kproc->kmax - k) >= Kproc->dk;
@@ -131,10 +125,6 @@ K_INTEG * grt_wavenumber_integral(
         k = grt_sa_filon_integ(
             mstat, k, Kproc->dk, Kproc->sa_tol, Kproc->kmax, nr, rs,
             Kint, Kproc->fstats, kerfunc);
-    }
-
-    if(mstat->stats == GRT_INVERSE_FAILURE){
-        return Kint;
     }
 
     // 显式收敛

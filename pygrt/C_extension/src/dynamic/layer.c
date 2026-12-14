@@ -43,11 +43,10 @@ static inline cplx_t p2_minus_eta_etb(const MODEL1D_STATE *mstat, size_t ia, siz
 
 static inline cplx_t vertical_slowness_difference(cplx_t e1, cplx_t e2, cplx_t s1sq, cplx_t s2sq)
 {
-    cplx_t sum = e1 + e2;
-    return (sum == 0.0) ? e2 - e1 : (s1sq - s2sq)/sum;
+    return (s1sq == s2sq) ? 0.0 : (s1sq - s2sq)/(e1 + e2);
 }
 
-static int __freeBound_R_PSV(const MODEL1D_STATE *mstat, size_t iy, real_t adsgn, cplx_t M[2][2])
+static void __freeBound_R_PSV(const MODEL1D_STATE *mstat, size_t iy, real_t adsgn, cplx_t M[2][2])
 {
     if(!mstat->mod1d->isLiquid[iy]){
         // 固体表面，公式(5.3.10-14)
@@ -69,9 +68,6 @@ static int __freeBound_R_PSV(const MODEL1D_STATE *mstat, size_t iy, real_t adsgn
             Delta = p2*(-p2 + eta*etb + sb2) - sb4_4;
             numer = p2*(p2 + eta*etb - sb2) + sb4_4;
         }
-        if(Delta == 0.0){
-            return GRT_INVERSE_FAILURE;
-        }
         Delta = 1.0 / Delta;
         M[0][0] = numer * Delta;
         M[0][1] = 2.0 * etb * gamma * Delta * p * adsgn;
@@ -83,10 +79,9 @@ static int __freeBound_R_PSV(const MODEL1D_STATE *mstat, size_t iy, real_t adsgn
         M[0][0] = -1.0;
         M[1][1] = M[0][1] = M[1][0] = 0.0;
     }
-    return GRT_INVERSE_SUCCESS;
 }
 
-static int __freeBound_R_SH(bool isLiquid, cplx_t *ML)
+static void __freeBound_R_SH(bool isLiquid, cplx_t *ML)
 {
     if( ! isLiquid){
         // 固体表面
@@ -96,10 +91,9 @@ static int __freeBound_R_SH(bool isLiquid, cplx_t *ML)
         // 液体表面
         *ML = 0.0;
     }
-    return GRT_INVERSE_SUCCESS;
 }
 
-static int __rigidBound_R_PSV(const MODEL1D_STATE *mstat, size_t iy, real_t adsgn, cplx_t M[2][2])
+static void __rigidBound_R_PSV(const MODEL1D_STATE *mstat, size_t iy, real_t adsgn, cplx_t M[2][2])
 {
     if(!mstat->mod1d->isLiquid[iy]){
         // 固体表面
@@ -107,9 +101,6 @@ static int __rigidBound_R_PSV(const MODEL1D_STATE *mstat, size_t iy, real_t adsg
         cplx_t eta = mstat->eta[iy];
         cplx_t etb = mstat->etb[iy];
         cplx_t Delta = large_slowness(p) ? -p2_minus_eta_etb(mstat, iy, iy) : eta*etb - mstat->p2;
-        if(Delta == 0.0){
-            return GRT_INVERSE_FAILURE;
-        }
         Delta = 1.0 / Delta;
         M[0][0] = (eta*etb + mstat->p2) * Delta;
         M[0][1] = 2.0 * etb * Delta * p * adsgn;
@@ -121,10 +112,9 @@ static int __rigidBound_R_PSV(const MODEL1D_STATE *mstat, size_t iy, real_t adsg
         M[0][0] = 1.0;
         M[1][1] = M[0][1] = M[1][0] = 0.0;
     }
-    return GRT_INVERSE_SUCCESS;
 }
 
-static int __rigidBound_R_SH(bool isLiquid, cplx_t *ML)
+static void __rigidBound_R_SH(bool isLiquid, cplx_t *ML)
 {
     if( ! isLiquid){
         // 固体表面
@@ -134,21 +124,19 @@ static int __rigidBound_R_SH(bool isLiquid, cplx_t *ML)
         // 液体表面
         *ML = 0.0;
     }
-    return GRT_INVERSE_SUCCESS;
 }
 
 void grt_topbound_RU_PSV(MODEL1D_STATE *mstat)
 {
     MODEL1D *mod1d = mstat->mod1d;
     if(mod1d->topbound == GRT_BOUND_FREE){
-        mstat->M_top.stats = __freeBound_R_PSV(mstat, 0, 1.0, mstat->M_top.RU);
+        __freeBound_R_PSV(mstat, 0, 1.0, mstat->M_top.RU);
     }
     else if(mod1d->topbound == GRT_BOUND_RIGID){
-        mstat->M_top.stats = __rigidBound_R_PSV(mstat, 0, 1.0, mstat->M_top.RU);
+        __rigidBound_R_PSV(mstat, 0, 1.0, mstat->M_top.RU);
     }
     else if(mod1d->topbound == GRT_BOUND_HALFSPACE){
         memset(mstat->M_top.RU, 0, sizeof(cplx_t)*4);
-        mstat->M_top.stats = GRT_INVERSE_SUCCESS;
     }
     else{
         GRTRaiseError("Wrong execution.");
@@ -161,14 +149,13 @@ void grt_topbound_RU_SH(MODEL1D_STATE *mstat)
     MODEL1D *mod1d = mstat->mod1d;
     bool isLiquid = mod1d->isLiquid[0];
     if(mod1d->topbound == GRT_BOUND_FREE){
-        mstat->M_top.stats = __freeBound_R_SH(isLiquid, &mstat->M_top.RUL);
+        __freeBound_R_SH(isLiquid, &mstat->M_top.RUL);
     }
     else if(mod1d->topbound == GRT_BOUND_RIGID){
-        mstat->M_top.stats = __rigidBound_R_SH(isLiquid, &mstat->M_top.RUL);
+        __rigidBound_R_SH(isLiquid, &mstat->M_top.RUL);
     }
     else if(mod1d->topbound == GRT_BOUND_HALFSPACE){
         mstat->M_top.RUL = 0.0;
-        mstat->M_top.stats = GRT_INVERSE_SUCCESS;
     }
     else{
         GRTRaiseError("Wrong execution.");
@@ -183,10 +170,10 @@ void grt_botbound_RD_PSV(MODEL1D_STATE *mstat)
     cplx_t eta = mstat->eta[nlay-2];
     cplx_t etb = mstat->etb[nlay-2];
     if(mod1d->botbound == GRT_BOUND_FREE){
-        mstat->M_bot.stats = __freeBound_R_PSV(mstat, nlay-2, -1.0, mstat->M_bot.RD);
+        __freeBound_R_PSV(mstat, nlay-2, -1.0, mstat->M_bot.RD);
     }
     else if(mod1d->botbound == GRT_BOUND_RIGID){
-        mstat->M_bot.stats = __rigidBound_R_PSV(mstat, nlay-2, -1.0, mstat->M_bot.RD);
+        __rigidBound_R_PSV(mstat, nlay-2, -1.0, mstat->M_bot.RD);
     }
     else if(mod1d->botbound == GRT_BOUND_HALFSPACE){
         grt_RT_matrix_PSV(mstat, nlay-1, &mstat->M_bot);
@@ -217,10 +204,10 @@ void grt_botbound_RD_SH(MODEL1D_STATE *mstat)
     cplx_t etb = mstat->etb[nlay-2];
     bool isLiquid = mod1d->isLiquid[nlay-2];
     if(mod1d->botbound == GRT_BOUND_FREE){
-        mstat->M_bot.stats = __freeBound_R_SH(isLiquid, &mstat->M_bot.RDL);
+        __freeBound_R_SH(isLiquid, &mstat->M_bot.RDL);
     }
     else if(mod1d->botbound == GRT_BOUND_RIGID){
-        mstat->M_bot.stats = __rigidBound_R_SH(isLiquid, &mstat->M_bot.RDL);
+        __rigidBound_R_SH(isLiquid, &mstat->M_bot.RDL);
     }
     else if(mod1d->botbound == GRT_BOUND_HALFSPACE){
         grt_RT_matrix_SH(mstat, nlay-1, &mstat->M_bot);
@@ -331,10 +318,6 @@ void grt_RT_matrix_ll_PSV(const MODEL1D_STATE *mstat, size_t iy, RT_MATRIX *M)
     MODEL_2LAYS_ATTRIB(mstat->mod1d, real_t, Rho);
 
     cplx_t A = eta1*Rho2 + eta2*Rho1;
-    if(A==0.0){
-        M->stats = GRT_INVERSE_FAILURE;
-        return;
-    }
 
     M->RD[0][0] = (eta1*Rho2 - eta2*Rho1)/A;
     M->RD[0][1] = M->RD[1][0] = M->RD[1][1] = 0.0;
@@ -410,14 +393,9 @@ void grt_RT_matrix_ls_PSV(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX
         sum = a + d;
         b = Rho1*sb2_2*eta2;
     }
-    cplx_t denom = diff + b;
-    if(denom == 0.0){
-        M->stats = GRT_INVERSE_FAILURE;
-        return;
-    }
 
     // 液体在上时的系数，固液互换时只改变转换波符号
-    cplx_t inv = 1.0 / denom;
+    cplx_t inv = 1.0 / (diff + b);
     pRD[0][0] = (diff - b)*inv;
     pRD[0][1] = pRD[1][0] = pRD[1][1] = 0.0;
 
@@ -439,9 +417,6 @@ void grt_RT_mat3x3_ls_PSV(const MODEL1D_STATE *mstat, const size_t iy, cplx_t RT
 {
     RT_MATRIX M = {0};
     grt_RT_matrix_ls_PSV(mstat, iy, &M);
-    if(M.stats == GRT_INVERSE_FAILURE){
-        GRTRaiseError("Singular liquid-solid interface.");
-    }
 
     // 将液体 P、固体 P 和 SV 按固定顺序排列
     const cplx_t (*R)[2], (*Tin)[2], (*Tout)[2];
@@ -568,13 +543,8 @@ void grt_RT_matrix_ss_PSV(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX
             return;
         }
 
-        cplx_t sum = eta1 + eta2;
-        if(sum == 0.0){
-            M->stats = GRT_INVERSE_FAILURE;
-            return;
-        }
         // 用平方差计算 (eta1 - eta2)/(eta1 + eta2)，避免大慢度下相消
-        cplx_t inv = 1.0 / sum;
+        cplx_t inv = 1.0 / (eta1 + eta2);
         M->RD[0][0] = (sa2_2 - sa2_1)*inv*inv;
         M->RU[0][0] = -M->RD[0][0];
         M->TD[0][0] = 2.0*eta1*inv;
@@ -627,12 +597,6 @@ void grt_RT_matrix_ss_PSV(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX
     cplx_t gh4 = 0.25*g*hs;
     cplx_t Delta = pq2*gammaS1*gammaS2 + pqh*(rho21*gammaS1 - gammaS2)
                  + gh4*(rho12*gammaS2 + rho21*gammaS1 - 2.0*p2 - gammaP0);
-
-    if( Delta == 0.0 ){
-        M->stats = GRT_INVERSE_FAILURE;
-        return;
-    } 
-
     Delta = 1.0 / Delta;
 
     cplx_t tmp;
@@ -690,12 +654,7 @@ void grt_RT_matrix_ss_SH(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX 
         z2 *= etb2;
     }
 
-    cplx_t denom = z1 + z2;
-    if(denom == 0.0){
-        M->stats = GRT_INVERSE_FAILURE;
-        return;
-    }
-    cplx_t inv = 1.0 / denom;
+    cplx_t inv = 1.0 / (z1 + z2);
     M->RUL = (z2 - z1) * inv;
     M->RDL = -M->RUL;
     M->TDL = 2.0*z1 * inv;

@@ -163,9 +163,6 @@ typedef double complex cplx_t;
 #define GRT_PTAM_PT_MAX   36         ///< 36， 最后统计波峰波谷的目标数量
 #define GRT_PTAM_WINDOW_SIZE  3      ///< 3，  使用连续点数判断是否为波峰或波谷
 
-#define GRT_INVERSE_SUCCESS   0      ///< 求逆或除法没有遇到除0错误
-#define GRT_INVERSE_FAILURE   -1     ///< 求逆或除法遇到除0错误
-
 #define GRT_GTYPES_MAX   2      ///< 2, 所有震源根据是否使用格林函数导数分为两类
 
 #define GRT_MIN_NK  500    ///< 波数积分最少采样点数；nk 不足时收紧 dk

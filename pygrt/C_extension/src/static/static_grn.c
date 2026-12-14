@@ -135,9 +135,6 @@ void grt_integ_static_grn(
     }
     K_INTEG *Kint = grt_wavenumber_integral(mstat, uniq_nr, uniq_rs, Kproc, calc_upar, grt_static_kernel);
     
-    if(mstat->stats == GRT_INVERSE_FAILURE){
-        GRTRaiseError("Singular static response at k=%.8g.", creal(mstat->k));
-    }
     GRTRaiseInfo("kmax = %.3e, (DWM)nk = %zu, kref = %.3e, ncount = %zu", Kint->kmax, nk, Kproc->k0, ncount);
     cplx_t src_mu = mstat->mu[mod1d->isrc];
     cplx_t fac = Kproc->dk * 1.0/(4.0*PI * src_mu);

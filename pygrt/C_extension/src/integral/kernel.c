@@ -137,21 +137,12 @@ void grt_stable_kernel(MODEL1D_STATE *mstat, cplx_t k, cplxChnlGrid QWV, bool ca
     mstat->omega = omega / ratio;
     grt_kernel_for_waves(mstat, k, aux, calc_uiz, aux_z, KERNEL_PSV_ONLY);
     mstat->omega = omega;
-    if(mstat->stats == GRT_INVERSE_FAILURE){
-        goto FAILURE;
-    }
     grt_static_kernel_for_waves(mstat, k, stat, calc_uiz, stat_z, KERNEL_PSV_ONLY);
-    if(mstat->stats == GRT_INVERSE_FAILURE){
-        goto FAILURE;
-    }
 
     // SH 始终使用目标频率下的动态解，只有过渡区还需要直接计算 P-SV
     bool transition = p < 2.0*p0;
     KERNEL_WAVES waves = transition ? KERNEL_ALL : KERNEL_SH_ONLY;
     grt_kernel_for_waves(mstat, k, QWV, calc_uiz, QWV_uiz, waves);
-    if(mstat->stats == GRT_INVERSE_FAILURE){
-        goto FAILURE;
-    }
 
     // 在 1/|p| 上做五次平滑插值，端点处一、二阶导数均为零
     real_t w = 1.0;
@@ -181,13 +172,5 @@ void grt_stable_kernel(MODEL1D_STATE *mstat, cplx_t k, cplxChnlGrid QWV, bool ca
                 QWV_uiz[im][c] = w*(a*stat_z[im][c] + b*aux_z[im][c]) + (1.0 - w)*QWV_uiz[im][c];
             }
         }
-    }
-    return;
-
-    FAILURE:
-    grt_update_mod1d_state_k(mstat, k);
-    memset(QWV, 0, sizeof(cplxChnlGrid));
-    if(calc_uiz){
-        memset(QWV_uiz, 0, sizeof(cplxChnlGrid));
     }
 }

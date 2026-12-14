@@ -109,9 +109,6 @@ real_t grt_discrete_integ(
         k = ik*dk;
 
         kerfunc(mstat, k, K->QWV, K->calc_upar, K->QWVz);
-        if(mstat->stats == GRT_INVERSE_FAILURE){
-            goto BEFORE_RETURN;
-        }
 
         if(fstats != NULL && fstats[0] != NULL){
             grt_write_stats(fstats[0], k, K->calc_upar ? K->QWVz : K->QWV);
@@ -177,7 +174,6 @@ real_t grt_discrete_integ(
         }
     }
 
-    BEFORE_RETURN:
     GRT_SAFE_FREE_PTR(done);
     return k;
 }

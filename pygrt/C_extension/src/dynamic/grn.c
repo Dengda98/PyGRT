@@ -83,9 +83,6 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
     // 进度条变量 
     int progress=0;
 
-    // 记录每个频率的计算中是否有除0错误
-    int *freq_invstats = GRT_SAFE_CALLOC(grn->nf2 + 1, sizeof(int));
-
     mod1d->omgref = PI2*grn->freqs[grn->nf2];
     // 只算零频格点时用复频率的模作参考，避免对数衰减律除以零
     if(mod1d->omgref == 0.0){
@@ -100,29 +97,13 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
         GRTRaiseInfo("Manually set the %s.", GRT_EXPLAIN_CVGMETHOD(Kproc->cvgmet));
     }
 
-    // 含液体模型仍默认跳过极低频点，可通过 +a 保留
-    size_t nf1_valid = grn->nf1;
-    if(mod1d->hasLiquid && !grn->keepAllFreq){
-        while(nf1_valid <= grn->nf2){
-            cplx_t omega = grn->freqs[nf1_valid]*PI2 - grn->wI*I;
-            if(fabs(omega) >= 0.1)  break;
-
-            if(print_log){
-                GRTRaiseWarning("Skip low frequency (iw=%zu, freq=%.5e).",
-                    nf1_valid, grn->freqs[nf1_valid]);
-            }
-            ++nf1_valid;
-        }
-    }
-    if(nf1_valid > grn->nf2)  GRTRaiseError("NO VALID FREQUENCIES.");
-
     // 实际计算的频点数
-    size_t nf_valid = grn->nf2 - nf1_valid + 1;
+    size_t nf_band = grn->nf2 - grn->nf1 + 1;
 
     // 频率omega循环
     // schedule语句可以动态调度任务，最大程度地使用计算资源
     #pragma omp parallel for schedule(guided) default(shared) 
-    for(size_t iw = nf1_valid; iw <= grn->nf2; ++iw){
+    for(size_t iw = grn->nf1; iw <= grn->nf2; ++iw){
         real_t w = grn->freqs[iw]*PI2;     // 实频率
         cplx_t omega = w - grn->wI*I; // 复数频率 omega = w - i*wI
 
@@ -134,9 +115,6 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
 
         // 将 omega 计入模型结构体
         grt_update_mod1d_state_omega(local_mstat, omega, false);
-
-        // 计算核函数过程中是否有遇到除零错误
-        freq_invstats[iw]=GRT_INVERSE_SUCCESS;
 
         // 如果深度一致，必须使用收敛算法
         if(local_Kproc->cvgmet == K_INTEG_CONVERG_AUTO && GRT_SAME_DEPTH(mod1d->depsrc, mod1d->deprcv)){
@@ -183,15 +161,12 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
         K_INTEG *Kint = grt_wavenumber_integral(local_mstat, grn->nr, grn->rs, local_Kproc, grn->calc_upar, grt_stable_kernel);
 
         // 记录到格林函数结构体内
-        // 如果计算核函数过程中存在除零错误，则放弃该频率【通常在大震中距的低频段】
         recordin_GRN(iw, grn->nr, coef, Kint->sumJ, grn->u);
         if(grn->calc_upar){
             recordin_GRN(iw, grn->nr, coef, Kint->sumJz, grn->uiz);
             recordin_GRN(iw, grn->nr, coef, Kint->sumJr, grn->uir);
         }
         // ===================================================================================
-
-        freq_invstats[iw] = local_mstat->stats;
 
         if(needfstats)  grt_KPROC_destroy_fstats(grn->nr, local_Kproc);
 
@@ -214,7 +189,7 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
                     GRTRaiseWarning("iw=%zu, freq=%.3e: kmax reaches kmax_ref, apply %s.",
                         iw, w/PI2, GRT_EXPLAIN_CVGMETHOD(local_Kproc->cvgmet));
                 }
-                grt_printprogressBar("Computing Green Functions: ", progress*100/nf_valid);
+                grt_printprogressBar("Computing Green Functions: ", progress*100/nf_band);
             }
         } 
         
@@ -222,14 +197,6 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
         grt_free_K_INTEG(Kint);
 
     } // END omega loop
-
-    // 打印 freq_invstats
-    for(size_t iw = grn->nf1; iw <= grn->nf2; ++iw){
-        if(print_log && freq_invstats[iw]==GRT_INVERSE_FAILURE){
-            GRTRaiseWarning("iw=%zu, freq=%e(Hz), meet Zero Divison Error, results are filled with 0.\n", iw, grn->freqs[iw]);
-        }
-    }
-    GRT_SAFE_FREE_PTR(freq_invstats);
 
     // 程序运行结束时间
     struct timeval end_t;

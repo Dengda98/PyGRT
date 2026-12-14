@@ -71,9 +71,6 @@ real_t grt_linear_filon_integ(
         // 左端点沿用 DWM 末点
         if(ik > 0){
             kerfunc(mstat, k, K->QWV, K->calc_upar, K->QWVz);
-            if(mstat->stats == GRT_INVERSE_FAILURE){
-                goto BEFORE_RETURN;
-            }
             if(fstats != NULL && fstats[0] != NULL){
                 grt_write_stats(fstats[0], k, K->calc_upar ? K->QWVz : K->QWV);
             }
@@ -115,7 +112,6 @@ real_t grt_linear_filon_integ(
         }
     }
 
-    BEFORE_RETURN:
     grt_free_K_INTEG(K2);
 
     GRT_SAFE_FREE_PTR(done);

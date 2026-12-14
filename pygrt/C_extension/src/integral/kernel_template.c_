@@ -45,7 +45,6 @@ static void CONCAT_PREFIX(GRT_matrix_for_waves)(MODEL1D_STATE *mstat, const cplx
 {
     const bool calc_psv = (waves != KERNEL_SH_ONLY);
     const bool calc_sh = (waves != KERNEL_PSV_ONLY);
-    mstat->stats = GRT_INVERSE_SUCCESS;
     #ifdef __DYNAMIC_KERNEL__
     grt_update_mod1d_state_k(mstat, k);
     #else
@@ -100,9 +99,6 @@ static void CONCAT_PREFIX(GRT_matrix_for_waves)(MODEL1D_STATE *mstat, const cplx
         if(calc_sh){
             CONCAT_PREFIX(RT_matrix_SH)(mstat, iy, &M);
         }
-        if(M.stats == GRT_INVERSE_FAILURE){
-            goto FAILURE;
-        }
         // 仅计算动态 SH 时，无需计算 P 波的传播因子
         #ifdef __DYNAMIC_KERNEL__
         if(waves == KERNEL_SH_ONLY){
@@ -130,53 +126,28 @@ static void CONCAT_PREFIX(GRT_matrix_for_waves)(MODEL1D_STATE *mstat, const cplx
             *layer = M;
         } else {
             recursion[waves].RT(layer, &M, layer);
-            if(layer->stats == GRT_INVERSE_FAILURE){
-                goto FAILURE;
-            }
         }
     }
 
     // 递推 RU_FA
     if(calc_psv){
         CONCAT_PREFIX(topbound_RU_PSV)(mstat);
-        if(M_top->stats == GRT_INVERSE_FAILURE){
-            goto FAILURE;
-        }
     }
     if(calc_sh){
         CONCAT_PREFIX(topbound_RU_SH)(mstat);
-        if(M_top->stats == GRT_INVERSE_FAILURE){
-            goto FAILURE;
-        }
     }
     recursion[waves].RU(M_top, M_FA, M_FA);
-    if(M_FA->stats == GRT_INVERSE_FAILURE){
-        goto FAILURE;
-    }
 
     // 递推 RD_BL，震源或台站的虚拟层成为底层时，只能是半无限空间
     if(imax + 1 < nlay){
         if(calc_psv){
             CONCAT_PREFIX(botbound_RD_PSV)(mstat);
-            if(M_bot->stats == GRT_INVERSE_FAILURE){
-                goto FAILURE;
-            }
         }
         if(calc_sh){
             CONCAT_PREFIX(botbound_RD_SH)(mstat);
-            if(M_bot->stats == GRT_INVERSE_FAILURE){
-                goto FAILURE;
-            }
         }
         recursion[waves].RD(M_BL, M_bot, M_BL);
-        if(M_BL->stats == GRT_INVERSE_FAILURE){
-            goto FAILURE;
-        }
     }
-    return;
-
-    FAILURE:
-    mstat->stats = GRT_INVERSE_FAILURE;
 }
 
 
@@ -188,21 +159,14 @@ static void CONCAT_PREFIX(build_QWV_for_waves)(
     if(calc_uiz){
         memset(QWV_uiz, 0, sizeof(cplxChnlGrid));
     }
-    if(mstat->stats == GRT_INVERSE_FAILURE){
-        return;
-    }
 
     MODEL1D *mod1d = mstat->mod1d;
     bool ircvup = mod1d->ircvup;
     RT_MATRIX *M = ircvup ? &mstat->M_FB : &mstat->M_AL;
-    M->stats = GRT_INVERSE_SUCCESS;
     if(ircvup){
         recursion[waves].RU(&mstat->M_FA, &mstat->M_RS, M);
     } else {
         recursion[waves].RD(&mstat->M_RS, &mstat->M_BL, M);
-    }
-    if(M->stats == GRT_INVERSE_FAILURE){
-        goto FAILURE;
     }
 
     // 公式(5.7.12-13,26-27)，位移和深度导数共用震源处的多次反射和透射项
@@ -212,18 +176,6 @@ static void CONCAT_PREFIX(build_QWV_for_waves)(
     }
     if(waves != KERNEL_PSV_ONLY){
         CONCAT_PREFIX(source_coef_SH)(mstat, coefD, coefU);
-    }
-
-    // 先检查 SH 多次反射的分母，若求逆失败则所有分量保持为零
-    cplx_t RL = 0.0, TL = 0.0;
-    if(waves != KERNEL_PSV_ONLY){
-        RL = ircvup ? mstat->M_BL.RDL : mstat->M_FA.RUL;
-        cplx_t RL_rcv = ircvup ? M->RUL : M->RDL;
-        cplx_t denom = 1.0 - RL*RL_rcv;
-        if(denom == 0.0){
-            goto FAILURE;
-        }
-        TL = M->invTL / denom;
     }
 
     if(waves != KERNEL_SH_ONLY){
@@ -238,10 +190,7 @@ static void CONCAT_PREFIX(build_QWV_for_waves)(
         cplx_t inv[2][2], T[2][2], RT[2][2];
         grt_cmat2x2_mul(R, R_rcv, inv);
         grt_cmat2x2_one_sub(inv);
-        M->stats = grt_cmat2x2_inv(inv, inv);
-        if(M->stats == GRT_INVERSE_FAILURE){
-            goto FAILURE;
-        }
+        grt_cmat2x2_inv(inv, inv);
         grt_cmat2x2_mul(M->invT, inv, T);
 
         CONCAT_PREFIX(wave2qwv_REV_PSV)(mstat);
@@ -255,6 +204,9 @@ static void CONCAT_PREFIX(build_QWV_for_waves)(
     }
 
     if(waves != KERNEL_PSV_ONLY){
+        cplx_t RL = ircvup ? mstat->M_BL.RDL : mstat->M_FA.RUL;
+        cplx_t RL_rcv = ircvup ? M->RUL : M->RDL;
+        cplx_t TL = M->invTL / (1.0 - RL*RL_rcv);
         CONCAT_PREFIX(wave2qwv_REV_SH)(mstat);
         grt_construct_v(ircvup, mstat->R_EVL*TL, RL, coefD, coefU, QWV);
         if(calc_uiz){
@@ -278,10 +230,6 @@ static void CONCAT_PREFIX(build_QWV_for_waves)(
             }
         }
     }
-    return;
-
-    FAILURE:
-    mstat->stats = GRT_INVERSE_FAILURE;
 }
 
 

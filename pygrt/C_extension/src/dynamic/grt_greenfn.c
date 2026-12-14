@@ -61,7 +61,6 @@ typedef struct {
         real_t dt;
         real_t zeta;  ///< 虚频率系数， w <- w - zeta*PI/T * 1j
         size_t upsample_n;  ///< 升采样倍数
-        bool keepAllFreq;    ///< 含液体时也保留极低频点
         bool skipImagComps;  ///< 跳过虚频率的补偿
     } N;
     /** 输出目录 */
@@ -222,7 +221,7 @@ printf("\n"
 "Usage:\n"
 "----------------------------------------------------------------\n"
 "    grt greenfn -M<model> (-D<depsrc>/<deprcv> | -Ds<source> -Dr<receiver>) \n"
-"        -N<nt>/<dt>[+w<zeta>][+n<fac>][+a][+f] \n"
+"        -N<nt>/<dt>[+w<zeta>][+n<fac>][+f]\n"
 "        -R<r1>,<r2>[,...]|<r1>/<r2>/<dr>|<file>\n"
 "        -O<outdir>     [-H<f1>/<f2>] \n"
 "        [-L<length>] [-C[d|p|n]] [-E[p]<t0>[/<v0>]] \n" 
@@ -260,7 +259,7 @@ printf("\n"
 "                 Receiver depth list (km), same syntax as -Ds.\n"
 "                 Must be paired with -Ds.\n"
 "\n"
-"    -N<nt>/<dt>[+w<zeta>][+n<fac>][+a][+f] \n"
+"    -N<nt>/<dt>[+w<zeta>][+n<fac>][+f]\n"
 "                 <nt>:   number of points. (NOT requires 2^n).\n"
 "                 <dt>:   time interval (secs). \n"
 "                 +w<zeta>: define the coefficient of imaginary \n"
@@ -270,9 +269,6 @@ printf("\n"
 "                           i.e.  nt <-- nt * <fac>\n"
 "                                 dt <-- dt / <fac>\n"
 "                           and calculated frequencies stay unchanged.\n"
-"                 +a:       Keep low frequencies in models with fluids\n"
-"                           (by default skip |omega| < 0.1 rad/s).\n"
-"                           Solid models always keep the selected band.\n"
 "                 +f:       skip the amplitude compensation from \n"
 "                           imaginary frequency.\n"
 "\n"
@@ -471,7 +467,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                 }
                 break;
 
-            // 点数,采样间隔,虚频率 -Nnt/dt[+w<zeta>][+n<scale>][+a][+f]
+            // 点数,采样间隔,虚频率 -Nnt/dt[+w<zeta>][+n<scale>][+f]
             case 'N':
                 Ctrl->N.active = true;
                 {
@@ -504,10 +500,6 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                                 if(Ctrl->N.zeta <= 0.0){
                                     GRTBadOptionError(N, "+%s need positive float, but get (%lf).", token, Ctrl->N.zeta);
                                 }
-                                break;
-
-                            case 'a':
-                                Ctrl->N.keepAllFreq = true;
                                 break;
 
                             case 'f':
@@ -838,7 +830,7 @@ static void prepare_greenfn_output(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
 static void prepare_grn_spec(
     MODEL1D *mod1d,
     size_t nr, real_t *rs,
-    size_t nt, real_t dt, real_t zeta, bool keepAllFreq,
+    size_t nt, real_t dt, real_t zeta,
     real_t freq1, real_t freq2,
     real_t Length,
     real_t filonLength, real_t safilonTol, real_t filonCut,
@@ -940,7 +932,6 @@ static void prepare_grn_spec(
     grn->nr = nr;
     grn->rs = rs;
     grn->wI = wI;
-    grn->keepAllFreq = keepAllFreq;
     grn->calc_upar = calc_upar;
 }
 
@@ -961,7 +952,7 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
     prepare_grn_spec(
         mod1d,
         Ctrl->R.nr, Ctrl->R.rs,
-        Ctrl->N.nt, Ctrl->N.dt, Ctrl->N.zeta, Ctrl->N.keepAllFreq,
+        Ctrl->N.nt, Ctrl->N.dt, Ctrl->N.zeta,
         Ctrl->H.freq1, Ctrl->H.freq2,
         Ctrl->L.Length,
         Ctrl->L.FIM.Length, Ctrl->L.SAFIM.tol, Ctrl->L.kcut,

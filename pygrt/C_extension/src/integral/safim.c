@@ -280,9 +280,6 @@ real_t grt_sa_filon_integ(
     }
     for(int i = 1; i < 3; ++i){
         kerfunc(mstat, Kitv.k3[i], Kitv.F3[i], K->calc_upar, Kitv.Fz3[i]);
-        if(mstat->stats == GRT_INVERSE_FAILURE){
-            goto BEFORE_RETURN;
-        }
     }
 
     // 每个新采样点只更新一次幅值上限，力源和矩源分别统计
@@ -326,9 +323,6 @@ real_t grt_sa_filon_integ(
                 memcpy(child->Fz3[2], Kitv.Fz3[i+1], sizeof(cplxChnlGrid));
             }
             kerfunc(mstat, child->k3[1], child->F3[1], K->calc_upar, child->Fz3[1]);
-            if(mstat->stats == GRT_INVERSE_FAILURE){
-                goto BEFORE_RETURN;
-            }
             get_maxabsQWV(child->F3[1], maxabsQWV);
             if(K->calc_upar){
                 get_maxabsQWV(child->Fz3[1], maxabsQWV_uiz);
@@ -382,7 +376,6 @@ real_t grt_sa_filon_integ(
         }
     } // END sampling
 
-    BEFORE_RETURN:
     GRT_SAFE_FREE_PTR(stack.data);
     return Kitv.k3[2];
 }

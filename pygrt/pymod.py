@@ -831,7 +831,6 @@ class PyModel1D:
         upsampling_n: int = 1,
         freqband: Sequence[float] = (-1.0, -1.0),
         zeta: float = 0.8,
-        keepAllFreq: bool = False,
         vmin_ref: float = 0.0,
         keps: float = -1.0,
         ampk: float = 2.0,
@@ -874,9 +873,6 @@ class PyModel1D:
         :param    zeta:              Coefficient defining the imaginary angular frequency,
                                      :math:`\tilde{\omega} = \omega - j w_I`,
                                      where :math:`w_I = \zeta\pi/T` and :math:`T=nt\,dt`.
-        :param    keepAllFreq:       Keep frequencies with :math:`|\tilde{\omega}| < 0.1` rad/s
-                                     in models with fluid layers. Solid models always
-                                     retain the entire selected frequency band.
         :param    vmin_ref:          Minimum reference velocity in km/s. ``0.0`` means the
                                      minimum model velocity, limited to 0.1 km/s.
         :param    keps:              Automatic convergence condition. See Yao and Harkrider
@@ -957,8 +953,6 @@ class PyModel1D:
         })
 
         # Build the -N option.
-        if keepAllFreq:
-            command["N"] += "+a"
         if skipImagComps:
             command["N"] += "+f"
 
@@ -1043,7 +1037,6 @@ class PyModel1D:
         idx: Optional[int] = None,
         zeta: float = 0.8,
         upsampling_n: int = 1,
-        keepAllFreq: bool = False,
         skipImagComps: bool = False,
         alp: float = 1.0,
         delay: float = 0.0,
@@ -1074,7 +1067,6 @@ class PyModel1D:
                                      halfspace.
         :param    zeta:              Virtual-frequency coefficient in ``-N``.
         :param    upsampling_n:      Time-domain upsampling factor in ``-N``.
-        :param    keepAllFreq:       If true, append ``+a`` to ``-N``.
         :param    skipImagComps:     If true, append ``+f`` to ``-N`` and skip
                                      virtual-frequency compensation.
         :param    alp:               Gaussian low-pass filter parameter.
@@ -1145,8 +1137,6 @@ class PyModel1D:
             command["I"] = f"-I{inca_option}"
 
         n_option = f"-N{nt}/{format_float(dt)}+w{format_float(zeta)}+n{upsampling_n}"
-        if keepAllFreq:
-            n_option += "+a"
         if skipImagComps:
             n_option += "+f"
 

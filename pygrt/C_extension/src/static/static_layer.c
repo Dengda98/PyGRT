@@ -34,7 +34,7 @@ static void liquid_boundary(GRT_BOUND_TYPE bound, cplx_t R[2][2])
 }
 
 
-static int __freeBound_R_PSV(real_t d, real_t k, cplx_t delta1, cplx_t M[2][2])
+static void __freeBound_R_PSV(real_t d, real_t k, cplx_t delta1, cplx_t M[2][2])
 {
     if(d <= 0.0){
         // 公式(8.4.12)
@@ -46,16 +46,14 @@ static int __freeBound_R_PSV(real_t d, real_t k, cplx_t delta1, cplx_t M[2][2])
         M[0][1] = delta1 * (-4.0*d*d*k*k - 1.0);
         M[1][0] = -1.0/delta1;
     }
-    return GRT_INVERSE_SUCCESS;
 }
 
-static int __freeBound_R_SH(cplx_t *ML)
+static void __freeBound_R_SH(cplx_t *ML)
 {
     *ML = 1.0;
-    return GRT_INVERSE_SUCCESS;
 }
 
-static int __rigidBound_R_PSV(real_t d, real_t k, cplx_t delta1, cplx_t M[2][2])
+static void __rigidBound_R_PSV(real_t d, real_t k, cplx_t delta1, cplx_t M[2][2])
 {
     if(d <= 0.0){
         M[0][0] = M[1][1] = 0.0;
@@ -65,13 +63,11 @@ static int __rigidBound_R_PSV(real_t d, real_t k, cplx_t delta1, cplx_t M[2][2])
         M[0][1] = (4.0*GRT_SQUARE(delta1*d*k) + 1.0);
         M[1][0] = 1.0;
     }
-    return GRT_INVERSE_SUCCESS;
 }
 
-static int __rigidBound_R_SH(cplx_t *ML)
+static void __rigidBound_R_SH(cplx_t *ML)
 {
     *ML = -1.0;
-    return GRT_INVERSE_SUCCESS;
 }
 
 void grt_static_topbound_RU_PSV(MODEL1D_STATE *mstat)
@@ -83,14 +79,13 @@ void grt_static_topbound_RU_PSV(MODEL1D_STATE *mstat)
         liquid_boundary(mod1d->topbound, mstat->M_top.RU);
     }
     else if(mod1d->topbound == GRT_BOUND_FREE){
-        mstat->M_top.stats = __freeBound_R_PSV(0.0, k, delta, mstat->M_top.RU);
+        __freeBound_R_PSV(0.0, k, delta, mstat->M_top.RU);
     }
     else if(mod1d->topbound == GRT_BOUND_RIGID){
-        mstat->M_top.stats = __rigidBound_R_PSV(0.0, k, delta, mstat->M_top.RU);
+        __rigidBound_R_PSV(0.0, k, delta, mstat->M_top.RU);
     }
     else if(mod1d->topbound == GRT_BOUND_HALFSPACE){
         memset(mstat->M_top.RU, 0, sizeof(cplx_t)*4);
-        mstat->M_top.stats = GRT_INVERSE_SUCCESS;
     }
     else{
         GRTRaiseError("Wrong execution.");
@@ -105,14 +100,13 @@ void grt_static_topbound_RU_SH(MODEL1D_STATE *mstat)
         mstat->M_top.RUL = 0.0;
     }
     else if(mod1d->topbound == GRT_BOUND_FREE){
-        mstat->M_top.stats = __freeBound_R_SH(&mstat->M_top.RUL);
+        __freeBound_R_SH(&mstat->M_top.RUL);
     }
     else if(mod1d->topbound == GRT_BOUND_RIGID){
-        mstat->M_top.stats = __rigidBound_R_SH(&mstat->M_top.RUL);
+        __rigidBound_R_SH(&mstat->M_top.RUL);
     }
     else if(mod1d->topbound == GRT_BOUND_HALFSPACE){
         mstat->M_top.RUL = 0.0;
-        mstat->M_top.stats = GRT_INVERSE_SUCCESS;
     }
     else{
         GRTRaiseError("Wrong execution.");
@@ -131,10 +125,10 @@ void grt_static_botbound_RD_PSV(MODEL1D_STATE *mstat)
         liquid_boundary(mod1d->botbound, mstat->M_bot.RD);
     }
     else if(mod1d->botbound == GRT_BOUND_FREE){
-        mstat->M_bot.stats = __freeBound_R_PSV(thk, k, delta, mstat->M_bot.RD);
+        __freeBound_R_PSV(thk, k, delta, mstat->M_bot.RD);
     }
     else if(mod1d->botbound == GRT_BOUND_RIGID){
-        mstat->M_bot.stats = __rigidBound_R_PSV(thk, k, delta, mstat->M_bot.RD);
+        __rigidBound_R_PSV(thk, k, delta, mstat->M_bot.RD);
     }
     else if(mod1d->botbound == GRT_BOUND_HALFSPACE){
         grt_static_RT_matrix_PSV(mstat, nlay-1, &mstat->M_bot);
@@ -162,10 +156,10 @@ void grt_static_botbound_RD_SH(MODEL1D_STATE *mstat)
         mstat->M_bot.RDL = 0.0;
     }
     else if(mod1d->botbound == GRT_BOUND_FREE){
-        mstat->M_bot.stats = __freeBound_R_SH(&mstat->M_bot.RDL);
+        __freeBound_R_SH(&mstat->M_bot.RDL);
     }
     else if(mod1d->botbound == GRT_BOUND_RIGID){
-        mstat->M_bot.stats = __rigidBound_R_SH(&mstat->M_bot.RDL);
+        __rigidBound_R_SH(&mstat->M_bot.RDL);
     }
     else if(mod1d->botbound == GRT_BOUND_HALFSPACE){
         grt_static_RT_matrix_SH(mstat, nlay-1, &mstat->M_bot);
