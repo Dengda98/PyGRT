@@ -86,7 +86,7 @@ def _write_output(output: str, stream) -> None:
 def _write_warnings(stdout: str) -> None:
     """Forward warning lines from captured ``grt`` stdout."""
     for line in stdout.splitlines(keepends=True):
-        if "[WARNING]" in line:
+        if "[WARN]" in line:
             _write_output(line, sys.stdout)
 
 

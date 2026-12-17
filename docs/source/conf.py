@@ -189,6 +189,8 @@ rst_epilog = f"""
 .. |ars2026p| replace:: :ref:`Zhu et al. (2026) <reference>`
 .. |buchen1996| replace:: :ref:`Buchen and Ben-Hador, 1996 <reference>`
 .. |buchen1996p| replace:: :ref:`Buchen and Ben-Hador (1996) <reference>`
+.. |hisada1995| replace:: :ref:`Hisada, 1995 <reference>`
+.. |hisada1995p| replace:: :ref:`Hisada (1995) <reference>`
 
 .. |NetCDF| replace:: `NetCDF <https://zh.wikipedia.org/wiki/NetCDF>`__
 .. |FFTW| replace:: `FFTW <https://www.fftw.org/>`__

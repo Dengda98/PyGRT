@@ -58,7 +58,11 @@ depsrc = 0.0
 deprcv = 0.0
 pymod = pygrt.PyModel1D(grn="GRN", modelpath="milrow")
 
-pymod.greenfn(depsrc=depsrc, deprcv=deprcv, dists=dists, nt=500, dt=0.02, converg_method='none', statsidxs=[50,100])
+# 为展示积分值的振荡，取较小的波数积分上限
+pymod.greenfn(
+    depsrc=depsrc, deprcv=deprcv, dists=dists, nt=500, dt=0.02,
+    converg_method='none', k0=1, ampk=1.2, use_kmax_ref=True, statsidxs=[50,100],
+)
 
 statsdir = f"GRN_grtstats/milrow_{format_float(depsrc)}_{format_float(deprcv)}"
 statsdata = pygrt.io.read_statsfile(f"{statsdir}/K_0050_*")

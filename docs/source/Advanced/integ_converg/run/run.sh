@@ -22,8 +22,8 @@ echo "..." >> stats_head
 
 # -------------------------------------------------------------------
 # BEGIN DEPSRC 0.0 DGRN
-# 使用 -Cn 禁用任何收敛算法
-grt greenfn -Mmilrow -D0/0 -N500/0.02 -OGRN -R5,8,10 -Cn -S50,100
+# 使用 -Cn 禁用收敛算法，取较小的波数积分上限以展示积分值的振荡
+grt greenfn -Mmilrow -D0/0 -N500/0.02 -OGRN -R5,8,10 -Cn -K+k1+f+s1.2 -S50,100
 grt ker2asc GRN_grtstats/milrow_0_0/K_0050_5.00000e+00 > stats
 # 绘制图像部分见Python
 # END DEPSRC 0.0 DGRN

@@ -11,7 +11,6 @@
 
 // 一些变量的非零默认值
 #define GRT_GREENFN_K_K0         50.0
-#define GRT_GREENFN_L_LENGTH     15.0
 
 
 /** 该子模块的参数控制结构体 */
@@ -51,17 +50,16 @@ typedef struct {
             real_t tol;
         } SAFIM;
     } L;
-    /** 波数积分收敛方法 */
+    /** 波数积分收敛算法 */
     struct {
         bool active;
-        K_INTEG_CONVERG_METHOD convmet;
+        GRT_CONVERG_MASK mask;  ///< -C 指定的收敛方法
     } C;
     /** 波数积分上限 */
     struct {
         bool active;
-        real_t keps;
         real_t k0;
-        bool use_kmax_ref;
+        bool use_kmax_ref;  ///< 直接使用参考上限
     } K;
     /** 波数积分过程的核函数文件 */
     struct {
@@ -135,8 +133,8 @@ printf("\n"
 "           (-D<depsrc>/<deprcv> | -Ds<source> -Dr<receiver>) \n"
 "           [-X<x1>/<x2>/<dx>] [-Y<y1>/<y2>/<dy>] \n"
 "           [-R<r1>,<r2>[,...]|<r1>/<r2>/<dr>|<file>]\n" 
-"           [-L<length>]   [-C[d|p|n]]  [-Bf|F|r|R|h|H] \n"
-"           [-K[+k<k0>][+f][+e<keps>]] [-S]  [-e]\n"
+"           [-L<length>]   [-C<method>[,...]]  [-Bf|F|r|R|h|H] \n"
+"           [-K[+k<k0>][+f]] [-S]  [-e]\n"
 "\n"
 "    Output is always one nc file with dims\n"
 "    [depsrc][deprcv][north][east] (even if each depth size is 1).\n"
@@ -220,11 +218,16 @@ printf("\n"
 "                 + +o<offset> switches from DWM to Filon at <offset>/rmax.\n"
 "                   Default: %.0f.\n", GRT_GREENFN_L_OFFSET); printf(
 "\n"
-"    -Cd|p|n      Set global convergence method.\n"
-"                 + d: Direct Convergence Method (DCM).\n"
-"                 + p: Peak-Trough Averaging Method (PTAM).\n"
-"                 + n: None.\n"
-"                 DCM may still be applied internally when needed.\n"
+"    -C<method>[,...]   Select convergence methods (default: -Cs1,d).\n"
+"                 Semi-analytical methods\n"
+"                   s1      Local paths based on static solutions (Hisada, 1995).\n"
+"                 Numerical methods\n"
+"                   d       Direct Convergence Method (DCM).\n"
+"                   p       Peak-Trough Averaging Method (PTAM).\n"
+"                 The numerical methods d and p are mutually exclusive.\n"
+"                 Use any method alone or pair one from each group in either\n"
+"                 order, separated by a comma, e.g. -Cs1,p or -Cd,s1.\n"
+"                 Use -Cn alone to disable all methods.\n"
 "\n"
 "    -Bf|F|r|R|h|H\n"
 "                 Boundary condition of top layer (lowercase) and\n"
@@ -233,24 +236,15 @@ printf("\n"
 "                 r|R: Rigid boundary.\n"
 "                 h|H: Halfspace.\n"
 "\n"
-"    -K[+k<k0>][+f][+e<keps>]\n"
-"                 Define the reference upper bound of wavenumber integration\n"
-"                 kmax_ref = <k0> * PI / hs, where hs = max(fabs(depsrc-deprcv), %.1f).\n", GRT_MIN_DEPTH_GAP_SRC_RCV); printf(
-"                 <k0>:   positive coefficient, default is %.1f.\n", GRT_GREENFN_K_K0); printf(
-"                         The program searches kmax in [dk, kmax_ref] based on\n"
-"                         kernel amplitude. If the search reaches kmax_ref without\n"
-"                         convergence, or source and receiver are at the same depth,\n"
-"                         DCM will be applied (in Auto mode).\n"
-"                         +f uses kmax_ref without an amplitude search.\n"
-"                 <keps>: a threshold for break wavenumber \n"
-"                         integration in advance. See \n"
-"                         (Yao and Harkrider, 1983) for details.\n"
-"                         Default 0.0 not use.\n"
+"    -K[+k<k0>][+f]\n"
+"                 Reference upper bound for wavenumber integration\n"
+"                 kmax_ref = <k0> * PI / hs, where hs = max(abs(depsrc-deprcv), %.1f).\n", GRT_MIN_DEPTH_GAP_SRC_RCV); printf(
+"                 <k0>    Positive coefficient (default: %.1f).\n", GRT_GREENFN_K_K0); printf(
+"                 +f      Use kmax_ref directly without searching.\n"
 "\n"
 "    -S           Save original kernels in \"K\" and any modified kernels\n"
 "                 in \"mK\" in the same directory under \"stgrtstats/\".\n"
-"                 Only available for a single source/receiver depth;\n"
-"                 ignored when either depth has multiple values.\n"
+"                 Unavailable for multiple depths or analytical solutions.\n"
 "\n"
 "    -e           Compute the spatial derivatives, ui_z and ui_r,\n"
 "                 of displacement u. In columns, prefix \"r\" means \n"
@@ -278,6 +272,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     Ctrl->B.topbound = GRT_BOUND_FREE;
     Ctrl->B.botbound = GRT_BOUND_HALFSPACE;
 
+    Ctrl->C.mask = GRT_CONVERG_MASK_DEFAULT;
     Ctrl->K.k0 = GRT_GREENFN_K_K0;
     Ctrl->L.kcut = GRT_GREENFN_L_OFFSET;
 
@@ -389,29 +384,13 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                 }
                 break;
 
-            // 波数积分收敛方法  -Cd|p|n
+            // 波数积分收敛算法 -C<method>[,...]
             case 'C':
                 Ctrl->C.active = true;
-                if(strlen(optarg) == 0){
-                    GRTBadOptionError(C, "");
-                }
-                switch (optarg[0]){
-                    case 'p':
-                        Ctrl->C.convmet = K_INTEG_CONVERG_PTAM;
-                        break;
-                    case 'd':
-                        Ctrl->C.convmet = K_INTEG_CONVERG_DCM;
-                        break;
-                    case 'n':
-                        Ctrl->C.convmet = K_INTEG_CONVERG_REFUSE;
-                        break;
-                    default:
-                        GRTBadOptionError(C, "-C+%s is not supported.", optarg);
-                        break;
-                }
+                Ctrl->C.mask = grt_converg_parse(optarg);
                 break;
 
-            // 波数积分相关变量 -K[+k<k0>][+f][+e<keps>]
+            // 波数积分相关变量 -K[+k<k0>][+f]
             case 'K':
                 Ctrl->K.active = true;
                 {
@@ -425,12 +404,6 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                             }
                             if(Ctrl->K.k0 <= 0.0){
                                 GRTBadOptionError(K, "Can't set nonpositive k0(%f).", Ctrl->K.k0);
-                            }
-                            break;
-
-                        case 'e':
-                            if(1 != sscanf(token+1, "%lf", &Ctrl->K.keps)){
-                                GRTBadOptionError(K+e, "");
                             }
                             break;
 
@@ -560,59 +533,6 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
 }
 
 
-/**
- * 静态积分前准备：按震中距与用户参数填充深度无关的 K_INTEG_PROCESS 字段
- * 不写入 Kproc->k0；调用方按 hs 自行缩放
- */
-static void prepare_static_grn(
-    size_t nr, real_t *rs,
-    real_t Length,
-    real_t filonLength, real_t safilonTol, real_t filonCut,
-    real_t keps, bool use_kmax_ref,
-    int convmet,
-    K_INTEG_PROCESS *Kproc)
-{
-    // FIM/SAFIM 面向远震中距，公式含 1/r、1/√r，不能用于 r=0（含 kcut 分段）
-    if((filonLength > 0.0) || (safilonTol > 0.0)){
-        for(size_t ir = 0; ir < nr; ++ir){
-            if(GRT_IS_ZERO(rs[ir])){
-                GRTRaiseError("FIM/SAFIM cannot be used with zero epicentral distance.");
-            }
-        }
-    }
-
-    if(Length == 0.0){
-        Length = GRT_GREENFN_L_LENGTH;
-    }
-
-    memset(Kproc, 0, sizeof(*Kproc));
-    {
-        Kproc->use_kmax_ref = use_kmax_ref;
-        // 显式收敛方法时不使用 keps
-        Kproc->keps = (convmet != K_INTEG_CONVERG_AUTO) ? 0.0 : keps;
-
-        real_t rmax = rs[grt_findMax_real_t(rs, nr)];
-
-        // rmax=0 时用阈值防止除零，此时 dk 偏大，后续由 GRT_MIN_NK 收紧
-        Kproc->dk = PI2 / (Length * GRT_MAX(rmax, GRT_ZERO_DISTANCE));
-
-        // 启用 Filon 时已经检查过所有震中距均非零
-        if(filonLength > 0.0){
-            Kproc->applyFIM = true;
-            Kproc->filondk = PI2 / (filonLength * rmax);
-        } else if(safilonTol > 0.0){
-            Kproc->applySAFIM = true;
-            Kproc->sa_tol = safilonTol;
-        }
-        if(Kproc->applyFIM || Kproc->applySAFIM){
-            Kproc->kcut = filonCut / rmax;
-        }
-
-        Kproc->cvgmet = convmet;
-    }
-}
-
-
 /** 将积分结果按符号约定写入 STGRNLIB 的一层 */
 static void copy_grn_slice_with_sign(
     STGRNLIB *lib, size_t is, size_t ir,
@@ -695,18 +615,13 @@ static void compute_stgrnlib_to_nc(
                 have_model = true;
 
                 if(write_stats){
-                    GRT_SAFE_ASPRINTF(&statsdir, "stgrtstats");
-                    GRTCheckMakeDir(statsdir);
-                    GRT_SAFE_ASPRINTF(
-                        &statsdir, "%s/%s_%g_%g", statsdir,
-                        mod1d->modelname, zs, zr);
-                    GRTCheckMakeDir(statsdir);
+                    GRT_SAFE_ASPRINTF(&statsdir, "stgrtstats/%s_%g_%g", mod1d->modelname, zs, zr);
                 }
             }
 
             grt_set_mod1d_boundary(mod1d, topbound, botbound);
 
-            // 拷贝模板，避免 integ 改写 cvgmet/dk 等影响后续深度
+            // 拷贝模板，避免当前积分的步长和收敛方法选择影响后续深度
             K_INTEG_PROCESS local_K = *Kproc;
             real_t hs = GRT_MAX(mod1d->depgap, GRT_MIN_DEPTH_GAP_SRC_RCV);
             local_K.k0 = k0 * PI / hs;
@@ -762,14 +677,12 @@ int static_greenfn_main(int argc, char **argv){
         write_stats = false;
     }
 
-    K_INTEG_PROCESS KPROC = {0};
-    prepare_static_grn(
-        Ctrl->nr, Ctrl->rs,
-        Ctrl->L.Length,
-        Ctrl->L.FIM.Length, Ctrl->L.SAFIM.tol, Ctrl->L.kcut,
-        Ctrl->K.keps, Ctrl->K.use_kmax_ref,
-        Ctrl->C.convmet,
-        &KPROC);
+    // 网格上的震中距不一定有序
+    real_t rmin = Ctrl->rs[grt_findMin_real_t(Ctrl->rs, Ctrl->nr)];
+    real_t rmax = Ctrl->rs[grt_findMax_real_t(Ctrl->rs, Ctrl->nr)];
+    real_t Length = (Ctrl->L.Length == 0.0) ? GRT_GREENFN_L_LENGTH : Ctrl->L.Length;
+    K_INTEG_PROCESS KPROC;
+    grt_KPROC_init(&KPROC, rmin, rmax, Length, Ctrl->L.FIM.Length, Ctrl->L.SAFIM.tol, Ctrl->L.kcut, Ctrl->K.use_kmax_ref, Ctrl->C.mask);
 
     compute_stgrnlib_to_nc(
         Ctrl->M.s_modelpath,

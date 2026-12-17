@@ -61,6 +61,11 @@ void grt_modsum_grn_Rayl(
                     - fcoef[i][2]*src_eigenfn[1] - fcoef[i][3]*src_eigenfn[0];
     }
 
+    // grt_source_coef_PSV 已将波数积分测度 k 并入单力源系数
+    // Rayleigh 波模态叠加不含该测度，在合并上下行系数后统一除去
+    F_item[GRT_SRC_M_VF_INDEX] /= eigenK;
+    F_item[GRT_SRC_M_HF_INDEX] /= eigenK;
+
     // 计算接收处的本征函数
     cplx_t rcv_eigenfn[4] = {0};
     cplx_t rcv_eigenfn_z[4] = {0};

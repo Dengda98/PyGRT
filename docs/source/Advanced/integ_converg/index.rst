@@ -14,18 +14,17 @@
    integ_converg
    ptam
    dcm
+   sam
 
-
-可设置相应参数来指定收敛方法：
-
-.. tabs:: 
+.. tabs::
 
    .. group-tab:: CLI
 
-      详见 :doc:`/Module/greenfn` 模块和 :doc:`/Module/static_greenfn` 模块的 **-C** 选项。
+      在 :doc:`/Module/greenfn` 模块和 :doc:`/Module/static_greenfn` 模块中，
+      使用 **-C** 选项指定收敛方法。
 
    .. group-tab:: Python
 
-      :func:`greenfn() <pygrt.pymod.PyModel1D.greenfn>`
-      函数和 :func:`static_greenfn() <pygrt.pymod.PyModel1D.static_greenfn>`
-      函数支持设置 ``converg_method:str`` 来指定收敛方法（"AUTO", "NONE", "DCM", "PTAM"）。
+      在 :func:`greenfn() <pygrt.pymod.PyModel1D.greenfn>` 函数和
+      :func:`static_greenfn() <pygrt.pymod.PyModel1D.static_greenfn>` 函数中，
+      使用 **converg_method** 参数指定收敛方法。

@@ -6,13 +6,25 @@
 
 下载示例： :download:`ex14.tar.gz`
 
-浅源和地表台站的深度很接近，导致积分难以收敛。
-:command:`grt` 程序和 Python 函数都提供了相应参数来设置显式收敛方法，详见 :doc:`/Advanced/integ_converg/index` 。
+震源深度为 1 m，台站位于地表，震中距为 10 km。在以下分层模型中分别施加垂直向下的力和水平力。
 
-有的示例其实已经涉及了这一问题，例如 :doc:`../ex07/ex07` ，程序会自动应用 DCM 进行收敛。
+.. literalinclude:: model
+    :language: text
 
-这里以半空间模型作为简单示例，计算地表的单力源在地表的响应，即第一类 Lamb 问题，并比较不做显式收敛、应用 DCM 和应用 PTAM 的结果。
-|zhang2024p| 推导的时间域广义闭合解能为 Lamb 问题提供精确的 benchmark，详见 :doc:`/Lamb_problem/index` 。
+使用 :doc:`/Module/greenfn` 模块计算位移格林函数及其对 :math:`z` 的偏导数。
+由于震源与台站的深度很接近，波数积分难以收敛，此时积分上限处的截断会引入较大误差。
 
-.. figure:: lamb1_compare.svg
+下两图中，左列未做收敛处理，右列为经过程序收敛处理后的结果。
+对比可见，波形尾部的振荡明显减弱，尤其是位移对 :math:`z` 的偏导数。
+
+.. figure:: compare.svg
     :align: center
+
+    前两行为垂直力源的位移分量（VFZ、VFR），后三行为水平力源的位移分量（HFZ、HFR、HFT）。
+    单位为 :math:`10^{-15}\,\mathrm{cm/dyne}` ，同一行共用振幅刻度。
+
+.. figure:: compare_z.svg
+    :align: center
+
+    上述五个位移分量对 :math:`z` 的偏导数，单位为 :math:`10^{-20}\,\mathrm{dyne}^{-1}` 。
+    各行顺序与上图相同，两列分别设置纵轴刻度。

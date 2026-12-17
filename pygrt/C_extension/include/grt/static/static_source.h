@@ -12,21 +12,26 @@
 
 #include "grt/common/const.h"
 #include "grt/common/model.h"
- 
+
 /**
- * 计算不同震源的静态震源系数，文献/书中仅提供剪切源的震源系数，其它震源系数重新推导
- * 
- * 数组形状代表在[i][j]时表示i类震源的P(j=0),SV(j=1),SH(j=2)的震源系数(分别对应q,w,v). 
- * 
- * @param[in]     mstat        模型结构体指针
- * @param[out]    src_coefD    下行震源系数
- * @param[out]    src_coefU    上行震源系数
- * 
+ * 计算静态震源系数，文献中仅提供剪切源的震源系数，其它震源系数重新推导
+ * 数组下标 [i][j] 分别为震源类型和波型，j = 0, 1, 2 对应 P, SV, SH
+ * 垂直力源和水平力源的系数已并入波数积分测度 k，其余震源系数不含该因子
+ *
+ * @param[in]   mstat      模型状态
+ * @param[out]  src_coefD  下行震源系数
+ * @param[out]  src_coefU  上行震源系数
  */
 void grt_static_source_coef(const MODEL1D_STATE *mstat, cplxChnlGrid src_coefD, cplxChnlGrid src_coefU);
 
-/* P-SV 波的静态震源系数  */
+/**
+ * 计算 P-SV 波的静态震源系数
+ * 参数同 grt_static_source_coef
+ */
 void grt_static_source_coef_PSV(const MODEL1D_STATE *mstat, cplxChnlGrid src_coefD, cplxChnlGrid src_coefU);
 
-/* SH 波的静态震源系数  */
+/**
+ * 计算 SH 波的静态震源系数
+ * 参数同 grt_static_source_coef
+ */
 void grt_static_source_coef_SH(const MODEL1D_STATE *mstat, cplxChnlGrid src_coefD, cplxChnlGrid src_coefU);

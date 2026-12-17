@@ -16,7 +16,7 @@
 
 
 /**
- * 将积分过程中计算的核函数写入文件
+ * 将积分过程中 k > 0 的核函数写入文件，首列为波数
  * 
  * @param[out]    f0      二进制文件指针 
  * @param[in]     k       波数 
@@ -27,6 +27,17 @@
  *           记录其值主要用于参考其变化趋势。
  */
 void grt_write_stats(FILE *f0, real_t k, const cplxChnlGrid QWV);
+
+
+/**
+ * 仅写出 k > 0 的核函数，单力源的核函数在写出时除去积分测度 k
+ *
+ * @param[out]    f0      二进制文件指针
+ * @param[in]     x       首列采样坐标，波数或相速度
+ * @param[in]     k       实际波数
+ * @param[in]     QWV     积分所用的核函数或其对 z 的偏导
+ */
+void grt_write_stats_at(FILE *f0, real_t x, real_t k, const cplxChnlGrid QWV);
 
 
 /**
@@ -53,10 +64,7 @@ int grt_extract_stats(FILE *bf0, FILE *af0, const char *col0_name);
  *           记录其值主要用于参考其变化趋势。
  * 
  */
-void grt_write_stats_ptam(
-    FILE *f0, 
-    realIntegGrid Kpt[GRT_PTAM_PT_MAX],
-    cplxIntegGrid Fpt[GRT_PTAM_PT_MAX]);
+void grt_write_stats_ptam(FILE *f0, const realIntegGrid *Kpt, const cplxIntegGrid *Fpt);
 
 
 /**

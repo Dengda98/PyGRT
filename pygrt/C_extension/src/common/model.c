@@ -299,6 +299,8 @@ MODEL1D * grt_read_mod1d_from_modarr(
     real_t (*modarr_work)[GRT_MODARR_NCOL] = GRT_SAFE_MALLOC(sizeof(real_t) * GRT_MODARR_NCOL * nlayer);
     memcpy(modarr_work, modarr, sizeof(real_t) * GRT_MODARR_NCOL * nlayer);
 
+    // 只在原始模型的物理界面上检查液体，避免将同深源台间的零厚度虚拟层误判为界面
+    real_t interface_depth = 0.0;
     for(size_t i = 0; i < nlayer; ++i){
         if(modarr_work[i][1] <= 0.0 || modarr_work[i][3] <= 0.0){
             GRTRaiseError("In model layer %zu, nonpositive Vp or density is not supported.\n", i+1);
@@ -309,6 +311,17 @@ MODEL1D * grt_read_mod1d_from_modarr(
         if(!allowLiquid && modarr_work[i][2] == 0.0){
             GRTRaiseError("In model layer %zu, Vs==0.0 is not supported.\n", i+1);
         }
+        if(i > 0 && (modarr_work[i-1][2] == 0.0 || modarr_work[i][2] == 0.0)){
+            bool receiver_on_interface = GRT_SAME_DEPTH(deprcv, interface_depth);
+            if(receiver_on_interface || GRT_SAME_DEPTH(depsrc, interface_depth)){
+                GRTRaiseError(
+                    "The %s is located on the interface where there is liquid on one side. "
+                    "Due to the discontinuity of the tangential displacement on this interface, "
+                    "please add a small depth offset to place it within a specific layer.\n",
+                    receiver_on_interface ? "receiver" : "source");
+            }
+        }
+        interface_depth += modarr_work[i][0];
     }
 
     MODEL1D *mod1d = grt_init_mod1d(1, modelname);
@@ -407,24 +420,6 @@ MODEL1D * grt_read_mod1d_from_modarr(
         }
     }
     grt_get_mod1d_vmin_vmax(mod1d, &mod1d->minV, &mod1d->maxV);
-
-    // 检查，接收点不能位于液-液、固-液界面
-    if(ircv < nlay-1 && mod1d->Thk[ircv] == 0.0 && mod1d->Vb[ircv]*mod1d->Vb[ircv+1] == 0.0){
-        GRTRaiseError( 
-            "The receiver is located on the interface where there is liquid on one side. "
-            "Due to the discontinuity of the tangential displacement on this interface, "
-            "to reduce ambiguity, you should add a small offset to the receiver depth, "
-            "thereby explicitly placing it within a specific layer. \n");
-    }
-
-    // 检查 --> 源点不能位于液-液、固-液界面
-    if(isrc < nlay-1 && mod1d->Thk[isrc] == 0.0 && mod1d->Vb[isrc]*mod1d->Vb[isrc+1] == 0.0){
-        GRTRaiseError(
-            "The source is located on the interface where there is liquid on one side. "
-            "Due to the discontinuity of the tangential displacement on this interface, "
-            "to reduce ambiguity, you should add a small offset to the source depth, "
-            "thereby explicitly placing it within a specific layer. \n");
-    }
 
     // 将每层顶界面深度写入数组
     depth = 0.0;

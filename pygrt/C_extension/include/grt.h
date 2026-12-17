@@ -72,14 +72,20 @@
 #include "grt/static/okada.h"
 
 
-#include "grt/integral/dcm.h"
+#include "grt/integral/converg/converg.h"
+#include "grt/integral/converg/dcm.h"
+#include "grt/integral/converg/kmax.h"
+#include "grt/integral/converg/methods.h"
+#include "grt/integral/converg/ptam.h"
+#include "grt/integral/converg/sam.h"
+
 #include "grt/integral/dwm.h"
 #include "grt/integral/fim.h"
 #include "grt/integral/integ_process.h"
 #include "grt/integral/iostats.h"
 #include "grt/integral/k_integ.h"
 #include "grt/integral/kernel.h"
-#include "grt/integral/ptam.h"
+#include "grt/integral/ptam_integ.h"
 #include "grt/integral/quadratic.h"
 #include "grt/integral/safim.h"
 

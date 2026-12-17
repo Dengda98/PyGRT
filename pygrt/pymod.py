@@ -832,7 +832,6 @@ class PyModel1D:
         freqband: Sequence[float] = (-1.0, -1.0),
         zeta: float = 0.8,
         vmin_ref: float = 0.0,
-        keps: float = -1.0,
         ampk: float = 2.0,
         k0: float = 50.0,
         use_kmax_ref: bool = False,
@@ -840,7 +839,7 @@ class PyModel1D:
         filonLength: float = 0.0,
         safilonTol: float = 0.0,
         filonCut: float = 10.0,
-        converg_method: str = "AUTO",
+        converg_method: Optional[str] = None,
         delayT0: float = 0.0,
         delayV0: float = 0.0,
         ref_first_p: bool = False,
@@ -875,15 +874,12 @@ class PyModel1D:
                                      where :math:`w_I = \zeta\pi/T` and :math:`T=nt\,dt`.
         :param    vmin_ref:          Minimum reference velocity in km/s. ``0.0`` means the
                                      minimum model velocity, limited to 0.1 km/s.
-        :param    keps:              Automatic convergence condition. See Yao and Harkrider
-                                     (1983) for more details. A negative value disables this condition.
         :param    ampk:              Amplification factor in the reference maximum wavenumber.
         :param    k0:                Coefficient in the reference maximum wavenumber,
                                      :math:`k_{\mathrm{max,ref}} =
                                      \sqrt{(k_0\pi/h_s)^2 + (ampk\,\omega/v_{\mathrm{min,ref}})^2}`.
                                      Here :math:`h_s=\max(|depsrc-deprcv|,0.1)`.
-        :param    use_kmax_ref:      Whether to use the reference maximum wavenumber directly,
-                                     without amplitude searching.
+        :param    use_kmax_ref:      Use the reference upper bound directly, skipping the search.
         :param    Length:            Integration step :math:`dk=2\pi/(Lr_{\max})`.
                                      ``0.0`` means the value is selected automatically.
         :param    filonLength:       Integration step of fixed-interval Filon integration at
@@ -896,8 +892,16 @@ class PyModel1D:
                                      Do not set together with ``filonLength``.
         :param    filonCut:          Switch from DWM to Filon at :math:`\mathrm{filonCut}/r_{\max}`.
                                      The default is 10.
-        :param    converg_method:    Explicit convergence method. One of ``AUTO``, ``NONE``,
-                                     ``DCM`` and ``PTAM``.
+        :param    converg_method:    Convergence methods. The default is ``S1+DCM``.
+
+                                     * **Semi-analytical methods** currently include ``S1``
+                                       (local paths based on static solutions).
+                                     * **Numerical methods** include ``DCM`` (direct convergence)
+                                       and ``PTAM`` (peak-trough averaging).
+
+                                     DCM and PTAM are mutually exclusive. Use any method alone or
+                                     join one from each group with ``+`` in either order, e.g.
+                                     ``S1+PTAM``. Use ``NONE`` alone to disable all methods.
         :param    delayT0:           Time delay at zero distance in s.
         :param    delayV0:           Reference velocity for the time delay in km/s.
                                      Used only when ``ref_first_p`` is false.
@@ -969,16 +973,14 @@ class PyModel1D:
             option += f"+o{format_float(filonCut)}"
         command["L"] = f"-L{option}"
 
-        # Build the -C option.
-        option = self._convergence_option(converg_method)
-        if option:
-            command["C"] = f"-C{option}"
+        if converg_method is not None:
+            command["C"] = f"-C{self._convergence_option(converg_method)}"
 
         # Build the -K option.
         options = [f"+k{format_float(k0)}"]
         if use_kmax_ref:
             options.append("+f")
-        options.extend([f"+s{format_float(ampk)}", f"+e{format_float(keps)}"])
+        options.append(f"+s{format_float(ampk)}")
         if vmin_ref:
             options.append(f"+v{format_float(vmin_ref)}")
         command["K"] = "-K" + "".join(options)
@@ -1162,14 +1164,13 @@ class PyModel1D:
         dists: Optional[FloatOrSequence] = None,
         norths: Optional[Sequence[float]] = None,
         easts: Optional[Sequence[float]] = None,
-        keps: float = -1.0,
         k0: float = 50.0,
         use_kmax_ref: bool = False,
         Length: float = 15.0,
         filonLength: float = 0.0,
         safilonTol: float = 0.0,
         filonCut: float = 10.0,
-        converg_method: str = "AUTO",
+        converg_method: Optional[str] = None,
         calc_upar: bool = False,
         stats: bool = False,
     ):
@@ -1215,13 +1216,9 @@ class PyModel1D:
                                      option ``-Xstart/stop/step`` in km.
         :param    easts:             Three values defining the east-coordinate
                                      option ``-Ystart/stop/step`` in km.
-        :param    keps:              Automatic convergence condition. See Yao and
-                                     Harkrider (1983) for more details. A negative
-                                     value disables this condition.
         :param    k0:                Positive coefficient in :math:`k_{\mathrm{max,ref}}=k_0\pi/h_s`,
                                      where :math:`h_s=\max(|depsrc-deprcv|,0.1)`.
-        :param    use_kmax_ref:      Whether to use the reference maximum wavenumber
-                                     directly, without amplitude searching.
+        :param    use_kmax_ref:      Use the reference upper bound directly, skipping the search.
         :param    Length:            Integration step :math:`dk=2\pi/(Lr_{\max})`.
                                      The default is 15.
         :param    filonLength:       Step parameter for fixed-interval Filon
@@ -1234,16 +1231,21 @@ class PyModel1D:
                                      Do not set together with ``filonLength``.
         :param    filonCut:          Switch from DWM to Filon at :math:`\mathrm{filonCut}/r_{\max}`.
                                      The default is 10.
-        :param    converg_method:    Explicit convergence method. One of
-                                     ``AUTO``, ``NONE``, ``DCM`` and ``PTAM``.
+        :param    converg_method:    Convergence methods. The default is ``S1+DCM``.
+
+                                     * **Semi-analytical methods** currently include ``S1``
+                                       (local paths based on static solutions).
+                                     * **Numerical methods** include ``DCM`` (direct convergence)
+                                       and ``PTAM`` (peak-trough averaging).
+
+                                     DCM and PTAM are mutually exclusive. Use any method alone or
+                                     join one from each group with ``+`` in either order, e.g.
+                                     ``S1+PTAM``. Use ``NONE`` alone to disable all methods.
         :param    calc_upar:         Whether to calculate spatial derivatives of
                                      displacement. Required later if strain,
                                      stress or rotation will be computed.
-        :param    stats:             Whether to write integration statistics.
-                                     Original kernels are saved in ``K`` and any modified
-                                     kernels in ``mK`` in the same directory.
-                                     Only available for a single source/receiver depth;
-                                     ignored with a warning for multi-depth runs.
+        :param    stats:             Save original kernels in ``K`` and modified kernels in ``mK``.
+                                     Unavailable for multiple depths or analytical solutions.
 
         :return: ``None``. Results are written to the configured NetCDF file.
         """
@@ -1293,16 +1295,13 @@ class PyModel1D:
             option += f"+o{format_float(filonCut)}"
         command["L"] = f"-L{option}"
 
-        # Build the -C option.
-        option = self._convergence_option(converg_method)
-        if option:
-            command["C"] = f"-C{option}"
+        if converg_method is not None:
+            command["C"] = f"-C{self._convergence_option(converg_method)}"
 
         # Build the -K option.
         options = [f"+k{format_float(k0)}"]
         if use_kmax_ref:
             options.append("+f")
-        options.append(f"+e{format_float(keps)}")
         command["K"] = "-K" + "".join(options)
 
         # Build the statistics and derivative options.
@@ -1831,11 +1830,20 @@ class PyModel1D:
 
     @staticmethod
     def _convergence_option(value: str) -> str:
-        options = {"AUTO": "", "DCM": "d", "PTAM": "p", "NONE": "n"}
-        try:
-            return options[value.upper()]
-        except KeyError:
-            raise ValueError(f"Unsupported convergence method: {value}") from None
+        """将收敛方法转换为 -C 参数，保留用户指定的顺序"""
+        options = {"S1": "s1", "DCM": "d", "PTAM": "p"}
+        if value.strip().upper() == "NONE":
+            return "n"
+
+        selected = {}
+        for token in value.upper().split("+"):
+            name = token.strip()
+            if name not in options:
+                raise ValueError(f"Unsupported convergence method: {token}")
+            selected[name] = options[name]
+        if "DCM" in selected and "PTAM" in selected:
+            raise ValueError("DCM and PTAM are mutually exclusive.")
+        return ",".join(selected.values())
 
     @staticmethod
     def _source_options(

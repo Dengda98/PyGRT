@@ -580,3 +580,15 @@
     \dfrac{2}{r^3}, &\quad m=2.
     \end{aligned}
     \right.
+
+动态解的尾部校正
+--------------------------------
+
+为进一步贴合核函数的衰减形态，可在常数项的基础上增加 :math:`1/k^2` 项，
+即在大波数处取 :math:`F(k)\simeq C+B/k^2` 。
+以力偶源位移的远场项为例，记 :math:`K=k_{\rm max}`，相应的附加校正项为
+
+.. math::
+
+    \Delta I = B\int_K^\infty
+    \left(\frac{1}{k^2}-\frac{1}{K^2}\right) J_m(kr) k\,\mathrm{d}k.
