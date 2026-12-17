@@ -16,6 +16,7 @@
 #define GRT_GREENFN_N_UPSAMPLE    1
 #define GRT_GREENFN_H_FREQ1      -1.0
 #define GRT_GREENFN_H_FREQ2      -1.0
+#define GRT_GREENFN_H_TAPER_HIGH 0.05  ///< 高频端窗宽占频带宽度的默认比例
 #define GRT_GREENFN_K_VMIN        0.1
 #define GRT_GREENFN_K_K0         50.0
 #define GRT_GREENFN_K_AMPK       2.0
@@ -68,11 +69,13 @@ typedef struct {
         bool active;
         char *s_output_dir;
     } O;
-    /** 频段 */
+    /** 计算频带及两端的半余弦窗 */
     struct {
         bool active;
-        real_t freq1;
-        real_t freq2;
+        real_t freq1;       ///< 频带下限，Hz
+        real_t freq2;       ///< 频带上限，Hz
+        real_t taper_low;   ///< 低频端窗宽占频带宽度的比例
+        real_t taper_high;  ///< 高频端窗宽占频带宽度的比例
     } H;
     /** 波数积分间隔以及方法 */
     struct {
@@ -218,7 +221,7 @@ printf("\n"
 "    grt greenfn -M<model> (-D<depsrc>/<deprcv> | -Ds<source> -Dr<receiver>) \n"
 "        -N<nt>/<dt>[+w<zeta>][+n<fac>][+f]\n"
 "        -R<r1>,<r2>[,...]|<r1>/<r2>/<dr>|<file>\n"
-"        -O<outdir>     [-H<f1>/<f2>] \n"
+"        -O<outdir>     [-H[<f1>/<f2>][+l<low>][+h<high>]]\n"
 "        [-L<length>] [-C<method>[,...]] [-E[p]<t0>[/<v0>]] \n"
 "        [-K[+k<k0>][+f][+s<ampk>][+v<vmin>]]\n"
 "        [-P<nthreads>] [-Ge|v|h|s]  [-Bf|F|r|R|h|H]\n"
@@ -277,10 +280,14 @@ printf("\n"
 "    -O<outdir>   Directory path for saving output.\n"
 "                 The model file is also copied into <outdir>.\n"
 "\n"
-"    -H<f1>/<f2>  Apply bandpass filer with rectangle window, \n"
-"                 default no filter.\n"
-"                 <f1>: lower frequency (Hz), %.1f means low pass.\n", GRT_GREENFN_H_FREQ1); printf(
-"                 <f2>: upper frequency (Hz), %.1f means high pass.\n", GRT_GREENFN_H_FREQ2); printf(
+"    -H[<f1>/<f2>][+l<low>][+h<high>]\n"
+"                 Select the frequency range in Hz (default: all).\n"
+"                 <f1>: lower frequency, %.1f selects zero.\n", GRT_GREENFN_H_FREQ1); printf(
+"                 <f2>: upper frequency, %.1f selects Nyquist.\n", GRT_GREENFN_H_FREQ2); printf(
+"                 Zero-phase half-cosine tapers as fractions of the band width:\n"
+"                 +l<low>:  low-frequency end (default: 0).\n"
+"                 +h<high>: high-frequency end (default: %.2f).\n", GRT_GREENFN_H_TAPER_HIGH); printf(
+"                 Each fraction must be in [0, 1]. Use +h0 to disable the default taper.\n"
 "\n"
 "    -L[<length>][+l<Flength>][+a<Ftol>][+o<offset>]\n"
 "                 Define the wavenumber integration interval\n"
@@ -390,6 +397,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     Ctrl->N.upsample_n = GRT_GREENFN_N_UPSAMPLE;
     Ctrl->H.freq1 = GRT_GREENFN_H_FREQ1;
     Ctrl->H.freq2 = GRT_GREENFN_H_FREQ2;
+    Ctrl->H.taper_high = GRT_GREENFN_H_TAPER_HIGH;
     Ctrl->C.mask = GRT_CONVERG_MASK_DEFAULT;
     Ctrl->K.k0 = GRT_GREENFN_K_K0;
     Ctrl->L.kcut = GRT_GREENFN_L_OFFSET;
@@ -512,14 +520,36 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                 Ctrl->O.s_output_dir = strdup(optarg);
                 break;
 
-            // 频带 -H f1/f2
+            // 计算频带及两端的半余弦窗 -H[<f1>/<f2>][+l<low>][+h<high>]
             case 'H':
                 Ctrl->H.active = true;
-                if(2 != sscanf(optarg, "%lf/%lf", &Ctrl->H.freq1, &Ctrl->H.freq2)){
-                    GRTBadOptionError(H, "");
-                };
-                if(Ctrl->H.freq1>0.0 && Ctrl->H.freq2>0.0 && Ctrl->H.freq1 > Ctrl->H.freq2){
-                    GRTBadOptionError(H, "Positive freq1 should be less than positive freq2.");
+                {
+                    const char *p = optarg;
+                    int nread;
+                    if(*p != '+'){
+                        if(sscanf(p, "%lf/%lf%n", &Ctrl->H.freq1, &Ctrl->H.freq2, &nread) != 2){
+                            GRTBadOptionError(H, "Expected f1/f2.");
+                        }
+                        p += nread;
+                    }
+
+                    // 可只设置窗宽，保留默认的全频带
+                    while(*p){
+                        char side;
+                        real_t ratio;
+                        if(sscanf(p, "+%c%lf%n", &side, &ratio, &nread) != 2 || (side != 'l' && side != 'h')){
+                            GRTBadOptionError(H, "Expected +l<low> or +h<high>.");
+                        }
+                        if(!(ratio >= 0.0 && ratio <= 1.0)){
+                            GRTBadOptionError(H, "Taper ratio +%c must be in [0, 1].", side);
+                        }
+                        if(side == 'l'){
+                            Ctrl->H.taper_low = ratio;
+                        } else {
+                            Ctrl->H.taper_high = ratio;
+                        }
+                        p += nread;
+                    }
                 }
                 break;
 
@@ -738,6 +768,16 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     GRTCheckOptionActive(Ctrl, R);
     GRTCheckOptionActive(Ctrl, O);
 
+    // 先确定连续频带，奇数采样点时上限仍取理论奈奎斯特频率
+    real_t nyquist = 0.5 / Ctrl->N.dt;
+    Ctrl->H.freq1 = GRT_MAX(0.0, Ctrl->H.freq1);
+    if(Ctrl->H.freq2 < 0.0 || Ctrl->H.freq2 > nyquist){
+        Ctrl->H.freq2 = nyquist;
+    }
+    if(!(Ctrl->H.freq1 <= Ctrl->H.freq2)){
+        GRTBadOptionError(H, "The lower frequency exceeds the available upper frequency.");
+    }
+
     // 成对深度选项 -D 与分别指定深度的 -Ds/-Dr 不能混用
     if(Ctrl->D.active && (Ctrl->D.s_active || Ctrl->D.r_active)){
         GRTRaiseError("Options -D and -Ds/-Dr are mutually exclusive.");
@@ -847,15 +887,11 @@ static void prepare_grn_spec(
         freqs[i] = i * df;
     }
 
-    size_t nf1 = 0;
-    size_t nf2 = nf - 1;
-    if(freq1 > 0.0){
-        nf1 = GRT_MIN(ceil(freq1 / df - 1e-8), nf - 1);
+    size_t nf1 = ceil(freq1 / df - 1e-8);
+    size_t nf2 = GRT_MIN(floor(freq2 / df + 1e-8), nf - 1);
+    if(nf1 > nf2){
+        GRTBadOptionError(H, "No frequency samples lie in the requested range.");
     }
-    if(freq2 > 0.0){
-        nf2 = GRT_MIN(floor(freq2 / df + 1e-8), nf - 1);
-    }
-    nf2 = GRT_MAX(nf1, nf2);
 
     memset(grn, 0, sizeof(*grn));
     grn->nf = nf;
@@ -926,6 +962,7 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
     //==============================================================================
     // 计算格林函数
     grt_integ_grn_spec(mod1d, &KPROC, grn, !Ctrl->s.active);
+    grt_grnspec_taper(grn, Ctrl->H.freq1, Ctrl->H.freq2, Ctrl->H.taper_low, Ctrl->H.taper_high);
     //==============================================================================
 
     // 使用fftw3做反傅里叶变换，并保存到 SAC 

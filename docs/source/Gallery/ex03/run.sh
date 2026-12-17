@@ -4,11 +4,13 @@ set -euo pipefail
 
 rm -rf GRN* milrow_sdep* *.tar.gz
 
-# 程序受限，这里暂且上传静态图片
-# bash run_milrow_grt.sh_
-# bash run_milrow_cps.sh_
-# python plot_cps_grt.py
-# python plot_cps_pygrt.py
+# 默认使用已有图片，指定 --local 时重新计算并绘图
+if [[ ${1:-} == --local ]]; then
+    bash run_milrow_grt.sh_
+    bash run_milrow_cps.sh_
+    python plot_cps_grt.py
+    python plot_cps_pygrt.py
+fi
 
 cp compare_cps_grt.svg cover.svg
 
