@@ -16,105 +16,79 @@
 
 #include "grt/integral/fim.h"
 #include "grt/integral/k_integ.h"
+#include "grt/integral/converg/converg.h"
 #include "grt/integral/iostats.h"
 #include "grt/common/const.h"
 #include "grt/common/model.h"
 
 
-
-// 余弦项在端点取半权，正弦余项在左右端点符号相反
-static void accumulate_filon(
-    real_t k, real_t r, const cplxChnlGrid QWV, bool calc_uir, int edge, real_t wc, real_t ws,
-    cplxIntegGrid sample, cplxIntegGrid sum, cplxIntegGrid result, real_t dk0)
+void grt_int_Pk_filon(real_t k, real_t r, bool iscos, const cplxChnlGrid QWV, bool calc_uir, cplxIntegGrid SUM)
 {
-    GRT_LOOP_IntegGrid(im, v){
-        sum[im][v] += sample[im][v];
-    }
-    if(edge != 0){
-        real_t scale = sqrt(2.0/(PI*r)) / dk0;
-        cplxIntegGrid sine = {0};
-        grt_int_Pk_filon(k, r, false, QWV, calc_uir, sine);
-        GRT_LOOP_IntegGrid(im, v){
-            result[im][v] += scale * (edge * ws * sine[im][v] - 0.5 * wc * sample[im][v]);
-            if(edge < 0){
-                result[im][v] += scale * wc * sum[im][v];
-            }
-        }
-    }
+    GRT_BESSEL_COEF coef;
+    grt_filon_coef(k, r, iscos, !iscos, calc_uir, &coef);
+    grt_int_Pk_coef(&coef, QWV, calc_uir, SUM);
+}
+
+
+/**
+ * 将端点权重并入渐近系数，累加当前波数的位移和空间导数
+ *
+ * @param[in,out]  K     积分状态
+ * @param[in]      ir    震中距下标
+ * @param[in]      r     震中距
+ * @param[in]      k     当前波数
+ * @param[in]      edge  左端点为 1，右端点为 -1，内部点为 0
+ * @param[in]      wc    余弦项权重
+ * @param[in]      ws    正弦项权重
+ */
+static inline void accumulate_fim(K_INTEG *K, size_t ir, real_t r, real_t k, int edge, real_t wc, real_t ws)
+{
+    GRT_BESSEL_COEF coef;
+    real_t c = edge ? 0.5*wc : wc;
+    grt_filon_coef(k, r, c, edge*ws, K->calc_upar, &coef);
+    grt_accumulate_kernel(K, ir, &coef, 1.0);
 }
 
 
 real_t grt_linear_filon_integ(
-    MODEL1D_STATE *mstat, real_t k0, real_t dk0, real_t dk, real_t kmax, real_t keps,
-    size_t nr, real_t *rs, K_INTEG *K, FILE *fstats[2], GRT_KernelFunc kerfunc)
+    MODEL1D_STATE *mstat, real_t k0, real_t dk0, real_t dk, real_t kmax,
+    size_t nr, const real_t *rs, const GRT_CONVERG_METHODS *converg, K_INTEG *K, FILE *fstats[2], GRT_KernelFunc kerfunc)
 {   
     if(kmax <= k0){
         return k0;
     }
-    size_t n = ceil((kmax - k0) / dk);
-
-    // 单独累加 Filon 段的余弦项
-    K_INTEG *K2 = grt_init_K_INTEG(K->calc_upar, nr);
+    size_t n = round((kmax - k0) / dk);
 
     real_t k = k0;
-    bool *done = GRT_SAFE_CALLOC(nr, sizeof(bool));
-    real_t *wc = GRT_SAFE_CALLOC(nr, sizeof(real_t));
-    real_t *ws = GRT_SAFE_CALLOC(nr, sizeof(real_t));
+    real_t *wc = GRT_SAFE_MALLOC(nr * sizeof(*wc));
+    real_t *ws = GRT_SAFE_MALLOC(nr * sizeof(*ws));
     for(size_t ir = 0; ir < nr; ++ir){
         real_t x = dk*rs[ir];
-        wc[ir] = dk * GRT_SQUARE(sin(0.5*x) / (0.5*x));
-        ws[ir] = (sin(x)/x - 1.0) / rs[ir];
+        real_t scale = sqrt(2.0/(PI*rs[ir])) / dk0;
+        wc[ir] = scale * dk * GRT_SQUARE(sin(0.5*x) / (0.5*x));
+        ws[ir] = scale * (sin(x)/x - 1.0) / rs[ir];
     }
 
     for(size_t ik = 0; ik <= n; ++ik){
-        k = k0 + ik*dk;
-        // 左端点沿用 DWM 末点
-        if(ik > 0){
-            kerfunc(mstat, k, K->QWV, K->calc_upar, K->QWVz);
-            if(fstats != NULL && fstats[0] != NULL){
-                grt_write_stats(fstats[0], k, K->calc_upar ? K->QWVz : K->QWV);
-            }
-            if(K->applyDCM){
-                grt_int_dcm_revision(K->kmax, k, K->QWV, K->QWV_kmax, K->calc_upar, K->QWVz, K->QWVz_kmax);
-            }
-            if(fstats != NULL && fstats[1] != NULL){
-                grt_write_stats(fstats[1], k, K->calc_upar ? K->QWVz : K->QWV);
-            }
+        int edge = (ik == 0) - (ik == n);
+        k = (ik == n) ? kmax : k0 + ik*dk;
+
+        // 左端点已由 DWM 记录，统计文件只写入后续采样点
+        bool write_stats = (ik > 0) && (fstats != NULL);
+        kerfunc(mstat, k, K->QWV, K->calc_upar, K->QWVz);
+        if(write_stats && fstats[0] != NULL){
+            grt_write_stats(fstats[0], k, K->calc_upar ? K->QWVz : K->QWV);
+        }
+        grt_converg_modify_kernel(converg, GRT_CONVERG_MASK_MODIFY_KERNEL, k, K->QWV, K->calc_upar, K->QWVz);
+        if(write_stats && fstats[1] != NULL){
+            grt_write_stats(fstats[1], k, K->calc_upar ? K->QWVz : K->QWV);
         }
 
-        bool all_done = true;
         for(size_t ir = 0; ir < nr; ++ir){
-            if(done[ir]){
-                continue;
-            }
-            real_t r = rs[ir];
-            grt_int_Pk_filon(k, r, true, K->QWV, false, K2->SUM);
-            done[ir] = (ik == n) || ((ik > 0) && (keps > 0.0) && grt_integ_converged(K2->SUM, K2->sumJ[ir], keps));
-            all_done = all_done && done[ir];
-
-            // 左右端点的正弦余项符号相反
-            int edge = 0;
-            if(ik == 0){
-                edge = 1;
-            } else if(done[ir]){
-                edge = -1;
-            }
-            accumulate_filon(k, r, K->QWV, false, edge, wc[ir], ws[ir], K2->SUM, K2->sumJ[ir], K->sumJ[ir], dk0);
-            if(K->calc_upar){
-                grt_int_Pk_filon(k, r, true, K->QWVz, false, K2->SUM);
-                accumulate_filon(k, r, K->QWVz, false, edge, wc[ir], ws[ir], K2->SUM, K2->sumJz[ir], K->sumJz[ir], dk0);
-                grt_int_Pk_filon(k, r, true, K->QWV, true, K2->SUM);
-                accumulate_filon(k, r, K->QWV, true, edge, wc[ir], ws[ir], K2->SUM, K2->sumJr[ir], K->sumJr[ir], dk0);
-            }
-        }
-        if(all_done){
-            break;
+            accumulate_fim(K, ir, rs[ir], k, edge, wc[ir], ws[ir]);
         }
     }
 
-    grt_free_K_INTEG(K2);
-
-    GRT_SAFE_FREE_PTR(done);
     GRT_SAFE_FREE_PTR(wc);
     GRT_SAFE_FREE_PTR(ws);
 

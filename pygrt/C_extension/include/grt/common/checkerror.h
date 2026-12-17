@@ -33,7 +33,7 @@
 
 // GRT自定义警告信息，不结束程序
 #define GRTRaiseWarning(WarnMessage, ...) ({\
-    fprintf(stdout, REGULAR_YELLOW "[WARNING][%s] " WarnMessage "\n" DEFAULT_RESTORE, GRT_MODULE_NAME, ##__VA_ARGS__);\
+    fprintf(stdout, REGULAR_YELLOW "[WARN][%s] " WarnMessage "\n" DEFAULT_RESTORE, GRT_MODULE_NAME, ##__VA_ARGS__);\
     fflush(stdout);\
 })
 

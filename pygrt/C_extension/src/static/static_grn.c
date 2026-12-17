@@ -20,10 +20,10 @@
 #include <errno.h>
 
 #include "grt/static/static_grn.h"
-#include "grt/integral/kmax.h"
 #include "grt/common/const.h"
 #include "grt/common/model.h"
 #include "grt/integral/integ_process.h"
+#include "grt/integral/converg/converg.h"
 #include "grt/common/search.h"
 
 
@@ -56,7 +56,6 @@ static void recordin_GRN(
 
     GRT_SAFE_FREE_PTR(tmp_grn);
 }
-
 
 
 void grt_integ_static_grn(
@@ -93,51 +92,37 @@ void grt_integ_static_grn(
     }
 
     GRTRaiseInfo("depsrc = %.3e, deprcv = %.3e", mod1d->depsrc, mod1d->deprcv);
-    if(Kproc->cvgmet != K_INTEG_CONVERG_AUTO && Kproc->cvgmet != K_INTEG_CONVERG_REFUSE){
-        GRTRaiseInfo("Manually set the %s.", GRT_EXPLAIN_CVGMETHOD(Kproc->cvgmet));
-    }
 
-    // 如果深度一致，必须使用收敛算法
-    if(Kproc->cvgmet == K_INTEG_CONVERG_AUTO && GRT_SAME_DEPTH(mod1d->depsrc, mod1d->deprcv)){
-        Kproc->cvgmet = K_INTEG_CONVERG_DCM;
-        Kproc->keps = 0.0;
-    }
-
-    // ===================================================================================
-    //                          Wavenumber Integration
     MODEL1D_STATE *mstat = grt_init_mod1d_state(mod1d);
     grt_update_mod1d_state_omega(mstat, 0.0, true);
 
-    // 先用搜索结果决定是否启用 DCM，积分时再按步长确定末点
-    size_t ncount = 0;
-    if(Kproc->use_kmax_ref){
-        Kproc->kmax = Kproc->k0;
+    real_t dk = 1.0;
+    K_INTEG *Kint = grt_converg_static_halfspace(&Kproc->converg, mstat, uniq_nr, uniq_rs, calc_upar);
+    if(Kint != NULL){
+        GRTRaiseWarning("Using the analytical solution for a homogeneous medium. Skipping wavenumber integration and kernel statistics.");
     } else {
-        Kproc->kmax = grt_predict_kmax(mstat, grt_static_kernel, Kproc->dk, Kproc->dk, Kproc->k0, &ncount);
-        if((Kproc->cvgmet == K_INTEG_CONVERG_AUTO) && (Kproc->kmax >= Kproc->k0)){
-            Kproc->cvgmet = K_INTEG_CONVERG_DCM;
-            Kproc->keps = 0.0;
-            GRTRaiseWarning("kmax reaches kref, apply %s. ", GRT_EXPLAIN_CVGMETHOD(Kproc->cvgmet));
+        size_t ncount = grt_KPROC_prepare(Kproc, mstat, grt_static_kernel, calc_upar, 0.0, Kproc->k0);
+
+        // 确定实际使用的收敛方法后再创建积分记录文件
+        if(statsstr != NULL){
+            GRTCheckMakeDir("stgrtstats");
+            GRTCheckMakeDir(statsstr);
+            grt_KPROC_init_fstats(uniq_nr, uniq_rs, statsstr, "", Kproc);
         }
+
+        Kint = grt_wavenumber_integral(mstat, uniq_nr, uniq_rs, Kproc, calc_upar, grt_static_kernel);
+
+        GRTRaiseInfo("kmax=%.3e, ncount=%zu", Kproc->kmax, ncount);
+        grt_KPROC_warn_kmax_ref(Kproc, mod1d, 0, NULL);
+
+        if(statsstr != NULL){
+            grt_KPROC_destroy_fstats(uniq_nr, Kproc);
+        }
+        dk = Kproc->dk;
     }
 
-    size_t nk = ceil(Kproc->kmax / Kproc->dk) + 1;
-    if((Kproc->dk >= Kproc->kmax) || (!Kproc->use_kmax_ref && (nk < GRT_MIN_NK))){
-        real_t new_dk = Kproc->kmax / GRT_MIN_NK;
-        GRTRaiseInfo("Adjust dk from %.3e to %.3e", Kproc->dk, new_dk);
-        Kproc->dk = new_dk;
-        nk = ceil(Kproc->kmax / Kproc->dk) + 1;
-    }
-
-    // 确定收敛方法后再创建积分记录文件
-    if(statsstr != NULL){
-        grt_KPROC_init_fstats(uniq_nr, uniq_rs, statsstr, "", Kproc);
-    }
-    K_INTEG *Kint = grt_wavenumber_integral(mstat, uniq_nr, uniq_rs, Kproc, calc_upar, grt_static_kernel);
-    
-    GRTRaiseInfo("kmax = %.3e, (DWM)nk = %zu, kref = %.3e, ncount = %zu", Kint->kmax, nk, Kproc->k0, ncount);
     cplx_t src_mu = mstat->mu[mod1d->isrc];
-    cplx_t fac = Kproc->dk * 1.0/(4.0*PI * src_mu);
+    cplx_t fac = dk/(4.0*PI * src_mu);
     
     // 将积分结果记录到浮点数数组中
     recordin_GRN(uniq_nr, fac, Kint->sumJ, grn);
@@ -145,7 +130,6 @@ void grt_integ_static_grn(
         recordin_GRN(uniq_nr, fac, Kint->sumJz, grn_uiz);
         recordin_GRN(uniq_nr, fac, Kint->sumJr, grn_uir);
     }
-    // ===================================================================================
 
     // 从去重震中距恢复结果
     if(nr != uniq_nr){
@@ -165,10 +149,6 @@ void grt_integ_static_grn(
     // Free allocated memory for temporary variables
     grt_free_K_INTEG(Kint);
     grt_free_mod1d_state(mstat);
-
-    if(statsstr != NULL){
-        grt_KPROC_destroy_fstats(uniq_nr, Kproc);
-    }
 
     GRT_SAFE_FREE_PTR(uniq_rs);
     GRT_SAFE_FREE_PTR(rs_refidx);

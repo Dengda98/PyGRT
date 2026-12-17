@@ -455,8 +455,8 @@ int kernel_main(int argc, char **argv)
                 }
             }
 
-            // 记录积分核函数，注意这里传入的是相速度
-            grt_write_stats(fstats, cc, (Ctrl->e.active)? QWV_uiz : QWV);
+            // 首列记录相速度，核函数仍按实际波数还原
+            grt_write_stats_at(fstats, cc, k, Ctrl->e.active ? QWV_uiz : QWV);
         }
 
         fclose(fstats);

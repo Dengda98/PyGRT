@@ -79,6 +79,7 @@
 
   - **当震源深度和台站深度很接近时**。
 
+    + **半解析类方法** (|hisada1995|; Zhu et al., in preparation)
     + **峰谷平均法** (|zhang2003|; |zhang2021|)
     + **直接收敛法** (|dcm2025|)
   
@@ -127,7 +128,12 @@
 
 + Buchen, P. W., and Ben-Hador, R. (1996). Free-mode surface-wave computations.
   Geophysical Journal International, 124(3), 869–887.
-  doi: `10.1111/j.1365-246X.1996.tb05642.x <https://doi.org/10.1111/j.1365-246X.1996.tb05642.x>`_
+  `(link) <https://doi.org/10.1111/j.1365-246X.1996.tb05642.x>`__
+
++ Hisada, Y. (1995). An efficient method for computing Green's functions for a layered half-space
+  with sources and receivers at close depths (part 2).
+  Bulletin of the Seismological Society of America, 85(4), 1080–1093.
+  `(link) <https://doi.org/10.1785/BSSA0850041080>`__
 
 + Kennett, B. L. N., and Kerry N. J., 1979. Seismic waves in a stratified half space. Geophysical Journal International, 57(3), 557–583. `(link) <https://academic.oup.com/gji/article/57/3/557/681409>`__
 

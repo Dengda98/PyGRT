@@ -151,9 +151,9 @@ static void CONCAT_PREFIX(GRT_matrix_for_waves)(MODEL1D_STATE *mstat, const cplx
 }
 
 
-/** 从广义矩阵计算指定波型的核函数，未选中的分量置零 */
+/** 从广义矩阵计算指定波型的核函数，未选中的分量置零，k0_deriv 仅用于动态解的零波数导数 */
 static void CONCAT_PREFIX(build_QWV_for_waves)(
-    MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz, KERNEL_WAVES waves)
+    MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz, KERNEL_WAVES waves, bool k0_deriv)
 {
     memset(QWV, 0, sizeof(cplxChnlGrid));
     if(calc_uiz){
@@ -171,11 +171,15 @@ static void CONCAT_PREFIX(build_QWV_for_waves)(
 
     // 公式(5.7.12-13,26-27)，位移和深度导数共用震源处的多次反射和透射项
     cplxChnlGrid coefD = {0}, coefU = {0};
-    if(waves != KERNEL_SH_ONLY){
-        CONCAT_PREFIX(source_coef_PSV)(mstat, coefD, coefU);
-    }
-    if(waves != KERNEL_PSV_ONLY){
-        CONCAT_PREFIX(source_coef_SH)(mstat, coefD, coefU);
+    if(k0_deriv){
+        grt_source_coef_k0(mstat, coefD, coefU);
+    } else {
+        if(waves != KERNEL_SH_ONLY){
+            CONCAT_PREFIX(source_coef_PSV)(mstat, coefD, coefU);
+        }
+        if(waves != KERNEL_PSV_ONLY){
+            CONCAT_PREFIX(source_coef_SH)(mstat, coefD, coefU);
+        }
     }
 
     if(waves != KERNEL_SH_ONLY){
@@ -239,11 +243,22 @@ static void CONCAT_PREFIX(kernel_for_waves)(
 {
     #ifdef __STATIC_KERNEL__
     if(k == 0.0){
-        GRTRaiseError("The static force kernel is singular at k=0.");
+        const MODEL1D *mod = mstat->mod1d;
+        if(mod->topbound == GRT_BOUND_FREE && mod->botbound == GRT_BOUND_FREE){
+            GRTRaiseError("The static force response is singular at k=0 with two free boundaries.");
+        }
+        // 双刚性边界的零波数递推矩阵奇异，单力源乘 k 后的极限为零
+        if(mod->topbound == GRT_BOUND_RIGID && mod->botbound == GRT_BOUND_RIGID){
+            memset(QWV, 0, sizeof(cplxChnlGrid));
+            if(calc_uiz){
+                memset(QWV_uiz, 0, sizeof(cplxChnlGrid));
+            }
+            return;
+        }
     }
     #endif
     CONCAT_PREFIX(GRT_matrix_for_waves)(mstat, k, waves);
-    CONCAT_PREFIX(build_QWV_for_waves)(mstat, QWV, calc_uiz, QWV_uiz, waves);
+    CONCAT_PREFIX(build_QWV_for_waves)(mstat, QWV, calc_uiz, QWV_uiz, waves, false);
 }
 
 
@@ -255,7 +270,7 @@ void CONCAT_PREFIX(GRT_matrix)(MODEL1D_STATE *mstat, const cplx_t k)
 
 void CONCAT_PREFIX(GRT_build_QWV)(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz)
 {
-    CONCAT_PREFIX(build_QWV_for_waves)(mstat, QWV, calc_uiz, QWV_uiz, KERNEL_ALL);
+    CONCAT_PREFIX(build_QWV_for_waves)(mstat, QWV, calc_uiz, QWV_uiz, KERNEL_ALL, false);
 }
 
 

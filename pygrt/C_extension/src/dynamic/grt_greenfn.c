@@ -88,19 +88,18 @@ typedef struct {
             real_t tol;
         } SAFIM;
     } L;
-    /** 波数积分收敛方法 */
+    /** 波数积分收敛算法 */
     struct {
         bool active;
-        K_INTEG_CONVERG_METHOD convmet;
+        GRT_CONVERG_MASK mask;  ///< -C 指定的收敛方法
     } C;
     /** 波数积分上限 */
     struct {
         bool active;
-        real_t keps;
         real_t ampk;
         real_t k0;
         real_t vmin;
-        bool use_kmax_ref;
+        bool use_kmax_ref;  ///< 直接使用参考上限
     } K;
     /** 时间延迟 */
     struct {
@@ -182,10 +181,6 @@ printf("\n"
 "    Compute the Green's Functions in Horizontally Layered\n"
 "    Halfspace Model.\n"
 "\n\n"
-"+ To get more precise results when source and receiver are \n"
-"  at a close or same depth, Direct Convergence Method (DCM)\n"
-"  (Zhu et al., 2025) will be applied automatically.\n"
-"\n"
 "+ To use large dk to increase computing speed at a large\n"
 "  epicentral distance, Filon's Integration Method(FIM) with \n"
 "  2-point linear interpolation(Ji and Yao, 1995) and \n"
@@ -224,8 +219,8 @@ printf("\n"
 "        -N<nt>/<dt>[+w<zeta>][+n<fac>][+f]\n"
 "        -R<r1>,<r2>[,...]|<r1>/<r2>/<dr>|<file>\n"
 "        -O<outdir>     [-H<f1>/<f2>] \n"
-"        [-L<length>] [-C[d|p|n]] [-E[p]<t0>[/<v0>]] \n" 
-"        [-K[+k<k0>][+f][+s<ampk>][+e<keps>][+v<vmin>]]\n"
+"        [-L<length>] [-C<method>[,...]] [-E[p]<t0>[/<v0>]] \n"
+"        [-K[+k<k0>][+f][+s<ampk>][+v<vmin>]]\n"
 "        [-P<nthreads>] [-Ge|v|h|s]  [-Bf|F|r|R|h|H]\n"
 "        [-S[<i1>,<i2>,...]] [-e] [-s]\n"
 "\n\n"
@@ -306,11 +301,16 @@ printf("\n"
 "                 + +o<offset> switches from DWM to Filon at <offset>/rmax.\n"
 "                   Default: %.0f.\n", GRT_GREENFN_L_OFFSET); printf(
 "\n"
-"    -Cd|p|n      Set global convergence method.\n"
-"                 + d: Direct Convergence Method (DCM).\n"
-"                 + p: Peak-Trough Averaging Method (PTAM).\n"
-"                 + n: None.\n"
-"                 DCM may still be applied internally when needed.\n"
+"    -C<method>[,...]   Select convergence methods (default: -Cs1,d).\n"
+"                 Semi-analytical methods\n"
+"                   s1      Local paths based on static solutions (Hisada, 1995).\n"
+"                 Numerical methods\n"
+"                   d       Direct Convergence Method (DCM).\n"
+"                   p       Peak-Trough Averaging Method (PTAM).\n"
+"                 The numerical methods d and p are mutually exclusive.\n"
+"                 Use any method alone or pair one from each group in either\n"
+"                 order, separated by a comma, e.g. -Cs1,p or -Cd,s1.\n"
+"                 Use -Cn alone to disable all methods.\n"
 "\n"
 "    -E[p]<t0>[/<v0>]\n"
 "                 Introduce the time shift in results. The times series \n"
@@ -325,29 +325,15 @@ printf("\n"
 "                       e.g., -Ep-10.\n"
 "                 If -E is not used, then the first time sample will be the origin time.\n"
 "\n"
-"    -K[+k<k0>][+f][+s<ampk>][+e<keps>][+v<vmin>]\n"
-"                 Define the reference upper bound of wavenumber integration\n"
-"                 kmax_ref = sqrt( (<k0>*PI/hs)^2 + (<ampk>*w/<vmin_ref>)^2 ),\n"
-"                 <k0>:   coefficient for the zero-frequency term in kmax_ref,\n"
-"                         default is %.1f, and multiply PI/hs in program, \n", GRT_GREENFN_K_K0); printf(
-"                         where hs = max(fabs(depsrc-deprcv), %.1f).\n", GRT_MIN_DEPTH_GAP_SRC_RCV); printf(
-"                         The program searches kmax in [dk, kmax_ref] based on\n"
-"                         kernel amplitude. If the search reaches kmax_ref without\n"
-"                         convergence, or source and receiver are at the same depth,\n"
-"                         DCM will be applied (in Auto mode).\n"
-"                         +f uses kmax_ref without an amplitude search.\n"
-"                 <ampk>: amplification factor, default is %.2f.\n", GRT_GREENFN_K_AMPK); printf(
-"                 <keps>: a threshold for break wavenumber \n"
-"                         integration in advance. See \n"
-"                         (Yao and Harkrider, 1983) for details.\n"
-"                         Default 0.0 not use.\n"
-"                 <vmin>: Minimum velocity (km/s) for reference. This\n"
-"                         is designed to define kmax_ref.\n"
-"                         There are 2 cases:\n"
-"                         + (default) not set or set 0.0.\n"); printf(
-"                           <vmin> will be the minimum velocity\n"
-"                           of model, but limited to %.1f.\n", GRT_GREENFN_K_VMIN); printf(
-"                         + manually set POSITIVE value. \n"
+"    -K[+k<k0>][+f][+s<ampk>][+v<vmin>]\n"
+"                 Reference upper bound for wavenumber integration\n"
+"                 kmax_ref = sqrt((<k0>*PI/hs)^2 + (<ampk>*w/<vmin>)^2),\n"
+"                 where hs = max(abs(depsrc-deprcv), %.1f).\n", GRT_MIN_DEPTH_GAP_SRC_RCV); printf(
+"                 <k0>    Zero-frequency coefficient (default: %.1f).\n", GRT_GREENFN_K_K0); printf(
+"                 +f      Use kmax_ref directly without searching.\n"
+"                 <ampk>  Amplification factor (default: %.2f).\n", GRT_GREENFN_K_AMPK); printf(
+"                 <vmin>  Reference velocity in km/s. Omit or set to zero to use\n"
+"                         the minimum model velocity, bounded below by %.1f km/s.\n", GRT_GREENFN_K_VMIN); printf(
 "\n"
 "    -P<n>        Number of threads. Default use all cores.\n"
 "\n"
@@ -404,6 +390,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     Ctrl->N.upsample_n = GRT_GREENFN_N_UPSAMPLE;
     Ctrl->H.freq1 = GRT_GREENFN_H_FREQ1;
     Ctrl->H.freq2 = GRT_GREENFN_H_FREQ2;
+    Ctrl->C.mask = GRT_CONVERG_MASK_DEFAULT;
     Ctrl->K.k0 = GRT_GREENFN_K_K0;
     Ctrl->L.kcut = GRT_GREENFN_L_OFFSET;
     Ctrl->K.ampk = GRT_GREENFN_K_AMPK;
@@ -588,26 +575,10 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                 }
                 break;
 
-            // 波数积分收敛方法  -Cd|p|n
+            // 波数积分收敛算法 -C<method>[,...]
             case 'C':
                 Ctrl->C.active = true;
-                if(strlen(optarg) == 0){
-                    GRTBadOptionError(C, "");
-                }
-                switch (optarg[0]){
-                    case 'p':
-                        Ctrl->C.convmet = K_INTEG_CONVERG_PTAM;
-                        break;
-                    case 'd':
-                        Ctrl->C.convmet = K_INTEG_CONVERG_DCM;
-                        break;
-                    case 'n':
-                        Ctrl->C.convmet = K_INTEG_CONVERG_REFUSE;
-                        break;
-                    default:
-                        GRTBadOptionError(C, "-C+%s is not supported.", optarg);
-                        break;
-                }
+                Ctrl->C.mask = grt_converg_parse(optarg);
                 break;
 
             // 时间延迟 -E[p]<t0>[/<v0>]
@@ -631,7 +602,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                 }
                 break;
 
-            // 波数积分相关变量 -K[+k<k0>][+f][+s<ampk>][+e<keps>][+v<vmin>]
+            // 波数积分相关变量 -K[+k<k0>][+f][+s<ampk>][+v<vmin>]
             case 'K':
                 Ctrl->K.active = true;
                 {
@@ -654,12 +625,6 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                             }
                             if(Ctrl->K.ampk < 0.0){
                                 GRTBadOptionError(K, "Can't set negative ampk(%f).", Ctrl->K.ampk);
-                            }
-                            break;
-
-                        case 'e':
-                            if(1 != sscanf(token+1, "%lf", &Ctrl->K.keps)){
-                                GRTBadOptionError(K+e, "");
                             }
                             break;
 
@@ -834,48 +799,44 @@ static void prepare_grn_spec(
     real_t freq1, real_t freq2,
     real_t Length,
     real_t filonLength, real_t safilonTol, real_t filonCut,
-    real_t k0, real_t ampk, real_t keps, real_t vmin_ref, bool use_kmax_ref,
-    int convmet,
+    real_t k0, real_t ampk, real_t vmin_ref, bool use_kmax_ref,
+    GRT_CONVERG_MASK converg_mask,
     real_t delayT0, real_t delayV0, bool refFirstP,
     bool calc_upar,
     K_INTEG_PROCESS *Kproc,
     GRNSPEC *grn)
 {
-    // FIM/SAFIM 面向远震中距，公式含 1/r、1/√r，不能用于 r=0（含 kcut 分段）
-    if((filonLength > 0.0) || (safilonTol > 0.0)){
-        for(size_t ir = 0; ir < nr; ++ir){
-            if(GRT_IS_ZERO(rs[ir])){
-                GRTRaiseError("FIM/SAFIM cannot be used with zero epicentral distance.");
-            }
-        }
-    }
-
     // 参考最小速度
     if(vmin_ref == 0.0){
         vmin_ref = GRT_MAX(mod1d->minV, GRT_GREENFN_K_VMIN);
     }
 
+    // -R 的震中距已经严格递增
+    real_t rmax = rs[nr-1];
     real_t winT = nt * dt;
-    real_t rmax = rs[grt_findMax_real_t(rs, nr)];
 
-    // 时窗最大截止时刻（用于自动 Length）
-    real_t tmax = 0.0;
-    if(!refFirstP){
-        tmax = delayT0 + winT;
-        if(delayV0 > 0.0)   tmax += rmax / delayV0;
-    } else {
-        real_t maxP = grt_compute_travt1d(mod1d->Thk, mod1d->Va, mod1d->n, mod1d->isrc, mod1d->ircv, rmax);
-        tmax = delayT0 + maxP + winT;
-    }
-
-    // 自动选择积分间隔；rmax=0 时保留默认值
+    // 自动选择特征长度时，根据最远震中距确定时窗最大截止时刻
     if(Length == 0.0){
-        Length = 15.0;
+        real_t tmax = delayT0 + winT;
+        if(refFirstP){
+            real_t maxP = grt_compute_travt1d(mod1d->Thk, mod1d->Va, mod1d->n, mod1d->isrc, mod1d->ircv, rmax);
+            tmax = delayT0 + maxP + winT;
+        } else if(delayV0 > 0.0){
+            tmax += rmax / delayV0;
+        }
+
+        Length = GRT_GREENFN_L_LENGTH;
         real_t jus = GRT_SQUARE(mod1d->maxV * tmax) - GRT_SQUARE(mod1d->depgap);
         if(jus >= 0.0 && !GRT_IS_ZERO(rmax)){
-            Length = GRT_MAX(1.0 + sqrt(jus) / rmax + 0.5, Length); // +0.5为保守值
+            Length = GRT_MAX(1.0 + sqrt(jus) / rmax + 0.5, Length); // +0.5 为保守值
         }
     }
+
+    grt_KPROC_init(Kproc, rs[0], rmax, Length, filonLength, safilonTol, filonCut, use_kmax_ref, converg_mask);
+    real_t hs = GRT_MAX(mod1d->depgap, GRT_MIN_DEPTH_GAP_SRC_RCV);
+    Kproc->k0 = k0 * PI / hs;
+    Kproc->ampk = ampk;
+    Kproc->vmin = vmin_ref;
 
     real_t wI = zeta * PI / winT;
 
@@ -895,34 +856,6 @@ static void prepare_grn_spec(
         nf2 = GRT_MIN(floor(freq2 / df + 1e-8), nf - 1);
     }
     nf2 = GRT_MAX(nf1, nf2);
-
-    memset(Kproc, 0, sizeof(*Kproc));
-    {
-        real_t hs = GRT_MAX(mod1d->depgap, GRT_MIN_DEPTH_GAP_SRC_RCV);
-        Kproc->k0 = k0 * PI / hs;
-        Kproc->use_kmax_ref = use_kmax_ref;
-        Kproc->ampk = ampk;
-        // 显式收敛方法时不使用 keps
-        Kproc->keps = (convmet != K_INTEG_CONVERG_AUTO) ? 0.0 : keps;
-        Kproc->vmin = vmin_ref;
-
-        // rmax=0 时用阈值防止除零，此时 dk 偏大，后续由 GRT_MIN_NK 收紧
-        Kproc->dk = PI2 / (Length * GRT_MAX(rmax, GRT_ZERO_DISTANCE));
-
-        // 启用 Filon 时已经检查过所有震中距均非零
-        if(filonLength > 0.0){
-            Kproc->applyFIM = true;
-            Kproc->filondk = PI2 / (filonLength * rmax);
-        } else if(safilonTol > 0.0){
-            Kproc->applySAFIM = true;
-            Kproc->sa_tol = safilonTol;
-        }
-        if(Kproc->applyFIM || Kproc->applySAFIM){
-            Kproc->kcut = filonCut / rmax;
-        }
-
-        Kproc->cvgmet = convmet;
-    }
 
     memset(grn, 0, sizeof(*grn));
     grn->nf = nf;
@@ -946,7 +879,7 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
         Ctrl->G.doHF = Ctrl->G.doVF = Ctrl->G.doDC = false;
     }
 
-    K_INTEG_PROCESS KPROC = {0};
+    K_INTEG_PROCESS KPROC;
     GRNSPEC grn_storage = {0};
     GRNSPEC *grn = &grn_storage;
     prepare_grn_spec(
@@ -956,8 +889,8 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
         Ctrl->H.freq1, Ctrl->H.freq2,
         Ctrl->L.Length,
         Ctrl->L.FIM.Length, Ctrl->L.SAFIM.tol, Ctrl->L.kcut,
-        Ctrl->K.k0, Ctrl->K.ampk, Ctrl->K.keps, Ctrl->K.vmin, Ctrl->K.use_kmax_ref,
-        Ctrl->C.convmet,
+        Ctrl->K.k0, Ctrl->K.ampk, Ctrl->K.vmin, Ctrl->K.use_kmax_ref,
+        Ctrl->C.mask,
         Ctrl->E.delayT0, Ctrl->E.delayV0, Ctrl->E.refFirstP,
         Ctrl->e.active,
         &KPROC, grn);

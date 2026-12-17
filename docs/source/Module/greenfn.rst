@@ -21,8 +21,8 @@ greenfn
 [ |-B|\ **f|F|r|R|h|H** ]
 [ |-H|\ *f1/f2* ]
 [ |-L|\ *length*\ [**+l**\ *Flength*][**+a**\ *Ftol*][**+o**\ *offset*] ]
-[ |-C|\ **d|p|n** ]
-[ |-K|\ [**+k**\ *k0*][**+f**][**+s**\ *ampk*][**+e**\ *keps*][**+v**\ *vmin*] ]
+[ |-C|\ *method*\ [**,**\ ...] ]
+[ |-K|\ [**+k**\ *k0*][**+f**][**+s**\ *ampk*][**+v**\ *vmin*] ]
 [ |-E|\ [**p**]\ *t0*\ [/*v0*] ]
 [ |-P|\ *nthreads* ]
 [ |-G|\ **e|v|h|s** ]
@@ -85,24 +85,19 @@ greenfn
 
 .. _-K:
 
-**-K**\ [**+k**\ *k0*][**+f**][**+s**\ *ampk*][**+e**\ *keps*][**+v**\ *vmin*]
+**-K**\ [**+k**\ *k0*][**+f**][**+s**\ *ampk*][**+v**\ *vmin*]
     控制波数积分搜索区间的上界 :math:`k_{\text{max,ref}}`
 
     .. math::
 
         k_{\text{max,ref}} = \sqrt{ \left(k_0 \cdot \dfrac{\pi}{\Delta h}\right)^2 + \textit{<ampk>}^2 \cdot \left(\dfrac{\omega}{v_{\text{min}}}\right)^2 }
 
-    程序在 :math:`[\Delta k, k_{\text{max,ref}}]` 内基于核函数振幅搜索实际积分上限 :math:`k_{\text{max}}` 。
-    若搜索达到 :math:`k_{\text{max,ref}}` 仍未收敛，或震源与场点完全同深度时，
-    默认模式下将自动启用 DCM 。
+    默认根据核函数的振幅确定实际积分上限，详见 :doc:`/Advanced/k_integ/kmax` 。
 
     + **+k**\ *k0* - 零频项系数 [50.0]，
       其中深度差 :math:`\Delta h = \max(|z_s - z_r|, 0.1)` 。
-    + **+f** - 直接使用 :math:`k_{\text{max,ref}}` 作为积分上限，
-      不进行振幅搜索。
+    + **+f** - 直接使用参考上限 :math:`k_{\text{max,ref}}` ，跳过搜索。
     + **+s**\ *ampk* - 放大倍数 [2.0] 。
-    + **+e**\ *keps* - 用于判断提前结束波数积分的收敛精度[0.0, 默认不使用]，
-      详见 Yao and Harkrider (1983) 和 :doc:`/Advanced/k_integ/kmax` 。
     + **+v**\ *vmin* - 参考最小速度，
       默认 :math:`\max{(\min\limits_{i} (\alpha_i \cup \beta_i), 0.1)}` 。
 
@@ -121,7 +116,7 @@ greenfn
     
     + 若收敛算法改造了核函数，则在同一目录下额外保存 ``mK_{iw}_{freq}`` 。
     + 多个频率索引用逗号分隔，例如 **-S1,2** 。省略索引时保存所有参与计算的频点。多深度计算时忽略此选项。
-    + 使用 **-e** 时输出核函数对 z 的偏导。使用 **-Cp** 时额外保存 PTAM 续积分实际使用的核函数和积分峰谷值。
+    + 使用 **-e** 时输出核函数对 z 的偏导。启用 PTAM 时另存续积分的核函数和积分峰谷值。
     
     关于文件格式及其读取详见 :doc:`/Advanced/integ_converg/integ_converg` 。
 

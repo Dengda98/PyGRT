@@ -13,19 +13,28 @@
 #include <complex.h>
 
 #include "grt/integral/iostats.h"
+#include "grt/integral/converg/ptam.h"
 #include "grt/common/const.h"
-
-
 
 void grt_write_stats(FILE *f0, real_t k, const cplxChnlGrid QWV)
 {
-    fwrite(&k, sizeof(real_t), 1, f0);
+    grt_write_stats_at(f0, k, k, QWV);
+}
+
+
+void grt_write_stats_at(FILE *f0, real_t x, real_t k, const cplxChnlGrid QWV)
+{
+    if(!(k > 0.0))  return;
+
+    fwrite(&x, sizeof(real_t), 1, f0);
 
     GRT_LOOP_ChnlGrid(im, c){
         int modr = GRT_SRC_M_ORDERS[im];
         if(modr == 0 && GRT_QWV_CODES[c] == 'v')   continue;
 
-        fwrite(&QWV[im][c], sizeof(cplx_t), 1, f0);
+        // 单力源在积分时使用 k*F，写出时还原为 F，保留积分所用的原数组
+        cplx_t val = GRT_SRC_M_INDEX_IS_FORCE(im) ? QWV[im][c]/k : QWV[im][c];
+        fwrite(&val, sizeof(cplx_t), 1, f0);
     }
 }
 
@@ -67,12 +76,9 @@ int grt_extract_stats(FILE *bf0, FILE *af0, const char *col0_name){
 }
 
 
-void grt_write_stats_ptam(
-    FILE *f0, 
-    realIntegGrid Kpt[GRT_PTAM_PT_MAX],
-    cplxIntegGrid Fpt[GRT_PTAM_PT_MAX])
+void grt_write_stats_ptam(FILE *f0, const realIntegGrid *Kpt, const cplxIntegGrid *Fpt)
 {
-    for(int i=0; i<GRT_PTAM_PT_MAX; ++i){
+    for(int i = 0; i < GRT_PTAM_EXTREMA_COUNT; ++i){
 
         GRT_LOOP_IntegGrid(im, v){
             int modr = GRT_SRC_M_ORDERS[im];

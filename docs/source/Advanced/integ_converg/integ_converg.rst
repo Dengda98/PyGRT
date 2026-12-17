@@ -9,7 +9,7 @@
 
 核函数文件
 ---------------
-该文件记录了波数积分过程中不同波数对应的核函数值。以下用法展示了如何输出该文件。
+核函数文件记录了波数积分中各采样点的核函数值。以下示例输出两个频点的核函数。
 
 .. tabs::  
 
@@ -20,8 +20,6 @@
             :start-after: BEGIN DGRN
             :end-before: END DGRN
 
-        输出的核函数文件会在  :rst:dir:`GRN_grtstats/milrow_{depsrc}_{deprcv}/` 路径下。
-
     .. group-tab:: Python
 
         .. literalinclude:: run/run.py
@@ -29,13 +27,12 @@
             :start-after: BEGIN DGRN
             :end-before: END DGRN
 
-        输出的核函数文件会在 :rst:dir:`GRN_grtstats/milrow_{depsrc}_{deprcv}/` 路径下。
+输出的核函数文件会在 :rst:dir:`GRN_grtstats/milrow_{depsrc}_{deprcv}/` 下。
 
++ ``K_{iw}_{freq}`` 保存原始核函数。
++ ``mK_{iw}_{freq}`` 保存收敛方法改造后的核函数，仅在核函数发生改造时生成。
 
-C 和 Python 导出的核函数文件格式一致。原始核函数文件名为 ``K_{iw}_{freq}`` ，
-其中 ``{iw}`` 为频率索引， ``{freq}`` 为对应频率（Hz）。
-若收敛算法改造了核函数，则在同一目录下额外保存 ``mK_{iw}_{freq}`` 。
-文件为自定义的二进制文件， **强烈建议使用Python进行读取及后续处理**。这里还是给出两种读取方法。
+其中 ``{iw}`` 为频率索引，``{freq}`` 为频率（Hz）。以下介绍两种读取这些二进制文件的方法。
 
 .. tabs::  
 
@@ -62,7 +59,7 @@ C 和 Python 导出的核函数文件格式一致。原始核函数文件名为 
             :start-after: BEGIN read statsfile
             :end-before: END read statsfile
 
-其中除了波数 ``k`` 外，每条结果的命名格式均为 ``{srcType}_{q/w/v}``，与 :doc:`/Tutorial/dynamic/gfunc/gfunc` 部分介绍的积分公式中的核函数 :math:`q_m, w_m, v_m` 保持一致。
+其中除了波数 ``k`` 外，每条结果的命名格式均为 ``{srcType}_{q/w/v}``。
 
 .. note:: 
 

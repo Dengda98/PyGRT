@@ -2,190 +2,245 @@
  * @file   kmax.c
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2026-06
- * 
- * 波数积分辅助函数
- * 
+ *
+ * 根据核函数的收敛特征估计波数积分上限
+ *
  */
 
 #include <string.h>
 
-#include "grt/integral/kmax.h"
-#include "grt/integral/kernel.h"
+#include "grt/integral/converg/kmax.h"
+#include "grt/integral/converg/converg.h"
+
+// 各判据共用的搜索起点和区间划分
+#define GRT_KMAX_START          1.15    ///< 动态搜索从 1.15*omega/vmin 开始
+#define GRT_KMAX_STEPS          200     ///< 等分搜索区间
+
+// decay_zero 检查原始核或半解析余核是否趋于零
+#define GRT_KMAX_ZERO_TOL       1e-5    ///< 趋零的归一化振幅阈值
+#define GRT_KMAX_NOISE          1e-9    ///< 深度导数归一化后的容差下限
+
+// 同深 DCM 的静态判据，decay_constant 检查相邻两点是否均接近参考上限处的核函数值
+#define GRT_KMAX_CONSTANT_TOL   1e-5    ///< 静态核趋常数的归一化振幅阈值
+
+// 同深 DCM 的动态判据，decay_constant 检查尾项 B/k^2 的大小及两次斜率估计的一致性
+#define GRT_KMAX_TAIL_TOL       0.03    ///< 动态尾项 B/k^2 相对公共尺度的上限
+#define GRT_KMAX_SLOPE_TOL      0.05    ///< 两段估计的 B 允许的相对偏差
+#define GRT_KMAX_SLOPE_ABS      5e-4    ///< 弱分量允许的斜率偏差，按公共尺度归一化
+
+/** 搜索积分上限时单个试算点的波数和核函数值 */
+typedef struct {
+    real_t k;           ///< 水平波数
+    cplxChnlGrid QWV;   ///< 位移核
+    cplxChnlGrid QWVz;  ///< 深度导数核
+} KMAX_SAMPLE;
 
 /**
- * kmax 搜索参数
+ * 计算并保存一个试算点的核函数值
  *
- * 步长采用 log(k) 上等间距（自适应几何因子），使静态（k_init << k_ref）
- * 与动态高频（k_init 接近 k_ref）都能在约 GRT_KMAX_SEARCH_N 步内扫完区间
- * 同时限制绝对步长不超过 kmax_ref / GRT_KMAX_SEARCH_N，避免后期几何
- * 递进产生过大的 dk
+ * @param[in,out]  mstat      模型状态
+ * @param[in]      kerfunc    核函数
+ * @param[in]      converg    搜索积分上限时启用的收敛方法
+ * @param[in]      calc_upar  是否计算空间导数
+ * @param[in]      k          水平波数
+ * @param[out]     sample     当前试算点
  */
-#define GRT_KMAX_SEARCH_N          40      ///< 覆盖 [k_init, k_ref] 的目标步数
-#define GRT_KMAX_FACTOR_MIN        1.01    ///< 几何因子下限，保证每步有推进
-#define GRT_KMAX_FACTOR_MAX        1.50    ///< 几何因子上限，避免步长过大
-#define GRT_KMAX_NVAL_NEED         3       ///< 连续满足收敛准则的次数
-#define GRT_KMAX_MAX_STEP_DIVISOR  GRT_KMAX_SEARCH_N
-#define GRT_KMAX_DECAY_ZERO_TOL    1e-2    ///< 衰减到 0：F < tol * Fmax
-#define GRT_KMAX_DECAY_CONST_TOL   5e-2    ///< 衰减到常数：dF < tol * Fmax
-
-
-/** 根据搜索区间计算自适应几何因子 */
-static real_t _kmax_step_factor(real_t kmax_init, real_t kmax_ref)
+static inline void sample_kernel(
+    MODEL1D_STATE *mstat, GRT_KernelFunc kerfunc, const GRT_CONVERG_METHODS *converg, bool calc_upar, real_t k, KMAX_SAMPLE *sample)
 {
-    real_t ratio, factor;
-    if(kmax_init <= 0.0 || kmax_ref <= kmax_init){
-        return GRT_KMAX_FACTOR_MIN;
-    }
-    ratio = kmax_ref / kmax_init;
-    factor = pow(ratio, 1.0 / (real_t)GRT_KMAX_SEARCH_N);
-    factor = GRT_MIN(GRT_MAX(factor, GRT_KMAX_FACTOR_MIN), GRT_KMAX_FACTOR_MAX);
-    return factor;
+    sample->k = k;
+    kerfunc(mstat, k, sample->QWV, calc_upar, sample->QWVz);
+    grt_converg_modify_kernel(converg, GRT_CONVERG_MASK_MODIFY_KMAX_KERNEL, k, sample->QWV, calc_upar, sample->QWVz);
 }
 
-/** 将搜索前期的最低判定波数限制在 [kmax_init, kmax_ref] */
-static real_t _kmax_low(real_t kmax_init, real_t kmax_low, real_t kmax_ref)
+/**
+ * 径向导数多乘 k，深度导数按同一尺度检查
+ *
+ * @param[in]  value    位移核
+ * @param[in]  value_z  深度导数核，未计算时传零
+ * @param[in]  k        当前波数
+ * @param[in]  tol      当前波数下的位移核容差
+ */
+static bool decay_zero(cplx_t value, cplx_t value_z, real_t k, real_t tol)
 {
-    return GRT_MIN(GRT_MAX(kmax_low, kmax_init), kmax_ref);
+    return cabs(value) <= tol && cabs(value_z) <= k*tol;
 }
 
-
-/** 衰减到 0 */
-static real_t _decay_zero(
-    MODEL1D_STATE *mstat, GRT_KernelFunc kerfunc,
-    real_t kmax_init, real_t kmax_low, real_t kmax_ref, size_t *Ncount)
+/**
+ * 同深静态解检查是否趋于常数，动态解在 1/k^2 坐标中比较两段斜率
+ *
+ * @param[in]  value      当前分量
+ * @param[in]  prev       前一采样值
+ * @param[in]  ref        独立复核值
+ * @param[in]  ratio_ref  (k/k_ref)^2 - 1
+ * @param[in]  scale      震源公共尺度
+ * @param[in]  dynamic    是否为动态解
+ * @param[in]  tail       由相邻两点估计的 B/k^2
+ */
+static bool decay_constant(cplx_t value, cplx_t prev, cplx_t ref, real_t ratio_ref, real_t scale, bool dynamic, cplx_t tail)
 {
-    realChnlGrid F = {{0}}, Fmax = {{0}};
-    real_t kmax = 0.0;
-    real_t factor = 0.0, dk_max = 0.0, dk = 0.0, k_low_eff = 0.0;
-    cplxChnlGrid QWV = {0}, QWVz = {0};
-    size_t ncount = 0;
-    intChnlGrid nval = {{0}};
-
-    if(kmax_init >= kmax_ref){
-        if(Ncount != NULL) *Ncount = 0;
-        return kmax_ref;
+    real_t norm = GRT_MAX(scale, cabs(ref));
+    if(!dynamic){
+        real_t tol = GRT_KMAX_CONSTANT_TOL * norm;
+        return cabs(value - ref) <= tol && cabs(prev - ref) <= tol;
     }
 
-    factor = _kmax_step_factor(kmax_init, kmax_ref);
-    dk_max = kmax_ref / GRT_KMAX_MAX_STEP_DIVISOR;
-    k_low_eff = _kmax_low(kmax_init, kmax_low, kmax_ref);
-    kmax = kmax_init;
+    cplx_t check = (ref - value) / ratio_ref;
+    real_t amp = cabs(tail);
+    return amp <= GRT_KMAX_TAIL_TOL * norm && cabs(tail - check) <= GRT_KMAX_SLOPE_ABS * norm + GRT_KMAX_SLOPE_TOL * amp;
+}
 
-    while(kmax < kmax_ref){
-        bool all_converged = true;
-        kerfunc(mstat, kmax, QWV, true, QWVz);
-        real_t sqrt_k = sqrt(kmax);
-        GRT_LOOP_ChnlGrid(im, c){
-            int modr = GRT_SRC_M_ORDERS[im];
-            if(modr == 0 && GRT_QWV_CODES[c] == 'v')   continue;
+/**
+ * 按 F(k) = C + B/k^2 拟合相邻两点，深度导数先除以 k
+ * 同深时使用独立点判断能否提前截断，不同深度触顶时直接取最后一段斜率
+ *
+ * @param[in]   mstat      当前频率的模型状态
+ * @param[in]   cur        当前试算点
+ * @param[in]   prev       前一试算点
+ * @param[in]   ref        同深时的独立复核点，不同深度取 NULL
+ * @param[in]   calc_upar  是否计算空间导数
+ * @param[in]   scale      震源公共振幅尺度
+ * @param[out]  dcm        截止点的核函数及尾项系数
+ * @return                 是否选定当前截止点
+ */
+static bool estimate_tail(
+    const MODEL1D_STATE *mstat, const KMAX_SAMPLE *cur, const KMAX_SAMPLE *prev, const KMAX_SAMPLE *ref,
+    bool calc_upar, real_t scale, GRT_CONVERG_DCM_COEF *dcm)
+{
+    real_t rp = GRT_SQUARE(cur->k / prev->k) - 1.0;
+    real_t rr = (ref != NULL) ? GRT_SQUARE(cur->k / ref->k) - 1.0 : 0.0;
+    if(rp <= 0.0 || (ref != NULL && rr == 0.0)){
+        return false;
+    }
 
-            F[im][c] = sqrt_k * (fabs(QWV[im][c]) + fabs(QWVz[im][c]));
-            Fmax[im][c] = GRT_MAX(F[im][c], Fmax[im][c]);
-
-            if(kmax >= k_low_eff &&
-                F[im][c] <= GRT_KMAX_DECAY_ZERO_TOL * (Fmax[im][c] + 1e-30)){
-                nval[im][c]++;
-            } else {
-                nval[im][c] = 0;
-            }
-
-            if(nval[im][c] < GRT_KMAX_NVAL_NEED){
-                all_converged = false;
-            }
+    const MODEL1D *mod = mstat->mod1d;
+    bool liquid = mod->isLiquid[mod->isrc];
+    bool dynamic = mstat->omega != 0.0;
+    GRT_LOOP_ChnlGrid(im, c){
+        if((liquid && im != GRT_SRC_M_EX_INDEX) || (GRT_SRC_M_ORDERS[im] == 0 && GRT_QWV_CODES[c] == 'v')){
+            continue;
         }
-
-        if(all_converged) break;
-
-        dk = GRT_MIN((factor - 1.0) * kmax, dk_max);
-        kmax += dk;
-        ncount++;
-    }
-    kmax = GRT_MIN(kmax, kmax_ref);
-
-    if(Ncount != NULL)  *Ncount = ncount;
-
-    return kmax;
-}
-
-/** 衰减到常数 */
-static real_t _decay_constant(
-    MODEL1D_STATE *mstat, GRT_KernelFunc kerfunc,
-    real_t kmax_init, real_t kmax_low, real_t kmax_ref, size_t *Ncount)
-{
-    realChnlGrid dF = {{0}}, F = {{0}}, Fmax = {{0}};
-    real_t kmax = 0.0;
-    real_t factor = 0.0, dk_max = 0.0, dk = 0.0, k_low_eff = 0.0;
-    cplxChnlGrid QWV = {0}, QWVz = {0};
-    cplxChnlGrid QWV_const = {0}, QWVz_const = {0};
-    size_t ncount = 0;
-    intChnlGrid nval = {{0}};
-
-    if(kmax_init >= kmax_ref){
-        if(Ncount != NULL) *Ncount = 0;
-        return kmax_ref;
-    }
-
-    factor = _kmax_step_factor(kmax_init, kmax_ref);
-    dk_max = kmax_ref / GRT_KMAX_MAX_STEP_DIVISOR;
-    k_low_eff = _kmax_low(kmax_init, kmax_low, kmax_ref);
-    kmax = kmax_init;
-
-    while(kmax < kmax_ref){
-        bool all_converged = true;
-        kerfunc(mstat, kmax, QWV, true, QWVz);
-
-        // 对于收敛到常数的讨论，有必要细化到不同震源核函数的收敛形态
-        GRT_LOOP_ChnlGrid(im, c){
-            int modr = GRT_SRC_M_ORDERS[im];
-            if(modr == 0 && GRT_QWV_CODES[c] == 'v')   continue;
-
-            // 将 QWV, QWVz 乘上系数
-            if(GRT_SRC_M_INDEX_IS_FORCE(im)){
-                QWV[im][c] *= kmax;
-            } else {
-                QWVz[im][c] /= kmax;
-            }
-
-            F[im][c] = fabs(QWV[im][c]) + fabs(QWVz[im][c]);
-            dF[im][c] = fabs(QWV[im][c] - QWV_const[im][c])
-                       + fabs(QWVz[im][c] - QWVz_const[im][c]);
-            Fmax[im][c] = GRT_MAX(F[im][c], Fmax[im][c]);
-
-            // dF 是当前核函数与前一采样点（收敛值估计）之间的差值
-            if(kmax >= k_low_eff &&
-                dF[im][c] <= GRT_KMAX_DECAY_CONST_TOL * (Fmax[im][c] + 1e-30)){
-                nval[im][c]++;
-            } else {
-                nval[im][c] = 0;
-            }
-
-            if(nval[im][c] < GRT_KMAX_NVAL_NEED){
-                all_converged = false;
-            }
+        cplx_t value = cur->QWV[im][c];
+        cplx_t last = prev->QWV[im][c];
+        cplx_t tail = (last - value) / rp;
+        if(ref != NULL && !decay_constant(value, last, ref->QWV[im][c], rr, scale, dynamic, tail)){
+            return false;
         }
-        memcpy(QWV_const, QWV, sizeof(cplxChnlGrid));
-        memcpy(QWVz_const, QWVz, sizeof(cplxChnlGrid));
-
-        if(all_converged)  break;
-
-        dk = GRT_MIN((factor - 1.0) * kmax, dk_max);
-        kmax += dk;
-        ncount++;
+        dcm->QWV_tail[im][c] = tail;
+        if(calc_upar){
+            value = cur->QWVz[im][c] / cur->k;
+            last = prev->QWVz[im][c] / prev->k;
+            tail = (last - value) / rp;
+            if(ref != NULL && !decay_constant(value, last, ref->QWVz[im][c]/ref->k, rr, scale, dynamic, tail)){
+                return false;
+            }
+            dcm->QWVz_tail[im][c] = tail;
+        }
     }
-    kmax = GRT_MIN(kmax, kmax_ref);
 
-    if(Ncount != NULL)  *Ncount = ncount;
-
-    return kmax;
+    dcm->has_tail = dynamic || (ref == NULL);
+    dcm->kmax = cur->k;
+    memcpy(dcm->QWV_cut, cur->QWV, sizeof(cplxChnlGrid));
+    if(calc_upar){
+        memcpy(dcm->QWVz_cut, cur->QWVz, sizeof(cplxChnlGrid));
+    }
+    return true;
 }
 
 real_t grt_predict_kmax(
-    MODEL1D_STATE *mstat, GRT_KernelFunc kerfunc,
+    MODEL1D_STATE *mstat, GRT_KernelFunc kerfunc, GRT_CONVERG_METHODS *converg, bool calc_upar,
     real_t kmax_init, real_t kmax_low, real_t kmax_ref, size_t *Ncount)
 {
-    if(GRT_SAME_DEPTH(mstat->mod1d->depsrc, mstat->mod1d->deprcv)){
-        return _decay_constant(mstat, kerfunc, kmax_init, kmax_low, kmax_ref, Ncount);
-    } else {
-        return _decay_zero(mstat, kerfunc, kmax_init, kmax_low, kmax_ref, Ncount);
+    if(Ncount != NULL){
+        *Ncount = 0;
     }
+    bool use_dcm = GRT_CONVERGE_HAS_DCM(converg->enabled_mask);
+    bool fit_at_limit = !use_dcm && GRT_CONVERGE_HAS_DCM(converg->requested_mask);
+
+    real_t start = GRT_MAX(kmax_init, GRT_KMAX_START * kmax_low);
+    if(kmax_init <= 0.0 || kmax_ref <= 0.0){
+        return kmax_ref;
+    }
+    if(start >= kmax_ref){
+        // 搜索起点已触顶时，在上限之前补一个采样点
+        if(fit_at_limit){
+            KMAX_SAMPLE prev, cur;
+            sample_kernel(mstat, kerfunc, converg, calc_upar, kmax_ref*(1.0 - 1.0/GRT_KMAX_STEPS), &prev);
+            sample_kernel(mstat, kerfunc, converg, calc_upar, kmax_ref, &cur);
+            estimate_tail(mstat, &cur, &prev, NULL, calc_upar, 0.0, &converg->dcm);
+            if(Ncount != NULL){
+                *Ncount = 2;
+            }
+        }
+        return kmax_ref;
+    }
+
+    const MODEL1D *mod = mstat->mod1d;
+    bool liquid = mod->isLiquid[mod->isrc];
+    bool dynamic = mstat->omega != 0.0;
+    real_t scale = cabs(grt_static_kernel_scale(mstat));
+    real_t kc = sqrt(scale);
+    real_t step = (kmax_ref - start) / GRT_KMAX_STEPS;
+    KMAX_SAMPLE samples[2], ref, anchor;
+
+    size_t count = 0;
+    if(use_dcm){
+        sample_kernel(mstat, kerfunc, converg, calc_upar, kmax_ref, &ref);
+        ++count;
+    }
+
+    real_t candidate = 0.0;
+    real_t kmax = kmax_ref;
+    for(int i = 0; i <= GRT_KMAX_STEPS; ++i){
+        real_t k = (i == GRT_KMAX_STEPS) ? kmax_ref : start + i*step;
+        KMAX_SAMPLE *cur = &samples[i%2];
+        if(use_dcm && i == GRT_KMAX_STEPS){
+            cur = &ref;
+        } else {
+            sample_kernel(mstat, kerfunc, converg, calc_upar, k, cur);
+            ++count;
+        }
+
+        if(use_dcm){
+            // 接近参考上限时改用已算过的远点复核，
+            // 避免相邻两段过短，使尚未进入渐近区的平滑核也通过斜率检验
+            if(i == 7*GRT_KMAX_STEPS/10){
+                anchor = *cur;
+            }
+            const KMAX_SAMPLE *check = (dynamic && i >= 9*GRT_KMAX_STEPS/10) ? &anchor : &ref;
+            if(i > 0 && estimate_tail(mstat, cur, &samples[(i-1)%2], check, calc_upar, scale, &converg->dcm)){
+                kmax = k;
+                break;
+            }
+            continue;
+        }
+
+        real_t tol = GRT_KMAX_ZERO_TOL;
+        if(calc_upar){
+            tol = GRT_MAX(GRT_KMAX_NOISE, tol * GRT_MIN(1.0, kc/k));
+        }
+        bool converged = true;
+        GRT_LOOP_ChnlGrid(im, c){
+            if((liquid && im != GRT_SRC_M_EX_INDEX) || (GRT_SRC_M_ORDERS[im] == 0 && GRT_QWV_CODES[c] == 'v')){
+                continue;
+            }
+            if(!decay_zero(cur->QWV[im][c], calc_upar ? cur->QWVz[im][c] : 0.0, k, scale*tol)){
+                converged = false;
+                break;
+            }
+        }
+        // 连续两点通过，后一点仅作复核
+        if(converged && candidate > 0.0){
+            kmax = candidate;
+            break;
+        }
+        if(fit_at_limit && i == GRT_KMAX_STEPS){
+            estimate_tail(mstat, cur, &samples[(i-1)%2], NULL, calc_upar, scale, &converg->dcm);
+        }
+        candidate = converged ? k : 0.0;
+    }
+    if(Ncount != NULL){
+        *Ncount = count;
+    }
+    return kmax;
 }

@@ -21,8 +21,8 @@ static_greenfn
 [ |-R|\ *r1/r2/dr*\|\ *r1,r2,...*\|\ *file* ]
 [ |-B|\ **f|F|r|R|h|H** ]
 [ |-L|\ *length*\ [**+l**\ *Flength*][**+a**\ *Ftol*][**+o**\ *offset*] ]
-[ |-C|\ **d|p|n** ]
-[ |-K|\ [**+k**\ *k0*][**+f**][**+e**\ *keps*] ]
+[ |-C|\ *method*\ [**,**\ ...] ]
+[ |-K|\ [**+k**\ *k0*][**+f**] ]
 [ |-S| ]
 [ **-e** ]
 [ **-h** ]
@@ -88,20 +88,15 @@ static_greenfn
 
 .. _-K:
 
-**-K**\ [**+k**\ *k0*][**+f**][**+e**\ *keps*]
+**-K**\ [**+k**\ *k0*][**+f**]
     控制波数积分搜索区间的上界
     :math:`k_{\text{max,ref}} = k_0 \cdot \dfrac{\pi}{\Delta h}`，其中
     :math:`\Delta h = \max(|z_s-z_r|, 0.1)` km。
 
-    程序在 :math:`[\Delta k, k_{\text{max,ref}}]` 内基于核函数振幅搜索实际积分上限 :math:`k_{\text{max}}` 。
-    若搜索达到 :math:`k_{\text{max,ref}}` 仍未收敛，或震源与场点完全同深度时，
-    默认模式下将自动启用 DCM 。
+    默认根据核函数的振幅确定实际积分上限，详见 :doc:`/Advanced/k_integ/kmax` 。
 
     + **+k**\ *k0* - 波数上限系数，须大于 0 [50.0]。
-    + **+f** - 直接使用 :math:`k_{\text{max,ref}}` 作为积分上限，
-      不进行振幅搜索。
-    + **+e**\ *keps* - 用于判断提前结束波数积分的收敛精度[0.0, 默认不使用]，
-      详见 Yao and Harkrider (1983) 和 :doc:`/Advanced/k_integ/kmax` 。
+    + **+f** - 直接使用参考上限 :math:`k_{\text{max,ref}}` ，跳过搜索。
 
 .. include:: explain_-Cconverg.rst_
 
@@ -111,8 +106,8 @@ static_greenfn
     将原始核函数保存为 ``stgrtstats/{model}_{depsrc}_{deprcv}/K`` 。
     
     + 若收敛算法改造了核函数，则在同一目录下额外保存 **mK** 。
-    + 多深度计算时忽略此选项。
-    + 使用 **-e** 时输出核函数对 z 的偏导。使用 **-Cp** 时额外保存 PTAM 续积分实际使用的核函数和积分峰谷值。
+    + 多深度计算或直接使用单层半空间解析解时，不输出核函数文件。
+    + 使用 **-e** 时输出核函数对 z 的偏导。启用 PTAM 时另存续积分的核函数和积分峰谷值。
     
     关于文件格式及其读取详见 :doc:`/Advanced/integ_converg/integ_converg` 。
 

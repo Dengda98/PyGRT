@@ -1,10 +1,18 @@
 .. _-C:
 
-**-C**\ **d|p|n**
-    设置波数积分收敛方法。默认当震源与场点完全同深度时，或振幅搜索达到 :math:`k_{\text{max,ref}}` 仍未收敛时，
-    自动使用直接收敛法。
-    支持以下子选项：
+**-C**\ *method*\ [**,**\ ...]
+    选择波数积分的收敛方法。默认使用 **-Cs1,d** 。
 
-    + **d** - :doc:`/Advanced/integ_converg/dcm` 
-    + **p** - :doc:`/Advanced/integ_converg/ptam` 
-    + **n** - 强制禁用任何收敛方法。
+    目前支持以下 :doc:`/Advanced/integ_converg/sam` 。
+
+    + **s1** - 基于静态解的局部路径 (|hisada1995|)
+
+    还可选择以下 **数值类方法** 。
+
+    + **d** - :doc:`/Advanced/integ_converg/dcm`
+    + **p** - :doc:`/Advanced/integ_converg/ptam`
+
+    **d** 和 **p** 互斥。各方法均可单独使用，也可从两类中各选一种组合使用。
+    组合时用逗号分隔，顺序不限，如 **-Cs1,p** 或 **-Cd,s1** 。
+
+    单独指定 **-Cn** 可关闭所有收敛方法。

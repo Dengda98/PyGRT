@@ -61,7 +61,9 @@ def _get_stats_Fname(statsdata:np.ndarray, karr:np.ndarray, dist:float, srctype:
             Fname = rf"$F(k,\omega)=q^{{({srctype})}}(k, \omega) + v^{{({srctype})}}(k, \omega)$"
             Farr = (statsdata[f'{srctype}_q'] + statsdata[f'{srctype}_v'])
             FJname = rf"$ - F(k,\omega) \dfrac{{{m}}}{{kr}} J_{m}(kr)k$"
-            FJarr =  - jv(m, krarr) * Farr * m/dist
+            near = (jv(m-1, krarr) + jv(m+1, krarr))/2
+            np.divide(m*jv(m, krarr), krarr, out=near, where=krarr >= 1.0)
+            FJarr = -near * Farr * karr
         elif ptype=='2':
             Fname = rf"$F(k,\omega)=w^{{({srctype})}}(k, \omega)$"
             Farr = statsdata[f'{srctype}_w']

@@ -2,33 +2,32 @@
  * @file   kmax.h
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2026-06
- * 
- * 波数积分辅助函数
- * 
+ *
+ * 根据核函数的收敛特征估计波数积分上限
+ *
  */
 
 #pragma once
 
+#include "grt/integral/converg/methods.h"
 #include "grt/integral/kernel.h"
 
 /**
- * 根据核函数的振幅，估计波数积分中合适的 kmax。
+ * 在参考上限以内尝试提前截断波数积分，调用前须按当前频率更新 mstat
  *
- * 调用方须先按对应的静态或动态频率更新 mstat，通常从 dk 开始
+ * 从 max(kmax_init, 1.15*kmax_low) 开始至参考上限等分 200 段扫描，
+ * 同深且选择 DCM 时检查常数尾部，其余情况检查是否趋零，启用 SAM 时两种判据均检查余核
  *
- * 搜索在 log(k) 上等间距推进（自适应几何因子），目标约 40 步覆盖 [kmax_init, kmax_ref]
- * 在 kmax_low 之前不判断收敛
- * 同深度使用当前核函数与前一采样点的差值 dF 相对于搜索过程中的最大振幅 Fmax
- * 判断逼近常数；异深度用振幅相对峰值衰减判断逼近 0
- * 
- * @param[in,out]  mstat        已设置频率的模型状态
- * @param[in]      kerfunc      待检查的核函数
- * @param[in]      kmax_init    扫描的初始波数
- * @param[in]      kmax_low     允许判断收敛的最低波数
- * @param[in]      kmax_ref     搜索区间的上界（经验公式）
- * @param[out]     Ncount       估计过程中计算核函数的次数，可为 NULL
- * @return     估计的 kmax
+ * @param[in,out]  mstat      已设置频率的模型状态
+ * @param[in]      kerfunc    待检查的核函数
+ * @param[in,out]  converg    搜索积分上限时考虑的收敛方法，DCM 在此记录截止点系数及尾项
+ * @param[in]      calc_upar  是否同时检查空间导数
+ * @param[in]      kmax_init  积分步长 dk
+ * @param[in]      kmax_low   动态解取实角频率除以参考最小速度，静态解取零
+ * @param[in]      kmax_ref   搜索区间的上界（经验公式）
+ * @param[out]     Ncount     搜索过程中计算核函数的次数，可为 NULL
+ * @return                    估计的 kmax
  */
 real_t grt_predict_kmax(
-    MODEL1D_STATE *mstat, GRT_KernelFunc kerfunc,
+    MODEL1D_STATE *mstat, GRT_KernelFunc kerfunc, GRT_CONVERG_METHODS *converg, bool calc_upar,
     real_t kmax_init, real_t kmax_low, real_t kmax_ref, size_t *Ncount);

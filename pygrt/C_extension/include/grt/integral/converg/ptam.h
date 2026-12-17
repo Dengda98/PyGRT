@@ -2,44 +2,68 @@
  * @file   ptam.h
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2024-07-24
- * 
+ *
  * 以下代码实现的是 峰谷平均法 ，参考：
- * 
+ *
  *         1. 张海明. 2021. 地震学中的Lamb问题（上）. 科学出版社
- *         2. Zhang, H. M., Chen, X. F., & Chang, S. (2003). 
- *               An efficient numerical method for computing synthetic seismograms 
- *               for a layered half-space with sources and receivers at close or same depths. 
- *               Seismic motion, lithospheric structures, earthquake and volcanic sources: 
+ *         2. Zhang, H. M., Chen, X. F., & Chang, S. (2003).
+ *               An efficient numerical method for computing synthetic seismograms
+ *               for a layered half-space with sources and receivers at close or same depths.
+ *               Seismic motion, lithospheric structures, earthquake and volcanic sources:
  *               The Keiiti Aki volume, 467-486.
- *                   
+ *
  */
 
-#pragma once 
+#pragma once
 
 #include <stdio.h>
 
-#include "grt/common/model.h"
-#include "grt/integral/kernel.h"
-#include "grt/integral/k_integ.h"
+#include "grt/common/const.h"
 
+#define GRT_PTAM_EXTREMA_COUNT  36  ///< 每个积分分量用于峰谷平均的极值点个数
+
+/** 每个震中距对应一组 PTAM 统计文件，峰谷搜索的工作数组只在续积分期间分配 */
+typedef struct {
+    FILE *kernel;   ///< 续积分实际使用的核函数
+    FILE *extrema;  ///< 积分峰谷值
+} GRT_CONVERG_PTAM_STATS;
+
+/** 一个震中距下位移或某一空间导数的峰谷序列 */
+typedef struct {
+    real_t dk;                                     ///< 波数步长
+    size_t waits_max;                              ///< 最多等待的采样点数
+    realIntegGrid *positions;                      ///< 峰谷波数，不记录时为 NULL
+    cplxIntegGrid delta;                           ///< 上一个区间的积分增量
+    sizeIntegGrid waits;                           ///< 距上次极值的采样点数
+    sizeIntegGrid count;                           ///< 已记录的极值个数
+    cplxIntegGrid values[GRT_PTAM_EXTREMA_COUNT];  ///< 极值处的复数积分值
+} GRT_CONVERG_PTAM_SERIES;
 
 /**
- * 峰谷平均法 Peak-Trough Averaging Method，最后收敛的积分结果以三维数组的形式返回，
- * 
- * @param[in,out] mstat         `MODEL1D_STATE` 结构体指针
- * @param[in]     k0            先前的积分已经进行到了波数k0
- * @param[in]     dk            先前积分使用的统一波数间隔，PTAM继续复用该间隔
- * @param[in]     nr            震中距数量
- * @param[in]     rs            震中距数组  
- * 
- * @param[in,out]  K            用于存储积分的结构体
- * 
- * @param[out]    ptam_fstatsnr      各震中距的文件指针数组，分别保存 PTAM 实际使用的核函数和积分峰谷值
- * @param[in]     kerfunc            计算核函数的函数指针
- * 
- * 
+ * 为已清零的峰谷序列设置采样参数
+ *
+ * @param[in,out]  series     当前峰谷序列
+ * @param[in]      r          非零震中距
+ * @param[in]      dk         波数步长
+ * @param[out]     positions  峰谷波数的存储空间，不记录时传入 NULL
  */
-void grt_PTA_method(
-    MODEL1D_STATE *mstat, real_t k0, real_t dk,
-    size_t nr, real_t *rs, K_INTEG *K, FILE *ptam_fstatsnr[nr][2], GRT_KernelFunc kerfunc);
+void grt_ptam_prepare(GRT_CONVERG_PTAM_SERIES *series, real_t r, real_t dk, realIntegGrid *positions);
 
+/**
+ * 根据中间点的积分值和左右区间增量收集峰谷
+ *
+ * @param[in,out]  series     当前峰谷序列
+ * @param[in]      center     中间点的积分值
+ * @param[in]      right      右侧区间的积分增量
+ * @param[in]      k          右端点波数
+ * @return                    所有有效分量是否已收集完毕
+ */
+bool grt_ptam_collect(GRT_CONVERG_PTAM_SERIES *series, const cplxIntegGrid center, const cplxIntegGrid right, real_t k);
+
+/**
+ * 相邻峰谷递归取平均，直到每个分量仅剩一个值
+ *
+ * @param[in,out]  series  已收集完整的峰谷序列
+ * @param[out]     sum     缩减后的积分值
+ */
+void grt_ptam_average(GRT_CONVERG_PTAM_SERIES *series, cplxIntegGrid sum);
