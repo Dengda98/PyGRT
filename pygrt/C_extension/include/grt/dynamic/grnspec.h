@@ -18,8 +18,8 @@
 typedef struct {
     size_t nf;            ///< 总频点数
     real_t *freqs;        ///< 频率数组 freqs[nf]
-    size_t nf1;
-    size_t nf2;           ///< 待计算的频率索引 
+    size_t nf1;           ///< 选中频带的首个频率索引
+    size_t nf2;           ///< 选中频带的末个频率索引
     size_t nr;            ///< 震中距数量
     real_t *rs;           ///< 震中距数组 
     real_t wI;            ///< 虚频率, \f$ \tilde{\omega} =\omega - i \omega_I  \f$ 
@@ -39,6 +39,16 @@ void grt_grnspec_allocate_u(GRNSPEC *grn);
 
 /** 释放 u, uiz, uir 的内存 */
 void grt_grnspec_free_u(GRNSPEC *grn);
+
+/**
+ * 对格林函数及其空间导数的频谱施加零相位半余弦窗，仅选中一个频点时不加窗
+ * @param[in,out]  grn         格林函数频谱
+ * @param[in]      freq1       计算频带下限，Hz
+ * @param[in]      freq2       计算频带上限，Hz
+ * @param[in]      taper_low   低频端窗宽占频带宽度的比例
+ * @param[in]      taper_high  高频端窗宽占频带宽度的比例
+ */
+void grt_grnspec_taper(GRNSPEC *grn, real_t freq1, real_t freq2, real_t taper_low, real_t taper_high);
 
 /**
  * 对频谱执行 IFFT，按统一格式将时域波形保存为 SAC 文件

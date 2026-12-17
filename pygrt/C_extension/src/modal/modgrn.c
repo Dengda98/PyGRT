@@ -240,19 +240,18 @@ void grt_modsum_grn(
 void grt_modsum_grn_spec(MODEL1D *mod1d, const DISPER_TYPE wtype, EIGENFN_INFO *eigfnmet, GRNSPEC *grn)
 {
     grt_prepare_eigenfn_iref(mod1d, eigfnmet, true);
-    real_t fft_df = grn->freqs[1];
-    size_t fft_offset = round(eigfnmet->freqs[0] / fft_df);
 
     size_t nlay = mod1d->n;
 
     // Rayleigh or Love
     const int ncols = (wtype == GRT_DISPERSION_RAYL)? GRT_RAYL_DIM : GRT_LOVE_DIM;
 
-    // 循环所需要的频率
+    // 频散文件只含正频率，直接写入对应的 FFT 频点，零频保持为零
     #pragma omp parallel for schedule(guided) default(shared)
     for(size_t iw = 0; iw < eigfnmet->nf; ++iw){
         MODEL1D_STATE *local_mstat = grt_init_mod1d_state(mod1d);
 
+        size_t fft_iw = round(eigfnmet->freqs[iw] / grn->freqs[1]);
         real_t omega = PI2*eigfnmet->freqs[iw];
         EIGENV *eigv = eigfnmet->eigv + iw;
         
@@ -288,7 +287,7 @@ void grt_modsum_grn_spec(MODEL1D *mod1d, const DISPER_TYPE wtype, EIGENFN_INFO *
             grt_modsum_grn(
                 local_mstat, eigfnmet->wtype, ncols, 
                 mod_potRaylLove_Down, mod_potRaylLove_Up, eigfnmet->eigfn[iw][ic].egyint,
-                iw + fft_offset, grn);
+                fft_iw, grn);
             
             GRT_SAFE_FREE_PTR(mod_potRaylLove_Down);
             GRT_SAFE_FREE_PTR(mod_potRaylLove_Up);

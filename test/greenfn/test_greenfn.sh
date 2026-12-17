@@ -9,7 +9,7 @@ grt greenfn -h
 # 采样、频带、积分控制和时间偏移
 grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/0.1+w0.6+n2+f -R5 -e -P2 -OGRN
-grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -H0.5/2 -L10 -OGRN
+grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -H0.5/2+l0.1+h0.3 -L10 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -K+k4+f+s1.2+v1.5 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/1 -R100 -L+l10+o2 -E-2/9 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/1 -R100 -L+a1e-3 -Ep-1 -OGRN

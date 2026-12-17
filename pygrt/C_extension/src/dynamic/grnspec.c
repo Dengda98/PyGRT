@@ -44,6 +44,53 @@ void grt_grnspec_free_u(GRNSPEC *grn)
 }
 
 /**
+ * 计算频带一端的半余弦窗权重
+ * @param[in]  offset  频点到该端的距离，Hz
+ * @param[in]  width   该端的窗宽，Hz
+ */
+static real_t taper_weight(real_t offset, real_t width)
+{
+    if(width == 0.0 || offset >= width) {
+        return 1.0;
+    }
+    if(offset <= 0.0) {
+        return 0.0;
+    }
+    return 0.5 * (1.0 - cos(PI * offset / width));
+}
+
+void grt_grnspec_taper(GRNSPEC *grn, real_t freq1, real_t freq2, real_t taper_low, real_t taper_high)
+{
+    // 只选中一个频点时保留原始频谱
+    if(grn->nf1 == grn->nf2 || (taper_low == 0.0 && taper_high == 0.0)) {
+        return;
+    }
+
+    // 以连续频带定义窗宽，端点不向离散频点取整
+    real_t bandwidth = freq2 - freq1;
+    real_t low = bandwidth * taper_low;
+    real_t high = bandwidth * taper_high;
+
+    // 仅存储非负频率，负频率由共轭对称性自动获得相同权重
+    for(size_t iw = grn->nf1; iw <= grn->nf2; ++iw) {
+        real_t freq = grn->freqs[iw];
+        real_t weight = taper_weight(freq - freq1, low) * taper_weight(freq2 - freq, high);
+        if(weight == 1.0) {
+            continue;
+        }
+        for(size_t ir = 0; ir < grn->nr; ++ir) {
+            GRT_LOOP_ChnlGrid(im, c) {
+                grn->u[ir][im][c][iw] *= weight;
+                if(grn->calc_upar) {
+                    grn->uiz[ir][im][c][iw] *= weight;
+                    grn->uir[ir][im][c][iw] *= weight;
+                }
+            }
+        }
+    }
+}
+
+/**
  * 反变换一条格林函数，补偿虚频率并写出 SAC
  * @param[in]      srcname          基本源型名称
  * @param[in]      ch               输出分量

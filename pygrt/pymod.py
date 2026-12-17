@@ -639,7 +639,9 @@ class PyModel1D:
         deprcv: FloatOrSequence,
         dists: FloatOrSequence,
         output_path: Optional[PathLike] = None,
-        freqband: Optional[FloatOrSequence] = None,
+        freqband: Optional[Sequence[float]] = None,
+        taper_low: float = 0.0,
+        taper_high: float = 0.05,
         modes: Optional[IntOrSequence] = None,
         all_modes: bool = False,
         upsampling_n: int = 1,
@@ -670,7 +672,15 @@ class PyModel1D:
                                    distance sequence in km.
         :param    output_path:     Output Green's-function root. If omitted,
                                    use ``self.grn``.
-        :param    freqband:        Optional ``(f1, f2)`` frequency range in Hz.
+        :param    freqband:        Frequency range ``(f1, f2)`` in Hz, from zero to the highest
+                                   input frequency by default. Negative bounds select the
+                                   corresponding defaults. The taper includes zero frequency
+                                   when selected. Modal summation uses positive frequencies only.
+                                   A single selected frequency is left untapered.
+        :param    taper_low:       Low-end zero-phase half-cosine taper width as a fraction
+                                   of the selected bandwidth (0 to 1, default 0).
+        :param    taper_high:      High-end zero-phase half-cosine taper width as a fraction
+                                   of the selected bandwidth (0 to 1, default 0.05).
         :param    modes:           Optional one-, two- or three-value mode
                                    selection ``(n1[, n2[, dn]])``.
         :param    all_modes:       If true, pass bare ``-N``. Mutually exclusive
@@ -723,8 +733,13 @@ class PyModel1D:
         command["R"] = ""
         command["O"] = f"-O{output}"
 
-        if freqband is not None:
-            command["F"] = f"-F{_format_slash_option(freqband, 'freqband', (2,), kind='frequency')}"
+        if not 0.0 <= taper_low <= 1.0 or not 0.0 <= taper_high <= 1.0:
+            raise ValueError("taper_low and taper_high must each be in [0, 1].")
+        try:
+            freq1, freq2 = (-1.0, -1.0) if freqband is None else freqband
+        except (TypeError, ValueError):
+            raise ValueError("freqband must contain exactly two values (f1, f2).") from None
+        command["F"] = f"-F{format_float(freq1)}/{format_float(freq2)}+l{format_float(taper_low)}+h{format_float(taper_high)}"
         if modes is not None:
             command["N"] = f"-N{_format_mode_option(modes)}"
         elif all_modes:
@@ -830,6 +845,8 @@ class PyModel1D:
         dt: float,
         upsampling_n: int = 1,
         freqband: Sequence[float] = (-1.0, -1.0),
+        taper_low: float = 0.0,
+        taper_high: float = 0.05,
         zeta: float = 0.8,
         vmin_ref: float = 0.0,
         ampk: float = 2.0,
@@ -866,9 +883,14 @@ class PyModel1D:
                                      in km, or a single distance.
         :param    nt:                Number of time points; it need not be a power of 2.
         :param    dt:                Time interval in s.
-        :param    upsampling_n:      Upsampling factor applied after inverse FFT.
+        :param    upsampling_n:      Frequency-domain zero-padding factor.
         :param    freqband:          Frequency range ``(f1, f2)`` in Hz. Negative values mean
                                      that the corresponding bound is determined automatically.
+                                     A single selected frequency is left untapered.
+        :param    taper_low:         Low-end zero-phase half-cosine taper width as a fraction
+                                     of the selected bandwidth (0 to 1, default 0).
+        :param    taper_high:        High-end zero-phase half-cosine taper width as a fraction
+                                     of the selected bandwidth (0 to 1, default 0.05).
         :param    zeta:              Coefficient defining the imaginary angular frequency,
                                      :math:`\tilde{\omega} = \omega - j w_I`,
                                      where :math:`w_I = \zeta\pi/T` and :math:`T=nt\,dt`.
@@ -960,8 +982,10 @@ class PyModel1D:
         if skipImagComps:
             command["N"] += "+f"
 
-        # Build the -H option.
-        command["H"] = f"-H{format_float(freq1)}/{format_float(freq2)}"
+        # 计算频带及两端的半余弦窗
+        if not 0.0 <= taper_low <= 1.0 or not 0.0 <= taper_high <= 1.0:
+            raise ValueError("taper_low and taper_high must each be in [0, 1].")
+        command["H"] = f"-H{format_float(freq1)}/{format_float(freq2)}+l{format_float(taper_low)}+h{format_float(taper_high)}"
 
         # Build the -L option.
         option = format_float(Length)

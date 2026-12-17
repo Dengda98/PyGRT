@@ -11,6 +11,7 @@
 
 // 一些变量的非零默认值
 #define GRT_GREENFN_N_UPSAMPLE    1
+#define GRT_MODSUM_F_TAPER_HIGH 0.05  ///< 高频端窗宽占频带宽度的默认比例
 #define GRT_GREENFN_G_EX       true
 #define GRT_GREENFN_G_VF       true
 #define GRT_GREENFN_G_HF       true
@@ -29,11 +30,13 @@ typedef struct {
         size_t *modes;
         size_t nmode;
     } N;
-    /* 频率范围 */
+    /** 计算频带及两端的半余弦窗 */
     struct {
         bool active;
-        size_t nf;
-        real_t *freqs;
+        real_t freq1;       ///< 频带下限，Hz
+        real_t freq2;       ///< 频带上限，Hz
+        real_t taper_low;   ///< 低频端窗宽占频带宽度的比例
+        real_t taper_high;  ///< 高频端窗宽占频带宽度的比例
     } F;
     /* 输入震源和台站深度，计算面波格林函数 */
     struct {
@@ -130,7 +133,7 @@ printf("\n"
 "Usage:\n"
 "---------------------------------------------------------------------\n"
 "    grt modsum -C<path> (-D<depsrc>/<deprcv> | -Ds<source> -Dr<receiver>) -O<outdir> \n"
-"         -R<r1>,<r2>[,...]|<r1>/<r2>/<dr>|<file> [-F<f1>/<f2>]\n"
+"         -R<r1>,<r2>[,...]|<r1>/<r2>/<dr>|<file> [-F[<f1>/<f2>][+l<low>][+h<high>]]\n"
 "         [-N[<n1>][/<n2>][/<dn>]] [-E[p]<t0>[/<v0>]] [-Ge|v|h|s]\n"
 "         [-P<nthreads>] [-W<fac>] [-e] [-h]\n"
 "\n\n"
@@ -162,10 +165,15 @@ printf("\n"
 "                 + <file>: each line contains a distance value.\n"
 "                   Values must be strictly ascending.\n"
 "\n"
-"    -F<f1>/<f2>\n"
-"                Select the frequency range from the input file.\n"
-"                <f1>: start frequency (Hz)\n"
-"                <f2>: end frequency (Hz)\n"
+"    -F[<f1>/<f2>][+l<low>][+h<high>]\n"
+"                 Select the frequency range in Hz (default: all).\n"
+"                 <f1>: lower frequency, -1 selects zero.\n"
+"                 <f2>: upper frequency, -1 selects Nyquist.\n"
+"                 Modal summation uses positive frequencies only.\n"
+"                 Zero-phase half-cosine tapers as fractions of the band width:\n"
+"                 +l<low>:  low-frequency end (default: 0).\n"
+"                 +h<high>: high-frequency end (default: %.2f).\n", GRT_MODSUM_F_TAPER_HIGH); printf(
+"                 Each fraction must be in [0, 1]. Use +h0 to disable the default taper.\n"
 "\n"
 "    -N[<n1>][/<n2>][/<dn>]\n"
 "                Select the order range from the input file, \n"
@@ -226,6 +234,9 @@ printf("\n"
 static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     // 先为个别参数设置非0初始值
     Ctrl->W.upsample_n = GRT_GREENFN_N_UPSAMPLE;
+    Ctrl->F.freq1 = -1.0;
+    Ctrl->F.freq2 = -1.0;
+    Ctrl->F.taper_high = GRT_MODSUM_F_TAPER_HIGH;
 
     Ctrl->G.doEX = GRT_GREENFN_G_EX;
     Ctrl->G.doVF = GRT_GREENFN_G_VF;
@@ -280,21 +291,36 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                 }
                 break;
 
-            // 频率值 -Ff1/f2  指定频率范围
+            // 计算频带及两端的半余弦窗 -F[<f1>/<f2>][+l<low>][+h<high>]
             case 'F':
                 Ctrl->F.active = true;
-                Ctrl->F.freqs = GRT_SAFE_CALLOC(2, sizeof(real_t));
-                if(2 != sscanf(optarg, "%lf/%lf", Ctrl->F.freqs, Ctrl->F.freqs+1)){
-                    GRTBadOptionError(F, "");
-                };
-                if(Ctrl->F.freqs[0] < 0.0){
-                    GRTBadOptionError(F, "Can't set negative freq1(%f).", Ctrl->F.freqs[0]);
-                }
-                if(Ctrl->F.freqs[1] < 0.0){
-                    GRTBadOptionError(F, "Can't set negative freq2(%f).", Ctrl->F.freqs[1]);
-                }
-                if(Ctrl->F.freqs[0] > Ctrl->F.freqs[1]){
-                    GRTBadOptionError(F, "Positive freq1 should be less than positive freq2.");
+                {
+                    const char *p = optarg;
+                    int nread;
+                    if(*p != '+'){
+                        if(sscanf(p, "%lf/%lf%n", &Ctrl->F.freq1, &Ctrl->F.freq2, &nread) != 2){
+                            GRTBadOptionError(F, "Expected f1/f2.");
+                        }
+                        p += nread;
+                    }
+
+                    // 可只设置窗宽，保留默认的全频带
+                    while(*p){
+                        char side;
+                        real_t ratio;
+                        if(sscanf(p, "+%c%lf%n", &side, &ratio, &nread) != 2 || (side != 'l' && side != 'h')){
+                            GRTBadOptionError(F, "Expected +l<low> or +h<high>.");
+                        }
+                        if(!(ratio >= 0.0 && ratio <= 1.0)){
+                            GRTBadOptionError(F, "Taper ratio +%c must be in [0, 1].", side);
+                        }
+                        if(side == 'l'){
+                            Ctrl->F.taper_low = ratio;
+                        } else {
+                            Ctrl->F.taper_high = ratio;
+                        }
+                        p += nread;
+                    }
                 }
                 break;
 
@@ -452,7 +478,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
 
 /** 计算一个震源深度和台站深度组合的面波格林函数 */
 static void compute_modsum_one(
-    GRT_MODULE_CTRL *Ctrl, MODEL1D *mod1d, EIGENV_INFO *eigmet, EIGENFN_INFO *eigfnmet)
+    GRT_MODULE_CTRL *Ctrl, MODEL1D *mod1d, EIGENFN_INFO *eigfnmet, GRNSPEC *grn)
 {
     // 不再插入虚拟层，直接记录震源和台站所在的真实层位
     bool bottom_halfspace = mod1d->botbound == GRT_BOUND_HALFSPACE;
@@ -474,38 +500,16 @@ static void compute_modsum_one(
         Ctrl->G.doHF = Ctrl->G.doVF = Ctrl->G.doDC = false;
     }
 
-    // FFT需要的参数，包括零频和区域外的（从原频散文件确定，因此本模块中 -F 的作用仅用于筛选频段）
-    real_t fft_df = eigmet->freqs[0];
-    size_t fft_nf = eigmet->nf + 1; // + 1 是为零频
-    size_t fft_nt = 2*(fft_nf - 1);
-    real_t fft_dt = 0.5 / eigmet->freqs[eigmet->nf-1];
+    grt_grnspec_allocate_u(grn);
+    grt_modsum_grn_spec(mod1d, eigfnmet->wtype, eigfnmet, grn);
+    grt_grnspec_taper(grn, Ctrl->F.freq1, Ctrl->F.freq2, Ctrl->F.taper_low, Ctrl->F.taper_high);
 
-    // 格林函数频谱
-    GRNSPEC *grn = &(GRNSPEC){0};
-    {
-        grn->nf = fft_nf;
-        grn->freqs = GRT_SAFE_CALLOC(fft_nf, sizeof(real_t));   // 单独增加 0 频
-        memcpy(grn->freqs+1, eigmet->freqs, sizeof(real_t)*eigmet->nf);
-        grn->nf1 = 0;
-        grn->nf2 = fft_nf-1;
-        grn->nr = Ctrl->R.nr;
-        grn->rs = Ctrl->R.rs;
-        grn->wI = 0.0;
-        grn->calc_upar = Ctrl->e.active;
+    // 升采样仅在反变换时补零
+    size_t nt = 2 * (grn->nf - 1) * Ctrl->W.upsample_n;
+    real_t df = grn->freqs[1];
+    real_t dt = 1.0 / (nt * df);
+    FFTW_HOLDER *fh = grt_create_fftw_holder_C2R_1D(nt, dt, grn->nf, df);
 
-        grt_grnspec_allocate_u(grn);
-        grn->statsstr = NULL;
-        grn->nstatsidxs = 0;
-        grn->statsidxs = NULL;
-    }
-
-    grt_modsum_grn_spec(mod1d, eigmet->wtype, eigfnmet, grn);
-
-
-    // 使用fftw3做反傅里叶变换，并保存到 SAC 
-    // 其中考虑了升采样倍数
-    FFTW_HOLDER *fh = grt_create_fftw_holder_C2R_1D(fft_nt*Ctrl->W.upsample_n, fft_dt/Ctrl->W.upsample_n, fft_nf, fft_df);
-    
     // 建立SAC头文件，包含必要的头变量
     SACHEAD refhead = new_sac_head(fh->dt, fh->nt, 0);
     // 发震时刻作为参考时刻
@@ -557,7 +561,7 @@ static void compute_modsum_one(
         }
     }
 
-    const char *validChnls = (eigmet->wtype == GRT_DISPERSION_RAYL)? "ZR" : "T";
+    const char *validChnls = (eigfnmet->wtype == GRT_DISPERSION_RAYL)? "ZR" : "T";
 
     // 反傅里叶变换后保存到SAC文件
     grt_grnspec_save_waveforms(
@@ -571,7 +575,6 @@ static void compute_modsum_one(
     GRT_SAFE_FREE_PTR(outputdirs);
     GRT_SAFE_FREE_PTR(travtPS);
     GRT_SAFE_FREE_PTR(begintimes);
-    GRT_SAFE_FREE_PTR(grn->freqs);
     grt_grnspec_free_u(grn);
     grt_destroy_fftw_holder(fh);
 }
@@ -602,16 +605,38 @@ int modsum_main(int argc, char **argv){
         }
     }
 
+    // 与全波解一致，先在完整 FFT 网格上确定频带和加窗范围
+    real_t nyquist = eigmet->nf * df;
+    Ctrl->F.freq1 = GRT_MAX(0.0, Ctrl->F.freq1);
+    if(Ctrl->F.freq2 < 0.0 || Ctrl->F.freq2 > nyquist){
+        Ctrl->F.freq2 = nyquist;
+    }
+    if(!(Ctrl->F.freq1 <= Ctrl->F.freq2)){
+        GRTBadOptionError(F, "The lower frequency exceeds the available upper frequency.");
+    }
+
+    GRNSPEC grn = {0};
+    grn.nf = eigmet->nf + 1;
+    grn.nf1 = ceil(Ctrl->F.freq1 / df - 1e-8);
+    grn.nf2 = floor(Ctrl->F.freq2 / df + 1e-8);
+    if(grn.nf1 > grn.nf2){
+        GRTBadOptionError(F, "No frequency samples lie in the requested range.");
+    }
+    grn.freqs = GRT_SAFE_MALLOC(grn.nf * sizeof(real_t));
+    for(size_t iw = 0; iw < grn.nf; ++iw){
+        grn.freqs[iw] = iw * df;
+    }
+    grn.nr = Ctrl->R.nr;
+    grn.rs = Ctrl->R.rs;
+    grn.calc_upar = Ctrl->e.active;
+
     // 仅筛选一次，多个深度组合复用同一份频散和按需建立的 GRT 参考层
+    real_t freqs[2] = {grn.freqs[grn.nf1], grn.freqs[grn.nf2]};
     EIGENFN_INFO *eigfnmet = GRT_SAFE_CALLOC(1, sizeof(EIGENFN_INFO));
     grt_filter_eigenfn_info(
-        Ctrl->F.nf, Ctrl->F.freqs, true,
+        2, freqs, true,
         Ctrl->N.nmode, Ctrl->N.modes, eigmet, eigfnmet);
     eigfnmet->cpar_nz = mod1d->n;
-
-    if(eigfnmet->nf == 0){
-        GRTRaiseError("No frequencies from the input dispersion file match the requested range.");
-    }
 
     eigfnmet->eigfn = GRT_SAFE_CALLOC(eigfnmet->nf, sizeof(EIGENFN *));
     for(size_t iw = 0; iw < eigfnmet->nf; ++iw){
@@ -659,10 +684,11 @@ int modsum_main(int argc, char **argv){
             GRT_SAFE_FREE_PTR(Ctrl->D.s_deprcv);
             GRT_SAFE_ASPRINTF(&Ctrl->D.s_depsrc, "%.17g", Ctrl->D.depsrc);
             GRT_SAFE_ASPRINTF(&Ctrl->D.s_deprcv, "%.17g", Ctrl->D.deprcv);
-            compute_modsum_one(Ctrl, mod1d, eigmet, eigfnmet);
+            compute_modsum_one(Ctrl, mod1d, eigfnmet, &grn);
         }
     }
 
+    GRT_SAFE_FREE_PTR(grn.freqs);
     grt_free_eigenfn_info(eigfnmet);
     grt_free_mod1d(mod1d);
     grt_free_eigenv_info(eigmet);
