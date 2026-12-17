@@ -11,11 +11,13 @@ model.greenfn(depsrc=5, deprcv=0, dists=[5, 10], nt=1, dt=500, calc_upar=True, s
 pygrt.io.read_statsfile("GRN_grtstats/milrow_5_0/K_0000_*")
 model.greenfn(depsrc=2, deprcv=0, dists=5, nt=32, dt=0.1, calc_upar=True, upsampling_n=2, zeta=0.6, nthreads=2)
 model.greenfn(depsrc=2, deprcv=0, dists=5, nt=32, dt=0.1, freqband=[0.5, 2], Length=10, skipImagComps=True)
-model.greenfn(depsrc=2, deprcv=0, dists=5, nt=32, dt=0.1, k0=4, use_kmax_ref=True, ampk=1.2, keps=1e-3, vmin_ref=1.5)
+model.greenfn(depsrc=2, deprcv=0, dists=5, nt=32, dt=0.1, k0=4, use_kmax_ref=True, ampk=1.2, vmin_ref=1.5)
 model.greenfn(depsrc=2, deprcv=0, dists=100, nt=32, dt=1, filonLength=10, filonCut=2, delayT0=-2, delayV0=9)
 model.greenfn(depsrc=2, deprcv=0, dists=100, nt=32, dt=1, safilonTol=1e-3, ref_first_p=True, delayT0=-1)
+model.greenfn(depsrc=0.1, deprcv=0.1, dists=3, nt=8, dt=0.5, converg_method="S1+DCM", calc_upar=True)
+model.greenfn(depsrc=0.1, deprcv=0.15, dists=[0, 3], nt=8, dt=0.5, converg_method="S1")
 model.greenfn(depsrc=2, deprcv=0, dists=5, nt=32, dt=0.1, converg_method="DCM")
-model.greenfn(depsrc=2, deprcv=0, dists=5, nt=32, dt=0.1, converg_method="PTAM")
+model.greenfn(depsrc=2, deprcv=0, dists=5, nt=32, dt=0.1, converg_method="PTAM", use_kmax_ref=True, k0=2)
 model.greenfn(depsrc=2, deprcv=0, dists=5, nt=32, dt=0.1, converg_method="none", gf_source=["EX", "VF"], statsidxs=[1, 2])
 pygrt.io.read_statsfile("GRN_grtstats/milrow_2_0/K_0001_*")
 
@@ -43,9 +45,9 @@ with raises(ValueError):
 # 时间采样间隔不可为零或负数
 with raises(ValueError):
     model.greenfn(depsrc=2, deprcv=0, dists=5, nt=32, dt=0)
-# 不可设置不支持的收敛方法
+# 不可设置不支持的收敛算法
 with raises(ValueError):
-    model.greenfn(depsrc=2, deprcv=0, dists=5, nt=32, dt=0.1, converg_method="bad")
+    model.greenfn(depsrc=2, deprcv=0, dists=5, nt=32, dt=0.1, converg_method="AUTO")
 
 shutil.rmtree("GRN")
 shutil.rmtree("GRN_grtstats")

@@ -3,11 +3,11 @@
 **-C**\ *method*\ [**,**\ ...]
     选择波数积分的收敛方法。默认使用 **-Cs1,d** 。
 
-    目前支持以下 :doc:`/Advanced/integ_converg/sam` 。
+    目前支持以下 :doc:`/Advanced/integ_converg/sam` :
 
     + **s1** - 基于静态解的局部路径 (|hisada1995|)
 
-    还可选择以下 **数值类方法** 。
+    还可选择以下 **数值类方法** ，用于波数积分参考上限不够的情况:
 
     + **d** - :doc:`/Advanced/integ_converg/dcm`
     + **p** - :doc:`/Advanced/integ_converg/ptam`

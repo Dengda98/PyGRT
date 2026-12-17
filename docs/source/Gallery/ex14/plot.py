@@ -1,90 +1,42 @@
-import pygrt
-import numpy as np
+from tempfile import TemporaryDirectory
+
 import matplotlib.pyplot as plt
-from pathlib import Path
 from obspy import read
+import pygrt
 
-# 定义半无限空间模型 
-Vp = 8     # km/s
-Vs = 4.62  # km/s
-Rho = 3.3  # g/cm^3
+# 震源深度为 1 m，台站位于地表，两组计算使用相同的波数积分参考上限
+# 为缩短示例的计算时间，两组计算均采用较低的波数积分参考上限（参数仅作示例，不作为指导）
+params = dict(
+    depsrc=0.001, deprcv=0, dists=10, nt=1000, dt=0.01, gf_source=["VF", "HF"], calc_upar=True,
+    k0=2, ampk=1.2, use_kmax_ref=True, print_log=False,
+)
+with TemporaryDirectory() as grn:
+    model = pygrt.PyModel1D(grn=grn, modelpath="model")
+    model.greenfn(**params, converg_method="NONE")
+    st_none = read(f"{grn}/*/*.sac")
+    model.greenfn(**params)
+    st_converg = read(f"{grn}/*/*.sac")
 
-# 模型数组，半无限空间
-modarr = np.array([
-    [0.,  Vp, Vs, Rho, 9e10, 9e10],
-])
+# 位移每行共用振幅刻度，z 偏导的两列分别设置刻度
+channels = ["VFZ", "VFR", "HFZ", "HFR", "HFT"]
+for prefix, filename in [("", "compare.svg"), ("z", "compare_z.svg")]:
+    sharey = "row" if not prefix else False
+    fig, axes = plt.subplots(len(channels), 2, figsize=(10, 10), sharex=True, sharey=sharey, layout="constrained", gridspec_kw={"wspace": 0.08})
+    for col, (stream, title, color) in enumerate([
+        (st_none,    "Without convergence treatment", "#ad4b23"),
+        (st_converg, "With convergence treatment",    "#116985"),
+    ]):
+        axes[0, col].set_title(title)
+        axes[-1, col].set_xlabel("Time (s)")
+        for row, channel in enumerate(channels):
+            tr = stream.select(channel=prefix + channel)[0]
+            ax = axes[row, col]
+            ax.plot(tr.times(), tr.data, color=color, lw=1.2)
+            ax.set_xlim(0, params["nt"] * params["dt"])
+            ax.grid(alpha=0.25)
+            if col == 0:
+                ax.set_ylabel(prefix + channel)
+            ax.ticklabel_format(axis="y", style="sci", scilimits=(0, 0), useMathText=True)
 
-# 剪切模量
-mu = Vs**2 * Rho
-
-depsrc = 0.0  # 震源深度 km
-deprcv = 0.0  # 台站深度 km
-
-rs = np.array([10]) # 震中距数组，km
-
-nt = 1000     # 总点数，不要求2的幂次
-dt = 0.005    # 采样时间间隔(s)
-
-idx = 0      # 震中距索引
-r = rs[idx]
-
-t = np.arange(0, nt)*dt * Vs/r 
-
-modfile = "_halfspace_mod"
-np.savetxt(modfile, modarr)
-pymod = pygrt.PyModel1D(grn="GRN", modelpath=modfile)
-# 计算格林函数（仅一个震中距，可用通配符读回）
-pymod.greenfn(depsrc=depsrc, deprcv=deprcv, dists=rs, nt=nt, dt=dt, converg_method='none')
-st_none = read("GRN/*/*.sac")
-pymod.greenfn(depsrc=depsrc, deprcv=deprcv, dists=rs, nt=nt, dt=dt, converg_method='DCM')
-st_dcm = read("GRN/*/*.sac")
-pymod.greenfn(depsrc=depsrc, deprcv=deprcv, dists=rs, nt=nt, dt=dt, converg_method='PTAM')
-st_ptam = read("GRN/*/*.sac")
-
-# 卷积阶跃函数
-st_none.integrate()
-st_dcm.integrate()
-st_ptam.integrate()
-
-coef = np.pi * np.pi * mu * r 
-
-fig, axs = plt.subplots(5, 3, figsize=(12, 10), sharex=True, gridspec_kw=dict(wspace=0.2))
-for i, ch in enumerate(['VFR', 'VFZ', 'HFR', 'HFZ', 'HFT']):
-    ax = axs[i, 0]
-    data = st_none.select(channel=ch)[0].data * coef
-    ax.plot(t, data)
-    ax.set_ylim(-2, 2)
-    ax.set_xlim(0, 2)
-    ax.grid()
-    ax.text(0.05, 0.92, ch, transform=ax.transAxes, ha='left', va='top', fontsize=12, bbox=dict(facecolor='w'))
-
-    ax = axs[i, 1]
-    data = st_dcm.select(channel=ch)[0].data * coef
-    ax.plot(t, data)
-    ax.set_ylim(-2, 2)
-    ax.set_xlim(0, 2)
-    ax.grid()
-    ax.text(0.05, 0.92, ch, transform=ax.transAxes, ha='left', va='top', fontsize=12, bbox=dict(facecolor='w'))
-
-    ax = axs[i, 2]
-    data = st_ptam.select(channel=ch)[0].data * coef
-    ax.plot(t, data)
-    ax.set_ylim(-2, 2)
-    ax.set_xlim(0, 2)
-    ax.grid()
-    ax.text(0.05, 0.92, ch, transform=ax.transAxes, ha='left', va='top', fontsize=12, bbox=dict(facecolor='w'))
-
-axs[0,0].set_title("None")
-axs[0,1].set_title("Apply DCM")
-axs[0,2].set_title("Apply PTAM")
-
-fig.savefig("lamb1_compare.svg", bbox_inches='tight')
-
-# 删除中间计算结果，仅保留成图
-import shutil
-for name in ["GRN", "_halfspace_mod"]:
-    p = Path(name)
-    if p.is_dir():
-        shutil.rmtree(p, ignore_errors=True)
-    elif p.is_file():
-        p.unlink(missing_ok=True)
+    fig.savefig(filename, bbox_inches="tight")
+    plt.close(fig)

@@ -10,7 +10,7 @@ grt greenfn -h
 grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/0.1+w0.6+n2+f -R5 -e -P2 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -H0.5/2 -L10 -OGRN
-grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -K+k4+f+s1.2+e1e-3+v1.5 -OGRN
+grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -K+k4+f+s1.2+v1.5 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/1 -R100 -L+l10+o2 -E-2/9 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/1 -R100 -L+a1e-3 -Ep-1 -OGRN
 grt greenfn -M../milrow -D2/0 -N16/1 -R10 -L20+l8+o0 -Cd -e -OGRN
@@ -20,6 +20,8 @@ grt greenfn -M../seafloor2 -D1.2/0.3 -N16/1 -R10 -L+a1e-2 -e -OGRN_seafloor2
 grt greenfn -M../fluid_guides -D1/2.5 -N16/1 -R10 -OGRN_fluid
 
 # 收敛方法、边界条件、源类型和积分统计
+grt greenfn -M../milrow -D0.1/0.15 -N8/0.5 -R3 -Cs1 -OGRN
+grt greenfn -M../milrow -D0.1/0.1 -N8/0.5 -R3 -Cs1,d -e -OGRN
 grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -Cd -BrF -OGRN
 grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -Cp -BhR -OGRN
 grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -Cn -BrH -Gev -S1,2 -OGRN
@@ -29,6 +31,12 @@ grt greenfn -M../milrow -D2/0 -N16/0.1 -R2,5,10 -OGRN
 grt greenfn -M../milrow -Ds1/2/1 -Dr0,1 -N16/0.1 -R2/10/4 -OGRN
 grt greenfn -M../milrow -Dsdepsrc -Drdeprcv -N16/0.1 -Rdists -OGRN -s
 
+# 震源不可位于液固界面上
+expect_fail grt greenfn -M../seafloor -D1/0.3 -N8/0.5 -R3 -OGRN_seafloor
+# 不可同时选择 DCM 和 PTAM
+expect_fail grt greenfn -M../milrow -D2/0 -N8/0.5 -R3 -Cd,p -OGRN
+# 组合方法间必须有逗号
+expect_fail grt greenfn -M../milrow -D0/0 -N8/0.5 -R3 -Cds1 -OGRN
 # 震中距列表不可包含逆序或重复值
 expect_fail grt greenfn -M../milrow -D2/0 -N32/0.1 -R5,2 -OGRN
 # 不可同时设置单深度和多深度参数
