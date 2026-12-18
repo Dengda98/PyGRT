@@ -183,6 +183,10 @@ void grt_group_sensitivity_difference(EIGENFN_INFO *eigfnmet, const EIGENFN_INFO
 {
     // 循环每个频率
     for(size_t iw = 0; iw < eigfnmet->nf; ++iw){
+        if(shifted != NULL && shifted->eigv[iw].n < eigfnmet->eigv[iw].n){
+            GRTRaiseError("Too few roots after shifting from %g to %g Hz. A root may have been missed.",
+                          eigfnmet->freqs[iw], shifted->freqs[iw]);
+        }
         for(size_t ic = 0; ic < eigfnmet->eigv[iw].n; ++ic){
             real_t C = eigfnmet->eigv[iw].c_roots[ic];
             real_t U = eigfnmet->eigv[iw].u_roots[ic];

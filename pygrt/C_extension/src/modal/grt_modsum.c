@@ -476,6 +476,47 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
 }
 
 
+/** 仅在走时计算中插入源台虚拟界面，保留本征函数使用的物理层号和界面归属 */
+static void compute_modsum_travt(const MODEL1D *mod1d, size_t nr, const real_t *rs, real_t (*travtPS)[2])
+{
+    // 有限底界面的末行仅为占位，不参与折射波走时计算
+    size_t nmaterial = mod1d->botbound == GRT_BOUND_HALFSPACE ? mod1d->n : mod1d->n - 1;
+    size_t n = nmaterial + 2;
+    real_t *thk = GRT_SAFE_MALLOC(n * sizeof(real_t));
+    real_t *va = GRT_SAFE_MALLOC(n * sizeof(real_t));
+    real_t *vb = GRT_SAFE_MALLOC(n * sizeof(real_t));
+
+    // 从浅到深逐次分层，同深时也保留两个虚拟界面之间的零厚度层
+    size_t imin = GRT_MIN(mod1d->isrc, mod1d->ircv) + 1;
+    size_t imax = GRT_MAX(mod1d->isrc, mod1d->ircv) + 2;
+    real_t depmin = fmin(mod1d->depsrc, mod1d->deprcv);
+    real_t depmax = fmax(mod1d->depsrc, mod1d->deprcv);
+    size_t i = 0;
+    real_t top = 0.0;
+    for(size_t j = 0; j < n; ++j){
+        va[j] = mod1d->Va[i];
+        vb[j] = mod1d->Vb[i];
+        real_t bottom;
+        if(j + 1 == imin)      bottom = depmin;
+        else if(j + 1 == imax) bottom = depmax;
+        else {
+            bottom = mod1d->Dep[i] + mod1d->Thk[i];
+            ++i;
+        }
+        thk[j] = bottom - top;
+        top = bottom;
+    }
+
+    for(size_t ir = 0; ir < nr; ++ir){
+        travtPS[ir][0] = grt_compute_travt1d(thk, va, n, imin, imax, rs[ir]);
+        travtPS[ir][1] = grt_compute_travt1d(thk, vb, n, imin, imax, rs[ir]);
+    }
+    GRT_SAFE_FREE_PTR(thk);
+    GRT_SAFE_FREE_PTR(va);
+    GRT_SAFE_FREE_PTR(vb);
+}
+
+
 /** 计算一个震源深度和台站深度组合的面波格林函数 */
 static void compute_modsum_one(
     GRT_MODULE_CTRL *Ctrl, MODEL1D *mod1d, EIGENFN_INFO *eigfnmet, GRNSPEC *grn)
@@ -533,6 +574,7 @@ static void compute_modsum_one(
     
     // 为每个震中距设置对应的变量
     real_t (*travtPS)[2] = GRT_SAFE_CALLOC(grn->nr, sizeof(real_t)*2);
+    compute_modsum_travt(mod1d, grn->nr, Ctrl->R.rs, travtPS);
     real_t *begintimes = GRT_SAFE_CALLOC(grn->nr, sizeof(real_t));
     char **outputdirs = GRT_SAFE_CALLOC(grn->nr, sizeof(char *));
     for(size_t ir = 0; ir < Ctrl->R.nr; ++ir){
@@ -542,11 +584,6 @@ static void compute_modsum_one(
         GRT_SAFE_ASPRINTF(&outputdirs[ir], "%s/%s_%s_%s_%s", 
             Ctrl->O.s_output_dir, mod1d->modelname,
             Ctrl->D.s_depsrc, Ctrl->D.s_deprcv, Ctrl->R.s_rs[ir]);
-
-        // 计算理论走时
-        size_t nmaterial = bottom_halfspace ? mod1d->n : mod1d->n - 1;
-        travtPS[ir][0] = grt_compute_travt1d(mod1d->Thk, mod1d->Va, nmaterial, mod1d->isrc, mod1d->ircv, dist);
-        travtPS[ir][1] = grt_compute_travt1d(mod1d->Thk, mod1d->Vb, nmaterial, mod1d->isrc, mod1d->ircv, dist);
 
         // 时间延迟
         {

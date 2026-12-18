@@ -380,7 +380,8 @@ MODEL1D * grt_read_mod1d_from_modarr(
                 mod1d->Qb[nlay] = qb;
                 mod1d->Qainv[nlay] = (qa > 0.0)? 1.0/qa : 0.0;
                 mod1d->Qbinv[nlay] = (qb > 0.0)? 1.0/qb : 0.0;
-                h = h - (depimg - depth);
+                // 源台恰在层底时，舍入误差可能使剩余厚度为负，导致同深的第二个虚拟界面落入下一层
+                h = fmax(0.0, h - (depimg - depth));
 
                 depth += depimg - depth;
                 nlay++;

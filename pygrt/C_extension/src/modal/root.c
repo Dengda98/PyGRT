@@ -962,32 +962,27 @@ static real_t love_halfspace_limit(const MODEL1D *section)
     return section->botbound == GRT_BOUND_HALFSPACE ? fmin(hi, section->Vb[section->n - 1]) : hi;
 }
 
-/** 合并两个已排序的 SH 谱，相同相速度按间隔容差合并并保留原模型层号 */
+/** 各固体区段已分别去重，合并时保留不同区段的同速 SH 模态 */
 static void merge_love_section(EIGENV *dst, const EIGENV *src, const EIGENV_INFO *options, size_t first)
 {
     if(src->n == 0){
         return;
     }
-    size_t capacity = dst->n + src->n;
+    size_t n = dst->n + src->n;
     if(options->nmode > 0){
-        capacity = GRT_MIN(capacity, options->nmode);
+        n = GRT_MIN(n, options->nmode);
     }
-    real_t *roots = GRT_SAFE_MALLOC(capacity*sizeof(real_t));
-    size_t *refs = options->build_iref ? GRT_SAFE_MALLOC(capacity*sizeof(size_t)) : NULL;
-    size_t i = 0, j = 0, n = 0;
-    while(n < capacity && (i < dst->n || j < src->n)){
+    real_t *roots = GRT_SAFE_MALLOC(n*sizeof(real_t));
+    size_t *refs = options->build_iref ? GRT_SAFE_MALLOC(n*sizeof(size_t)) : NULL;
+    size_t i = 0, j = 0;
+    for(size_t k = 0; k < n; ++k){
         bool previous = j == src->n || (i < dst->n && dst->c_roots[i] <= src->c_roots[j]);
         const EIGENV *part = previous ? dst : src;
         size_t index = previous ? i++ : j++;
-        real_t c = part->c_roots[index];
-        if(n > 0 && c - roots[n - 1] <= options->cgap){
-            continue;
-        }
-        roots[n] = c;
+        roots[k] = part->c_roots[index];
         if(refs != NULL){
-            refs[n] = part->c_roots_iref[index] + (previous ? 0 : first);
+            refs[k] = part->c_roots_iref[index] + (previous ? 0 : first);
         }
-        ++n;
     }
     GRT_SAFE_FREE_PTR(dst->c_roots);
     GRT_SAFE_FREE_PTR(dst->c_roots_iref);
@@ -1004,7 +999,7 @@ void grt_get_secular_roots(MODEL1D *mod1d, EIGENV_INFO *eigmet, const bool print
 
     size_t nmaterial = mod1d->botbound == GRT_BOUND_HALFSPACE ? mod1d->n : mod1d->n - 1;
     bool fluid = memchr(mod1d->isLiquid, true, nmaterial*sizeof(bool)) != NULL;
-    // GRT 搜根已确定参考层，始终保留并输出；优化算法才由调用方选择是否补建
+    // GRT 搜根已确定参考层，始终保留并输出
     if(!eigmet->use_opt){
         eigmet->build_iref = true;
     }
@@ -1031,6 +1026,10 @@ void grt_get_secular_roots(MODEL1D *mod1d, EIGENV_INFO *eigmet, const bool print
     size_t cursor = 0;
     MODEL1D section;
     while(grt_next_love_section(mod1d, &cursor, &section)){
+        // 若当前区段之后还有固体层，须从第一段开始保存参考层，以区分不同区段的同速模态
+        if(!eigmet->build_iref && !eigmet->print_sec){
+            eigmet->build_iref = memchr(mod1d->isLiquid + cursor, false, (nmaterial - cursor)*sizeof(bool)) != NULL;
+        }
         size_t first = section.Vb - mod1d->Vb;
         if(eigmet->manual_iref && (eigmet->iref < first || eigmet->iref >= cursor)){
             continue;
