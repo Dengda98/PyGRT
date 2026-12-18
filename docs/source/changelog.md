@@ -1,6 +1,38 @@
 Changelog
 ====================
 
+## PyGRT v0.20.0
+
+This release introduces a **semi-analytical convergence method for wavenumber integration** and extends **surface-wave calculations to more general layered models**.
+
+### New Features and Improvements
+
+- **Wavenumber integration:** Introduce a Semi-Analytical Method (SAM) based on Hisada (1995) to improve convergence when sources and receivers are at similar or identical depths. SAM can be combined with numerical convergence methods for both dynamic and static solutions.
+- **Numerical stability:** Improve calculations at low frequencies, large slownesses, zero wavenumber and zero epicentral distance.
+- **Surface waves:** Extend the Fast Delta Matrix method to models containing fluid layers. Support free, rigid and half-space boundary conditions for dispersion, eigenfunction and surface-wave synthesis calculations.
+- **Frequency tapering:** Add configurable zero-phase cosine tapers to `greenfn` and `modsum` to reduce waveform ringing.
+
+### Important Changes
+
+- The default convergence method is now `S1+DCM`.
+- A high-frequency cosine taper covering 5% of the selected bandwidth is enabled by default. Set `taper_high=0` in Python to disable it.
+- Low-frequency components are no longer automatically skipped. The `keepAllFreq` (`-N+a`) and `keps` (`-K+e`) options have been removed.
+
+See the updated [documentation](https://pygrt.readthedocs.io/zh-cn/latest/) (Chinese) for details.
+
+### Pull requests
+* FEAT: support free/rigid/halfspace boundary for surface wave synthesis by [@Dengda98](https://github.com/Dengda98) in [#451](https://github.com/Dengda98/PyGRT/pull/451)
+* FEAT: extend Fast Delta Matrix to surface-wave models with fluid layers by [@Dengda98](https://github.com/Dengda98) in [#452](https://github.com/Dengda98/PyGRT/pull/452)
+* DOC: add ocean-model surface-wave gallery example (ex27) by [@Dengda98](https://github.com/Dengda98) in [#453](https://github.com/Dengda98/PyGRT/pull/453)
+* REFAC: Improve k=0 handling and numerical integration for dynamic and static Green's functions by [@Dengda98](https://github.com/Dengda98) in [#454](https://github.com/Dengda98/PyGRT/pull/454)
+* FIX: Stabilize dynamic P-SV kernels at large slowness and remove low-frequency skipping by [@Dengda98](https://github.com/Dengda98) in [#455](https://github.com/Dengda98/PyGRT/pull/455)
+* FEAT: add a semi-analytical convergence method and improve wavenumber integration by [@Dengda98](https://github.com/Dengda98) in [#458](https://github.com/Dengda98/PyGRT/pull/458)
+* FEAT: add zero-phase cosine tapers to greenfn and modsum by [@Dengda98](https://github.com/Dengda98) in [#459](https://github.com/Dengda98/PyGRT/pull/459)
+* FIX: Correct group velocity kernels, Love wave modes and modsum travel times by [@Dengda98](https://github.com/Dengda98) in [#460](https://github.com/Dengda98/PyGRT/pull/460)
+
+
+**Full Changelog**: [v0.19.1...v0.20.0](https://github.com/Dengda98/PyGRT/compare/v0.19.1...v0.20.0)
+
 ## PyGRT v0.19.1
 
 ### Big Improvements on Surface-wave Dispersion Calculation!
