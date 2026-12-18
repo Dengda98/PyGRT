@@ -647,8 +647,9 @@ static void compute_shifted_group_sensitivity(const MODEL1D *mod1d, EIGENFN_INFO
 
     // 搜根会更新模型的参考频率，使用副本避免影响调用方或外层并行任务
     MODEL1D *shifted_model = grt_copy_mod1d(mod1d);
-    bool finite_model = mod1d->topbound != GRT_BOUND_HALFSPACE && mod1d->botbound != GRT_BOUND_HALFSPACE;
-    if(finite_model){
+
+    // 阶次从原搜索区间内的第一个根开始编号，旧频散文件未保存区间时仍自动确定
+    if(result->cmax > result->cmin){
         roots->manual_crange = true;
         roots->cmin = result->cmin;
         roots->cmax = result->cmax;
