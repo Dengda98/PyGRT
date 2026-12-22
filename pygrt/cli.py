@@ -25,6 +25,8 @@ import numpy as np
 def find_grt() -> str:
     """Return the nearest available ``grt`` executable path."""
     bundled = Path(__file__).resolve().parent / "C_extension" / "bin" / "grt"
+    if os.name == "nt":
+        bundled = bundled.with_suffix(".exe")
     if bundled.is_file():
         return str(bundled)
 

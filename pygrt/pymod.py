@@ -19,7 +19,10 @@ import numpy as np
 import numpy.ctypeslib as npct
 from numpy.typing import NDArray
 
-from .cli import _dynamic_geometry_options, _format_reference_point, _resolve_rcv_points, _temporary_array_option, format_float, format_range, run_grt
+from .cli import (
+    _dynamic_geometry_options, _format_reference_point, _resolve_rcv_points, _temporary_array_option,
+    format_float, format_range, run_grt,
+)
 
 
 PathLike = Union[str, os.PathLike]
@@ -851,12 +854,7 @@ class PyModel1D:
         vmin_ref: float = 0.0,
         ampk: float = 2.0,
         k0: float = 50.0,
-        use_kmax_ref: bool = False,
-        Length: float = 0.0,
-        filonLength: float = 0.0,
-        safilonTol: float = 0.0,
-        filonCut: float = 10.0,
-        converg_method: Optional[str] = None,
+        atol: float = 1e-3,
         delayT0: float = 0.0,
         delayV0: float = 0.0,
         ref_first_p: bool = False,
@@ -896,34 +894,12 @@ class PyModel1D:
                                      where :math:`w_I = \zeta\pi/T` and :math:`T=nt\,dt`.
         :param    vmin_ref:          Minimum reference velocity in km/s. ``0.0`` means the
                                      minimum model velocity, limited to 0.1 km/s.
-        :param    ampk:              Amplification factor in the reference maximum wavenumber.
-        :param    k0:                Coefficient in the reference maximum wavenumber,
-                                     :math:`k_{\mathrm{max,ref}} =
+        :param    ampk:              Scale factor for the frequency-dependent term in :math:`k_{\max}`.
+        :param    k0:                Zero-frequency coefficient in the wavenumber integration limit,
+                                     :math:`k_{\max} =
                                      \sqrt{(k_0\pi/h_s)^2 + (ampk\,\omega/v_{\mathrm{min,ref}})^2}`.
                                      Here :math:`h_s=\max(|depsrc-deprcv|,0.1)`.
-        :param    use_kmax_ref:      Use the reference upper bound directly, skipping the search.
-        :param    Length:            Integration step :math:`dk=2\pi/(Lr_{\max})`.
-                                     ``0.0`` means the value is selected automatically.
-        :param    filonLength:       Integration step of fixed-interval Filon integration at
-                                     large distances, but not at zero distance. ``0.0`` disables
-                                     this method. Near-field terms are included.
-                                     Do not set together with ``safilonTol``.
-        :param    safilonTol:        Precision of self-adaptive Filon integration at large
-                                     distances, but not at zero distance. ``0.0`` disables this
-                                     method. Near-field terms are included.
-                                     Do not set together with ``filonLength``.
-        :param    filonCut:          Switch from DWM to Filon at :math:`\mathrm{filonCut}/r_{\max}`.
-                                     The default is 10.
-        :param    converg_method:    Convergence methods. The default is ``S1+DCM``.
-
-                                     * **Semi-analytical methods** currently include ``S1``
-                                       (local paths based on static solutions).
-                                     * **Numerical methods** include ``DCM`` (direct convergence)
-                                       and ``PTAM`` (peak-trough averaging).
-
-                                     DCM and PTAM are mutually exclusive. Use any method alone or
-                                     join one from each group with ``+`` in either order, e.g.
-                                     ``S1+PTAM``. Use ``NONE`` alone to disable all methods.
+        :param    atol:              Positive tolerance for adaptive wavenumber sampling (default 0.001).
         :param    delayT0:           Time delay at zero distance in s.
         :param    delayV0:           Reference velocity for the time delay in km/s.
                                      Used only when ``ref_first_p`` is false.
@@ -935,10 +911,13 @@ class PyModel1D:
                                      Required later if strain, stress or rotation will be computed.
         :param    gf_source:         Source types to calculate. Choose from ``EX``, ``VF``,
                                      ``HF`` and ``DC``. ``None`` means all available source types.
-        :param    statsidxs:         Frequency indices for kernel output. An empty list selects
-                                     all frequencies (CLI ``-S``). ``None`` disables output.
-                                     Original and modified kernels share the same directory
-                                     and use the prefixes ``K_`` and ``mK_``, respectively.
+        :param    statsidxs:         Frequency indices for kernel output under ``{grn}_grtstats/``.
+                                     An empty list selects all computed frequencies (CLI ``-S``).
+                                     ``None`` disables output. Ignored for multiple depths.
+                                     ``K_<index>_<freq>`` records the original kernels by wavenumber.
+                                     At equal source and receiver depths, ``mK_<index>_<freq>``
+                                     also records the residual kernels after DCM subtraction.
+                                     With ``calc_upar=True``, the files record depth derivatives instead.
         :param    nthreads:          Number of OpenMP threads. ``None`` uses all cores
                                      (CLI ``-P``).
         :param    print_log:         Whether to print calculation logs. Warnings
@@ -961,24 +940,14 @@ class PyModel1D:
         except (TypeError, ValueError):
             raise ValueError("freqband must contain exactly two values (f1, f2).") from None
 
-        multi_depth = (depsrcs.size > 1) or (deprcvs.size > 1)
         command = {
-            "subcommand": "greenfn",
-            "M": f"-M{self.modelpath}",
-        }
-        if multi_depth:
-            command["Ds"] = ""
-            command["Dr"] = ""
-        else:
-            command["D"] = f"-D{format_float(float(depsrcs[0]))}/{format_float(float(deprcvs[0]))}"
-        command.update({
             "N": f"-N{nt}/{format_float(dt)}+w{format_float(zeta)}+n{upsampling_n}",
             "R": "",
             "O": f"-O{self.grn}",
             "B": f"-B{self._boundary_option()}",
-        })
+        }
 
-        # Build the -N option.
+        # 设置时窗与虚频率补偿
         if skipImagComps:
             command["N"] += "+f"
 
@@ -987,35 +956,24 @@ class PyModel1D:
             raise ValueError("taper_low and taper_high must each be in [0, 1].")
         command["H"] = f"-H{format_float(freq1)}/{format_float(freq2)}+l{format_float(taper_low)}+h{format_float(taper_high)}"
 
-        # Build the -L option.
-        option = format_float(Length)
-        if filonLength:
-            option += f"+l{format_float(filonLength)}"
-        if safilonTol:
-            option += f"+a{format_float(safilonTol)}"
-        if filonLength or safilonTol:
-            option += f"+o{format_float(filonCut)}"
-        command["L"] = f"-L{option}"
+        if not np.isfinite(atol) or atol <= 0.0:
+            raise ValueError("atol must be positive and finite.")
+        command["A"] = f"-A{format_float(atol)}"
 
-        if converg_method is not None:
-            command["C"] = f"-C{self._convergence_option(converg_method)}"
-
-        # Build the -K option.
+        # 设置自适应积分上限
         options = [f"+k{format_float(k0)}"]
-        if use_kmax_ref:
-            options.append("+f")
         options.append(f"+s{format_float(ampk)}")
         if vmin_ref:
             options.append(f"+v{format_float(vmin_ref)}")
         command["K"] = "-K" + "".join(options)
 
-        # Build the -E option.
+        # 设置时间延迟
         if ref_first_p:
             command["E"] = f"-Ep{format_float(delayT0)}"
         else:
             command["E"] = f"-E{format_float(delayT0)}/{format_float(delayV0)}"
 
-        # Build the -G option.
+        # 选择震源类型
         if gf_source is not None:
             source_codes = {"EX": "e", "VF": "v", "HF": "h", "DC": "s"}
             codes = []
@@ -1026,26 +984,18 @@ class PyModel1D:
                 codes.append(source_codes[key])
             command["G"] = "-G" + "".join(codes)
 
-        # Build the -S option.
+        # 指定核函数输出的频率索引
         if statsidxs is not None:
             command["S"] = "-S" + ",".join(str(index) for index in statsidxs)
 
-        # Build the derivative and thread-count options.
+        # 设置空间导数和线程数
         if calc_upar:
             command["e"] = "-e"
         nthreads_option = _nthreads_option(nthreads)
         if nthreads_option is not None:
             command["P"] = nthreads_option
 
-        # 多值深度和震中距通过临时文件传递，执行结束或失败后自动清理
-        with _temporary_array_option(depsrcs if multi_depth else None, "Ds") as src_option, \
-             _temporary_array_option(deprcvs if multi_depth else None, "Dr") as rcv_option, \
-             _temporary_array_option(distances, "R") as option:
-            if multi_depth:
-                command["Ds"] = src_option
-                command["Dr"] = rcv_option
-            command["R"] = option
-            run_grt(list(command.values()), print_log=print_log)
+        self._run_greenfn("greenfn", depsrcs, deprcvs, distances, command, print_log=print_log)
 
     def compute_grn(self, *args, **kwargs):
         """Legacy interface renamed to :meth:`greenfn`; calling it raises an error."""
@@ -1189,12 +1139,7 @@ class PyModel1D:
         norths: Optional[Sequence[float]] = None,
         easts: Optional[Sequence[float]] = None,
         k0: float = 50.0,
-        use_kmax_ref: bool = False,
-        Length: float = 15.0,
-        filonLength: float = 0.0,
-        safilonTol: float = 0.0,
-        filonCut: float = 10.0,
-        converg_method: Optional[str] = None,
+        atol: float = 5e-4,
         calc_upar: bool = False,
         stats: bool = False,
     ):
@@ -1240,36 +1185,18 @@ class PyModel1D:
                                      option ``-Xstart/stop/step`` in km.
         :param    easts:             Three values defining the east-coordinate
                                      option ``-Ystart/stop/step`` in km.
-        :param    k0:                Positive coefficient in :math:`k_{\mathrm{max,ref}}=k_0\pi/h_s`,
-                                     where :math:`h_s=\max(|depsrc-deprcv|,0.1)`.
-        :param    use_kmax_ref:      Use the reference upper bound directly, skipping the search.
-        :param    Length:            Integration step :math:`dk=2\pi/(Lr_{\max})`.
-                                     The default is 15.
-        :param    filonLength:       Step parameter for fixed-interval Filon
-                                     integration at large distances. ``0.0`` disables
-                                     this method. Near-field terms are included.
-                                     Do not set together with ``safilonTol``.
-        :param    safilonTol:        Tolerance for self-adaptive Filon integration
-                                     at large distances. ``0.0`` disables this method.
-                                     Near-field terms are included.
-                                     Do not set together with ``filonLength``.
-        :param    filonCut:          Switch from DWM to Filon at :math:`\mathrm{filonCut}/r_{\max}`.
-                                     The default is 10.
-        :param    converg_method:    Convergence methods. The default is ``S1+DCM``.
-
-                                     * **Semi-analytical methods** currently include ``S1``
-                                       (local paths based on static solutions).
-                                     * **Numerical methods** include ``DCM`` (direct convergence)
-                                       and ``PTAM`` (peak-trough averaging).
-
-                                     DCM and PTAM are mutually exclusive. Use any method alone or
-                                     join one from each group with ``+`` in either order, e.g.
-                                     ``S1+PTAM``. Use ``NONE`` alone to disable all methods.
+        :param    k0:                Positive coefficient in the wavenumber integration limit,
+                                     :math:`k_{\max}=k_0\pi/h_s`, where
+                                     :math:`h_s=\max(|depsrc-deprcv|,0.1)`.
+        :param    atol:              Positive tolerance for adaptive wavenumber sampling (default 0.0005).
         :param    calc_upar:         Whether to calculate spatial derivatives of
                                      displacement. Required later if strain,
                                      stress or rotation will be computed.
-        :param    stats:             Save original kernels in ``K`` and modified kernels in ``mK``.
-                                     Unavailable for multiple depths or analytical solutions.
+        :param    stats:             Save kernels by wavenumber under ``stgrtstats/`` (CLI ``-S``).
+                                     ``K`` records the original kernels. At equal source and receiver
+                                     depths, ``mK`` also records the residual kernels after DCM subtraction.
+                                     With ``calc_upar=True``, the files record depth derivatives instead.
+                                     Ignored for multiple depths.
 
         :return: ``None``. Results are written to the configured NetCDF file.
         """
@@ -1297,38 +1224,19 @@ class PyModel1D:
             }
 
         command = {
-            "module": "static_greenfn",
-            "M": f"-M{self.modelpath}",
+            "O": f"-O{self.stgrn}",
+            "B": f"-B{self._boundary_option()}",
         }
-        if multi_depth:
-            command["Ds"] = ""
-            command["Dr"] = ""
-        else:
-            command["D"] = f"-D{format_float(float(depsrcs[0]))}/{format_float(float(deprcvs[0]))}"
-        command["O"] = f"-O{self.stgrn}"
-        command["B"] = f"-B{self._boundary_option()}"
         command.update(command_grid)
 
-        # Build the -L option.
-        option = format_float(Length)
-        if filonLength:
-            option += f"+l{format_float(filonLength)}"
-        if safilonTol:
-            option += f"+a{format_float(safilonTol)}"
-        if filonLength or safilonTol:
-            option += f"+o{format_float(filonCut)}"
-        command["L"] = f"-L{option}"
+        if not np.isfinite(atol) or atol <= 0.0:
+            raise ValueError("atol must be positive and finite.")
+        command["A"] = f"-A{format_float(atol)}"
 
-        if converg_method is not None:
-            command["C"] = f"-C{self._convergence_option(converg_method)}"
+        # 设置自适应积分上限
+        command["K"] = f"-K+k{format_float(k0)}"
 
-        # Build the -K option.
-        options = [f"+k{format_float(k0)}"]
-        if use_kmax_ref:
-            options.append("+f")
-        command["K"] = "-K" + "".join(options)
-
-        # Build the statistics and derivative options.
+        # 设置核函数输出和空间导数
         if stats:
             if multi_depth:
                 warnings.warn(
@@ -1340,16 +1248,7 @@ class PyModel1D:
         if calc_upar:
             command["e"] = "-e"
 
-        # 多值深度和震中距通过临时文件传递，执行结束或失败后自动清理
-        with _temporary_array_option(depsrcs if multi_depth else None, "Ds") as src_option, \
-             _temporary_array_option(deprcvs if multi_depth else None, "Dr") as rcv_option, \
-             _temporary_array_option(distances, "R") as option:
-            if multi_depth:
-                command["Ds"] = src_option
-                command["Dr"] = rcv_option
-            if option is not None:
-                command["R"] = option
-            run_grt(list(command.values()))
+        self._run_greenfn("static_greenfn", depsrcs, deprcvs, distances, command)
 
     def compute_static_grn(self, *args, **kwargs):
         """Legacy interface renamed to :meth:`static_greenfn`; calling it raises an error."""
@@ -1841,6 +1740,32 @@ class PyModel1D:
         raise RuntimeError("compute_static_syn() has been renamed to static_syn(); use static_syn() instead.")
 
 
+    def _run_greenfn(
+        self,
+        module: str,
+        depsrcs: np.ndarray,
+        deprcvs: np.ndarray,
+        distances: Optional[np.ndarray],
+        options: Dict[str, str],
+        *,
+        print_log: bool = True,
+    ):
+        """为动静态格林函数命令设置深度和震中距，调用完成或失败时清理临时文件"""
+        multi_depth = depsrcs.size > 1 or deprcvs.size > 1
+        with _temporary_array_option(depsrcs if multi_depth else None, "Ds") as src_option, \
+             _temporary_array_option(deprcvs if multi_depth else None, "Dr") as rcv_option, \
+             _temporary_array_option(distances, "R") as dist_option:
+            command = [module, f"-M{self.modelpath}"]
+            if multi_depth:
+                command.extend([src_option, rcv_option])
+            else:
+                command.append(f"-D{format_float(float(depsrcs[0]))}/{format_float(float(deprcvs[0]))}")
+
+            # 静态二维网格已通过 -X 和 -Y 指定位置
+            if dist_option is not None:
+                options["R"] = dist_option
+            run_grt([*command, *options.values()], print_log=print_log)
+
     def _boundary_option(self) -> str:
         return {
             "free": "f",
@@ -1851,23 +1776,6 @@ class PyModel1D:
             "rigid": "R",
             "halfspace": "H",
         }[self.botbound]
-
-    @staticmethod
-    def _convergence_option(value: str) -> str:
-        """将收敛方法转换为 -C 参数，保留用户指定的顺序"""
-        options = {"S1": "s1", "DCM": "d", "PTAM": "p"}
-        if value.strip().upper() == "NONE":
-            return "n"
-
-        selected = {}
-        for token in value.upper().split("+"):
-            name = token.strip()
-            if name not in options:
-                raise ValueError(f"Unsupported convergence method: {token}")
-            selected[name] = options[name]
-        if "DCM" in selected and "PTAM" in selected:
-            raise ValueError("DCM and PTAM are mutually exclusive.")
-        return ",".join(selected.values())
 
     @staticmethod
     def _source_options(

@@ -54,67 +54,70 @@ CFLAGS := -O3 -std=gnu99 \
 #  -Wconversion -Wsign-conversion -Wfloat-conversion -Wcast-qual -Wcast-align
 
 
-# 获取所有源文件
-SRCS = $(shell find $(SRC_DIR) -name '*.c')
-# 转为中间文件
-OBJS = $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(SRCS))
+# 默认跳过任意层级的 bak 目录，make WITH_BAK=1 同时编译并注册旧模块
+WITH_BAK ?= 0
+ifeq ($(WITH_BAK),1)
+    override CFLAGS += -DGRT_WITH_BAK
+    SRCS := $(shell find $(SRC_DIR) -type f -name '*.c')
+    OBJ_DIR := $(BUILD_DIR)/with-bak
+else ifeq ($(WITH_BAK),0)
+    SRCS := $(shell find $(SRC_DIR) -type d -name bak -prune -o -type f -name '*.c' -print)
+    OBJ_DIR := $(BUILD_DIR)/default
+else
+    $(error WITH_BAK must be 0 or 1)
+endif
 
-DEPS := $(OBJS:.o=.d)  # include main functions here
-
+OBJS := $(patsubst $(SRC_DIR)/%.c,$(OBJ_DIR)/%.o,$(SRCS))
+DEPS := $(OBJS:.o=.d)
 PROGS := $(BIN_DIR)/grt
+LIBS := $(LIB_DIR)/$(LIBS_NAME) $(LIB_DIR)/$(LIBD_NAME)
 
-# Main targets
-.PHONY: all objs progs libs clean cleanbuild
+.PHONY: all objs progs libs clean cleanbuild FORCE
+.DELETE_ON_ERROR:
 
-all: objs progs libs
+all: progs libs
+objs: $(OBJS)
+progs: $(PROGS)
+libs: $(LIBS)
 
-objs: $(BUILD_DIR) $(OBJS)
+# 两种模式分别缓存目标文件，切换时按各产物的实际模式重新链接
+# 各产物的编译模式标记只在链接成功后更新
+BAK_TARGETS := $(foreach target,$(PROGS) $(LIBS),$(if $(wildcard $(dir $(target)).$(notdir $(target))-with-bak),$(target)))
+ifeq ($(WITH_BAK),1)
+    RELINK := $(filter-out $(BAK_TARGETS),$(PROGS) $(LIBS))
+    UPDATE_BAK_MARK = touch $(@D)/.$(@F)-with-bak
+else
+    RELINK := $(BAK_TARGETS)
+    UPDATE_BAK_MARK = rm -f $(@D)/.$(@F)-with-bak
+endif
 
-progs: objs $(BIN_DIR) $(PROGS)
+ifneq ($(strip $(RELINK)),)
+$(RELINK): FORCE
+endif
 
-libs: objs $(LIB_DIR) $(LIB_DIR)/$(LIBS_NAME)  $(LIB_DIR)/$(LIBD_NAME)
+# 编译时同时生成头文件依赖，-MP 允许移动或移除旧头文件
+$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c Makefile
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
-$(BUILD_DIR):
-	@mkdir -p $(BUILD_DIR)
-
-$(BUILD_DIR)/%.o: $(SRC_DIR)/%.c
-	$(CC) -o $@  -c $< $(CFLAGS) 
-
-# ------------------------Executable files------------------------
-$(BIN_DIR):
-	@mkdir -p $(BIN_DIR)
-
-$(PROGS): $(OBJS)
-	$(CC) -o $@ $^ $(LDFLAGS)
-
-# ----------------------- Dependency generation -----------------------
-# Dependency generation (only for non-clean targets)
-ifneq ($(MAKECMDGOALS),clean)
-ifneq ($(MAKECMDGOALS),cleanbuild)
 -include $(DEPS)
-endif
-endif
 
-$(BUILD_DIR)/%.d: $(SRC_DIR)/%.c
-	@mkdir -p $(shell dirname $@)
-	@$(CC) $(CFLAGS) -MM $< > $@.$$$$; \
-	sed 's,\($(notdir $*)\)\.o[ :]*,$(shell dirname $@)/\1.o $@ : ,g' < $@.$$$$ > $@; \
-	rm -f $@.$$$$
-
-# ----------------------------------------------------------------------
-
-$(LIB_DIR):
+$(BIN_DIR) $(LIB_DIR):
 	@mkdir -p $@
 
-# build dynamic library
-# The order in the compiled statement is critical, otherwise the library will not be linked
-$(LIB_DIR)/$(LIBD_NAME): $(OBJS)
-	$(CC) -shared -o $@ $^ $(LDFLAGS)
+$(PROGS): $(OBJS) | $(BIN_DIR)
+	$(CC) -o $@ $(OBJS) $(LDFLAGS)
+	@$(UPDATE_BAK_MARK)
 
-# build static library
-$(LIB_DIR)/$(LIBS_NAME): $(OBJS)
-	ar rcs $@ $^  
+$(LIB_DIR)/$(LIBD_NAME): $(OBJS) | $(LIB_DIR)
+	$(CC) -shared -o $@ $(OBJS) $(LDFLAGS)
+	@$(UPDATE_BAK_MARK)
 
+# ar 只更新列出的成员，重建归档以免切回默认模式后残留旧模块
+$(LIB_DIR)/$(LIBS_NAME): $(OBJS) | $(LIB_DIR)
+	@rm -f $@
+	$(AR) rcs $@ $(OBJS)
+	@$(UPDATE_BAK_MARK)
 
 cleanbuild:
 	rm -rf $(BUILD_DIR)

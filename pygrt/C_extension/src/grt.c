@@ -11,11 +11,19 @@
 
 
 // ------------------------------------------------------
-/** X 宏，用于定义子模块命令。后续的命令名称和函数名称均与此匹配 */
-#define GRT_Module_List   \
+// 可选的旧模块，与 bak 目录的编译开关保持一致
+#ifdef GRT_WITH_BAK
+#define GRT_Bak_Module_List \
+    X(greenfn0)             \
+    X(static_greenfn0)
+#else
+#define GRT_Bak_Module_List  ///< 默认不注册旧模块
+#endif
+
+/** 子模块声明、命令分发和帮助中的名称共用同一份列表 */
+#define GRT_Module_List    \
     /* dynamic */          \
     X(greenfn)             \
-    X(greenfn0)            \
     X(syn)                 \
     X(rotation)            \
     X(strain)              \
@@ -30,7 +38,6 @@
     X(synnoise)            \
     /* static */           \
     X(static_greenfn)      \
-    X(static_greenfn0)     \
     X(static_syn)          \
     X(static_rotation)     \
     X(static_strain)       \
@@ -52,6 +59,7 @@
     X(lamb3)               \
     X(lamb)                \
     X(okada)               \
+    GRT_Bak_Module_List
 // ------------------------------------------------------
 
 /** 子模块的函数指针类型 */

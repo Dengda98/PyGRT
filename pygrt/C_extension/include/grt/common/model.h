@@ -85,7 +85,7 @@ typedef struct {
     cplx_t uiz_R_EV[2][2];
     cplx_t uiz_R_EVL;
 
-    size_t neval;
+    size_t neval;    ///< 当前状态下核函数或频散函数的求值次数
 
 } MODEL1D_STATE;
 
