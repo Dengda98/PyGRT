@@ -19,7 +19,7 @@ typedef struct {
     bool has_tail;           ///< 是否补回 B/k^2 尾项
     cplxChnlGrid QWV_tail;   ///< 位移核的 B/K^2
     cplxChnlGrid QWVz_tail;  ///< 深度导数核除以 k 后的 B/K^2
-} GRT_CONVERG_DCM_COEF;
+} GRT_DCM_COEF;
 
 /**
  * 扣除截止点处的常数项，深度导数按 k/K 缩放
@@ -30,19 +30,7 @@ typedef struct {
  * @param[in]      calc_upar  是否计算空间导数
  * @param[in,out]  QWVz       深度导数核
  */
-void grt_dcm_subtract(const GRT_CONVERG_DCM_COEF *dcm, real_t k, cplxChnlGrid QWV, bool calc_upar, cplxChnlGrid QWVz);
-
-/**
- * 从含测度的核函数中扣除 DCM 在 k=0 处的常数项和一次项
- *
- * @param[in]      dcm        截止点系数
- * @param[in,out]  QWV0       位移核的常数项
- * @param[in,out]  QWV1       位移核的一次项系数
- * @param[in]      calc_upar  是否计算空间导数
- * @param[in,out]  QWVz1      深度导数核的一次项系数
- */
-void grt_dcm_subtract_k0(
-    const GRT_CONVERG_DCM_COEF *dcm, cplxChnlGrid QWV0, cplxChnlGrid QWV1, bool calc_upar, cplxChnlGrid QWVz1);
+void grt_dcm_subtract_cutoff(const GRT_DCM_COEF *dcm, real_t k, cplxChnlGrid QWV, bool calc_upar, cplxChnlGrid QWVz);
 
 /**
  * 补回常数项的解析积分和可用的尾项
@@ -53,4 +41,4 @@ void grt_dcm_subtract_k0(
  * @param[in]      dcm   DCM 的截止点和尾项系数
  * @param[in,out]  K     波数积分结果
  */
-void grt_dcm_correction(size_t nr, const real_t *rs, real_t dk, const GRT_CONVERG_DCM_COEF *dcm, K_INTEG *K);
+void grt_dcm_correct_tail(size_t nr, const real_t *rs, real_t dk, const GRT_DCM_COEF *dcm, K_INTEG *K);

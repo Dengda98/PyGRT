@@ -17,6 +17,13 @@
  */
 typedef void (*GRT_KernelFunc) (MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz);
 
+/** 单个波数处的核函数样点，测度约定与 GRT_KernelFunc 一致 */
+typedef struct {
+    real_t k;           ///< 水平波数
+    cplxChnlGrid QWV;   ///< 位移核
+    cplxChnlGrid QWVz;  ///< 深度导数核
+} GRT_KERNEL_SAMPLE;
+
 /**
  * kernel函数根据(5.5.3)式递推计算广义反射透射矩阵， 再根据公式得到
  * 

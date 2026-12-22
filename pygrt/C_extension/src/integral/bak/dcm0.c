@@ -1,5 +1,5 @@
 /**
- * @file   dcm.c
+ * @file   dcm0.c
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2025-12
  *
@@ -7,8 +7,9 @@
  *
  */
 
+#include "grt/common/bessel.h"
 #include "grt/common/const.h"
-#include "grt/integral/converg/dcm.h"
+#include "grt/integral/bak/dcm0.h"
 #include "grt/integral/k_integ.h"
 
 void grt_dcm_subtract(const GRT_CONVERG_DCM_COEF *dcm, real_t k, cplxChnlGrid QWV, bool calc_upar, cplxChnlGrid QWVz)
@@ -18,22 +19,6 @@ void grt_dcm_subtract(const GRT_CONVERG_DCM_COEF *dcm, real_t k, cplxChnlGrid QW
         QWV[im][c] -= dcm->QWV_cut[im][c];
         if(calc_upar){
             QWVz[im][c] -= zscale * dcm->QWVz_cut[im][c];
-        }
-    }
-}
-
-void grt_dcm_subtract_k0(
-    const GRT_CONVERG_DCM_COEF *dcm, cplxChnlGrid QWV0, cplxChnlGrid QWV1, bool calc_upar, cplxChnlGrid QWVz1)
-{
-    // 仅矩源位移和单力源深度导数的扣除项含 k 的一次项
-    GRT_LOOP_ChnlGrid(im, c){
-        if(GRT_SRC_M_INDEX_IS_FORCE(im)){
-            QWV0[im][c] -= dcm->QWV_cut[im][c];
-            if(calc_upar){
-                QWVz1[im][c] -= dcm->QWVz_cut[im][c] / dcm->kmax;
-            }
-        } else {
-            QWV1[im][c] -= dcm->QWV_cut[im][c];
         }
     }
 }
@@ -81,87 +66,6 @@ static void add_moments(
             }
         }
     }
-}
-
-/**
- * Clenshaw 递推，首项系数已减半
- *
- * @param[in]  coef  Chebyshev 系数
- * @param[in]  n     系数个数
- * @param[in]  y     映射到 [-1,1] 的自变量
- */
-static real_t chebyshev(const real_t *coef, int n, real_t y)
-{
-    real_t b1 = 0.0, b2 = 0.0;
-    for(int i = n-1; i > 0; --i){
-        real_t b = 2.0*y*b1 - b2 + coef[i];
-        b2 = b1;
-        b1 = b;
-    }
-    return y*b1 - b2 + coef[0];
-}
-
-/**
- * 记 H(p,m) = \int_x^\infty t^p J_m(t) dt，返回 U = -x^2 H(-2,0), V = 2x^2 H(-2,1)
- *
- * @param[in]   x   截止点 Kr
- * @param[in]   J0  J_0(x)
- * @param[in]   J1  J_1(x)
- * @param[out]  U   第一无量纲函数
- * @param[out]  V   第二无量纲函数
- * @return          H(-1,1)，小 x 时直接保留该中间量以免相消
- */
-static real_t tail_functions(real_t x, real_t J0, real_t J1, real_t *U, real_t *V)
-{
-    if(x > 32.0){
-        // 对 -x^n H(-n,0) 和 x^n H(-n,1) 分部积分，避免大 x 下相近项相减
-        real_t u = 0.0, v = 0.0;
-        for(int n = 30; n >= 2; --n){
-            real_t next = J1 - (n+1)*v/x;
-            v = J0 + n*u/x;
-            u = next;
-        }
-        *U = u;
-        *V = 2.0*v;
-        return (u/x + J0)/x;
-    }
-
-    // y = 2(x/32)^2 - 1，在 48 个 Chebyshev 根上高精度投影并截断
-    // a = (1-H(0,0))/x, d = H(-1,0) + log(x/2) + EulerGamma
-    static const real_t a[] = {
-         1.07483486993093291e-01, -1.37444303090443226e-01,  1.08883227725300624e-01,
-        -9.42462011111787623e-02,  8.19644316153487207e-02, -7.21051500164592990e-02,
-         6.64507897992004382e-02, -5.70496974565890894e-02,  5.26016184857754365e-02,
-        -4.83695244099194219e-02,  4.01122305548922559e-02, -3.56193686039318266e-02,
-         3.41160577444341792e-02, -2.86185608190243010e-02,  1.89662307787219972e-02,
-        -9.87703908042769640e-03,  4.13114496985947204e-03, -1.42165059299012315e-03,
-         4.11039902737315055e-04, -1.01587845695242366e-04,  2.17682167938632592e-05,
-        -4.09192636066357542e-06,  6.81452617911667829e-07, -1.01387168958592302e-07,
-         1.35736927718195391e-08, -1.64551271940173310e-09,  1.81627603878498862e-10,
-        -1.83424047054924471e-11,  1.70221250023506743e-12, -1.45731164347061810e-13,
-         1.15506863460983616e-14, -8.50307504578081454e-16,  5.83086233315436360e-17,
-        -3.73464134938079741e-18,  2.23976874550780785e-19, -1.26064660346398954e-20,
-    };
-    static const real_t d[] = {
-         2.67708939135160273e+00,  9.61238664552128363e-01, -4.59198525752207209e-01,
-         2.93934828323036579e-01, -2.09704572933426148e-01,  1.58890304907740448e-01,
-        -1.27225423890629741e-01,  1.00320777588114959e-01, -8.36106063544627964e-02,
-         7.03235612434362500e-02, -5.54467759568168170e-02,  4.61175190075530581e-02,
-        -4.08337195165717204e-02,  3.24066094331720983e-02, -2.07842476490825781e-02,
-         1.06124124974592490e-02, -4.38280179675507899e-03,  1.49518656057276563e-03,
-        -4.29582469461826369e-04,  1.05664283949185789e-04, -2.25569315728818694e-05,
-         4.22736559890685158e-06, -7.02249641267175579e-07,  1.04261717671028848e-07,
-        -1.39334506685209746e-08,  1.68649619041068680e-09, -1.85897473631719056e-10,
-         1.87509828274083502e-11, -1.73825895340883746e-12,  1.48673538711699649e-13,
-        -1.17736173870289355e-14,  8.66031191758048684e-16, -5.93438182885489323e-17,
-         3.79841729737193033e-18, -2.27662085484357485e-19,  1.28066232188941026e-20,
-    };
-    real_t y = x*x/512.0 - 1.0;
-    real_t A = 1.0 - x*chebyshev(a, sizeof(a)/sizeof(*a), y);
-    real_t D = 0.11593151565841245 - log(x) + chebyshev(d, sizeof(d)/sizeof(*d), y);  // 常数为 log(2) - EulerGamma
-    *U = x*(x*(A + J1) - J0);
-    *V = x*(x*D + J1);
-    return A + J1;
 }
 
 void grt_dcm_correction(size_t nr, const real_t *rs, real_t dk, const GRT_CONVERG_DCM_COEF *dcm, K_INTEG *K)
@@ -212,7 +116,7 @@ void grt_dcm_correction(size_t nr, const real_t *rs, real_t dk, const GRT_CONVER
         real_t J0 = j0(x);
         real_t J1 = j1(x);
         real_t U, V;
-        real_t Hneg = tail_functions(x, J0, J1, &U, &V);
+        real_t Hneg = grt_bessel_tail(x, J0, J1, &U, &V);
 
         // H(p,m) = \int_x^\infty t^p J_m(t) dt
         // T(p,m) = \int_x^\infty (x^2/t^2 - 1) t^p J_m(t) dt = x^2 H(p-2,m) - H(p,m)

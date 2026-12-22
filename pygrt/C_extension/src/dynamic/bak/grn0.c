@@ -1,17 +1,17 @@
 /**
- * @file   grn.c
+ * @file   grn0.c
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2024-07-24
- * 
+ *
  * 以下代码实现的是利用多种波数积分类方法计算理论地震图，参考：
- * 
- *         1. 姚振兴, 谢小碧. 2022/03. 理论地震图及其应用（初稿）.  
- *         2. Yao Z. X. and D. G. Harkrider. 1983. A generalized refelection-transmission coefficient 
+ *
+ *         1. 姚振兴, 谢小碧. 2022/03. 理论地震图及其应用（初稿）.
+ *         2. Yao Z. X. and D. G. Harkrider. 1983. A generalized refelection-transmission coefficient
  *               matrix and discrete wavenumber method for synthetic seismograms. BSSA. 73(6). 1685-1699
- * 
+ *
  */
 
-#include <stdio.h> 
+#include <stdio.h>
 #include <sys/stat.h>
 #include <errno.h>
 #include <complex.h>
@@ -19,9 +19,9 @@
 #include <string.h>
 #include <sys/time.h>
 
-#include "grt/dynamic/grn.h"
+#include "grt/dynamic/bak/grn0.h"
 #include "grt/dynamic/grnspec.h"
-#include "grt/integral/integ_process.h"
+#include "grt/integral/bak/integ_process.h"
 #include "grt/integral/kernel.h"
 
 #include "grt/common/const.h"
@@ -32,7 +32,7 @@
 
 /**
  * 将计算好的复数形式的积分结果转化为频谱
- * 
+ *
  * @param[in]    iw             当前频率索引值
  * @param[in]    nr             震中距个数
  * @param[in]    coef           统一系数
@@ -60,7 +60,7 @@ static void recordin_GRN(size_t iw, size_t nr, cplx_t coef, cplxIntegGrid sumJ[n
 
 
 
-void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, const bool print_log)
+void grt_integ_grn_spec0(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, const bool print_log)
 {
     // 刚性边界上只求位移时，直接返回零频谱，跳过频率循环和波数积分
     if(Kproc->applySAFIM && !grn->calc_upar && grt_is_rigid_receiver(mod1d)){
@@ -79,7 +79,7 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
     const real_t Rho = mod1d->Rho[mod1d->isrc]; // 震源区密度
     const real_t fac = 1.0/(4.0*PI*Rho);
 
-    // 进度条变量 
+    // 进度条变量
     int progress=0;
 
     mod1d->omgref = PI2*grn->freqs[grn->nf2];
@@ -97,7 +97,7 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
 
     // 频率omega循环
     // schedule语句可以动态调度任务，最大程度地使用计算资源
-    #pragma omp parallel for schedule(guided) default(shared) 
+    #pragma omp parallel for schedule(guided) default(shared)
     for(size_t iw = grn->nf1; iw <= grn->nf2; ++iw){
         real_t w = grn->freqs[iw]*PI2;     // 实频率
         cplx_t omega = w - grn->wI*I; // 复数频率 omega = w - i*wI
@@ -141,7 +141,7 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
 
         grt_free_mod1d_state(local_mstat);
 
-        // 记录进度条变量 
+        // 记录进度条变量
         #pragma omp critical(grn_console)
         {
             progress++;
@@ -151,8 +151,8 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
                 grt_KPROC_warn_kmax_ref(local_Kproc, mod1d, iw, grn->freqs);
                 grt_printprogressBar("Computing Green Functions: ", progress*100/nf_band);
             }
-        } 
-        
+        }
+
         // Free allocated memory for temporary variables
         grt_free_K_INTEG(Kint);
 
@@ -165,5 +165,3 @@ void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, co
     fflush(stdout);
 
 }
-
-

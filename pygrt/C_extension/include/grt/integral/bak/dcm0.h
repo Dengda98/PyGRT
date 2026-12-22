@@ -1,5 +1,5 @@
 /**
- * @file   dcm.h
+ * @file   dcm0.h
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2025-12
  *
@@ -31,18 +31,6 @@ typedef struct {
  * @param[in,out]  QWVz       深度导数核
  */
 void grt_dcm_subtract(const GRT_CONVERG_DCM_COEF *dcm, real_t k, cplxChnlGrid QWV, bool calc_upar, cplxChnlGrid QWVz);
-
-/**
- * 从含测度的核函数中扣除 DCM 在 k=0 处的常数项和一次项
- *
- * @param[in]      dcm        截止点系数
- * @param[in,out]  QWV0       位移核的常数项
- * @param[in,out]  QWV1       位移核的一次项系数
- * @param[in]      calc_upar  是否计算空间导数
- * @param[in,out]  QWVz1      深度导数核的一次项系数
- */
-void grt_dcm_subtract_k0(
-    const GRT_CONVERG_DCM_COEF *dcm, cplxChnlGrid QWV0, cplxChnlGrid QWV1, bool calc_upar, cplxChnlGrid QWVz1);
 
 /**
  * 补回常数项的解析积分和可用的尾项

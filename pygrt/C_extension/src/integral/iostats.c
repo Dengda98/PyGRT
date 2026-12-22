@@ -13,7 +13,6 @@
 #include <complex.h>
 
 #include "grt/integral/iostats.h"
-#include "grt/integral/converg/ptam.h"
 #include "grt/common/const.h"
 
 void grt_write_stats(FILE *f0, real_t k, const cplxChnlGrid QWV)
@@ -73,21 +72,6 @@ int grt_extract_stats(FILE *bf0, FILE *af0, const char *col0_name){
     }
 
     return 0;
-}
-
-
-void grt_write_stats_ptam(FILE *f0, const realIntegGrid *Kpt, const cplxIntegGrid *Fpt)
-{
-    for(int i = 0; i < GRT_PTAM_EXTREMA_COUNT; ++i){
-
-        GRT_LOOP_IntegGrid(im, v){
-            int modr = GRT_SRC_M_ORDERS[im];
-            if(modr == 0 && v!=0 && v!=2)  continue;
-
-            fwrite(&Kpt[i][im][v], sizeof(real_t),  1, f0);
-            fwrite(&Fpt[i][im][v], sizeof(cplx_t), 1, f0);
-        }
-    }
 }
 
 

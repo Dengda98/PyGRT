@@ -15,6 +15,7 @@
 #define GRT_Module_List   \
     /* dynamic */          \
     X(greenfn)             \
+    X(greenfn0)            \
     X(syn)                 \
     X(rotation)            \
     X(strain)              \
@@ -29,6 +30,7 @@
     X(synnoise)            \
     /* static */           \
     X(static_greenfn)      \
+    X(static_greenfn0)     \
     X(static_syn)          \
     X(static_rotation)     \
     X(static_strain)       \

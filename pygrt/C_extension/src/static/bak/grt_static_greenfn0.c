@@ -1,10 +1,10 @@
 /**
- * @file   grt_static_greenfn.c
+ * @file   grt_static_greenfn0.c
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2025-02-18
- * 
+ *
  *    计算静态位移
- * 
+ *
  */
 
 #include "grt.h"
@@ -121,18 +121,18 @@ static void free_Ctrl(GRT_MODULE_CTRL *Ctrl){
  */
 static void print_help(){
 printf("\n"
-"[grt static greenfn] %s\n\n", GRT_VERSION);printf(
+"[grt static_greenfn0] %s\n\n", GRT_VERSION);printf(
 "    Compute static Green's Functions and write them to one nc file. \n"
 "    The units and components are consistent with the dynamics, \n"
-"    check \"grt greenfn -h\" for details.\n"
+"    check \"grt greenfn0 -h\" for details.\n"
 "\n"
 "\n\n"
 "Usage:\n"
 "----------------------------------------------------------------\n"
-"    grt static greenfn -M<model> -O<outgrid>\n"
+"    grt static_greenfn0 -M<model> -O<outgrid>\n"
 "           (-D<depsrc>/<deprcv> | -Ds<source> -Dr<receiver>) \n"
 "           [-X<x1>/<x2>/<dx>] [-Y<y1>/<y2>/<dy>] \n"
-"           [-R<r1>,<r2>[,...]|<r1>/<r2>/<dr>|<file>]\n" 
+"           [-R<r1>,<r2>[,...]|<r1>/<r2>/<dr>|<file>]\n"
 "           [-L<length>]   [-C<method>[,...]]  [-Bf|F|r|R|h|H] \n"
 "           [-K[+k<k0>][+f]] [-S]  [-e]\n"
 "\n"
@@ -258,9 +258,9 @@ printf("\n"
 "\n\n"
 "Examples:\n"
 "----------------------------------------------------------------\n"
-"    grt static greenfn -Mmilrow -D2/0 -R0/20/1 -Ostgrn.nc\n"
-"    grt static greenfn -Mmilrow -D2/0 -X-10/10/1 -Y-10/10/1 -Ostgrn.nc\n"
-"    grt static greenfn -Mmilrow -Ds0.2/50/0.5 -Dr0 -R0/500/0.5 -Ostgrn.nc -e\n"
+"    grt static_greenfn0 -Mmilrow -D2/0 -R0/20/1 -Ostgrn.nc\n"
+"    grt static_greenfn0 -Mmilrow -D2/0 -X-10/10/1 -Y-10/10/1 -Ostgrn.nc\n"
+"    grt static_greenfn0 -Mmilrow -Ds0.2/50/0.5 -Dr0 -R0/500/0.5 -Ostgrn.nc -e\n"
 "\n\n\n"
 );
 }
@@ -280,7 +280,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
 
     while ((opt = getopt(argc, argv, ":M:D:B:L:C:K:X:Y:R:O:Seh")) != -1) {
         switch (opt) {
-            // 模型路径，其中每行分别为 
+            // 模型路径，其中每行分别为
             //      厚度(km)  Vp(km/s)  Vs(km/s)  Rho(g/cm^3)  Qp   Qs
             // 互相用空格隔开即可
             case 'M':
@@ -354,14 +354,14 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                                     GRTBadOptionError(L+l, "");
                                 }
                                 break;
-                            
+
                             case 'a':
                                 Ctrl->L.SAFIM.active = true;
                                 if(1 != sscanf(token+1, "%lf", &Ctrl->L.SAFIM.tol)){
                                     GRTBadOptionError(L+a, "");
                                 }
                                 break;
-                            
+
                             case 'o':
                                 if(1 != sscanf(token+1, "%lf", &Ctrl->L.kcut)){
                                     GRTBadOptionError(L+o, "");
@@ -496,7 +496,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
             case 'e':
                 Ctrl->e.active = true;
                 break;
-            
+
             GRT_Common_Options_in_Switch((char)(optopt));
         }
     }
@@ -632,7 +632,7 @@ static void compute_stgrnlib_to_nc(
                 memset(grn_uir, 0, nr * sizeof(*grn_uir));
             }
 
-            grt_integ_static_grn(
+            grt_integ_static_grn0(
                 mod1d, nr, rs, &local_K,
                 calc_upar, grn, grn_uiz, grn_uir, statsdir);
 
@@ -665,7 +665,7 @@ static void compute_stgrnlib_to_nc(
 
 
 /** 子模块主函数 */
-int static_greenfn_main(int argc, char **argv){
+int static_greenfn0_main(int argc, char **argv){
     GRT_MODULE_CTRL *Ctrl = GRT_SAFE_CALLOC(1, sizeof(*Ctrl));
 
     getopt_from_command(Ctrl, argc, argv);

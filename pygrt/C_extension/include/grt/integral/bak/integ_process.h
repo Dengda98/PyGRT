@@ -13,7 +13,7 @@
 #include <stdbool.h>
 
 #include "grt/common/const.h"
-#include "grt/integral/converg/methods.h"
+#include "grt/integral/bak/converg/methods.h"
 #include "grt/integral/k_integ.h"
 #include "grt/integral/kernel.h"
 

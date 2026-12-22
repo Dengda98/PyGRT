@@ -32,3 +32,15 @@ void grt_bessel012(real_t x, real_t *bj0, real_t *bj1, real_t *bj2);
  * 
  */
 void grt_besselp012(real_t x, real_t *bj0, real_t *bj1, real_t *bj2);
+
+/**
+ * 记 H(p,m) = \int_x^\infty t^p J_m(t) dt，返回 U = -x^2 H(-2,0), V = 2x^2 H(-2,1)
+ *
+ * @param[in]   x   截止点 Kr
+ * @param[in]   J0  J_0(x)
+ * @param[in]   J1  J_1(x)
+ * @param[out]  U   第一无量纲函数
+ * @param[out]  V   第二无量纲函数
+ * @return          H(-1,1)，小 x 时直接保留该中间量以免相消
+ */
+real_t grt_bessel_tail(real_t x, real_t J0, real_t J1, real_t *U, real_t *V);

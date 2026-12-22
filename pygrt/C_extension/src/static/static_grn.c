@@ -22,8 +22,8 @@
 #include "grt/static/static_grn.h"
 #include "grt/common/const.h"
 #include "grt/common/model.h"
-#include "grt/integral/integ_process.h"
-#include "grt/integral/converg/converg.h"
+#include "grt/integral/bak/integ_process.h"
+#include "grt/integral/bak/converg/converg.h"
 #include "grt/common/search.h"
 
 

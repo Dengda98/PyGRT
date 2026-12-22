@@ -8,9 +8,9 @@
 
 #include <string.h>
 
-#include "grt/integral/converg/converg.h"
-#include "grt/integral/converg/dcm.h"
-#include "grt/integral/converg/sam.h"
+#include "grt/integral/bak/converg/converg.h"
+#include "grt/integral/bak/dcm0.h"
+#include "grt/integral/bak/converg/sam.h"
 #include "grt/integral/k_integ.h"
 
 GRT_CONVERG_MASK grt_converg_parse(const char *arg)
@@ -96,6 +96,22 @@ void grt_converg_init(
     dcm->kmax = kmax;
     kerfunc(mstat, kmax, dcm->QWV_cut, calc_upar, dcm->QWVz_cut);
     grt_converg_modify_kernel(converg, GRT_CONVERG_MASK_MODIFY_KMAX_KERNEL, kmax, dcm->QWV_cut, calc_upar, dcm->QWVz_cut);
+}
+
+void grt_dcm_subtract_k0(
+    const GRT_CONVERG_DCM_COEF *dcm, cplxChnlGrid QWV0, cplxChnlGrid QWV1, bool calc_upar, cplxChnlGrid QWVz1)
+{
+    // 仅矩源位移和单力源深度导数的扣除项含 k 的一次项
+    GRT_LOOP_ChnlGrid(im, c){
+        if(GRT_SRC_M_INDEX_IS_FORCE(im)){
+            QWV0[im][c] -= dcm->QWV_cut[im][c];
+            if(calc_upar){
+                QWVz1[im][c] -= dcm->QWVz_cut[im][c] / dcm->kmax;
+            }
+        } else {
+            QWV1[im][c] -= dcm->QWV_cut[im][c];
+        }
+    }
 }
 
 void grt_converg_modify_k0(

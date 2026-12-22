@@ -17,10 +17,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "grt/integral/safim.h"
-#include "grt/integral/quadratic.h"
+#include "grt/integral/bak/safim.h"
+#include "grt/integral/bak/quadratic.h"
 #include "grt/integral/k_integ.h"
-#include "grt/integral/converg/converg.h"
+#include "grt/integral/bak/converg/converg.h"
 #include "grt/integral/iostats.h"
 #include "grt/common/const.h"
 #include "grt/common/model.h"

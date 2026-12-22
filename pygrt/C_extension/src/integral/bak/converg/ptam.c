@@ -14,7 +14,7 @@
  *
  */
 
-#include "grt/integral/converg/ptam.h"
+#include "grt/integral/bak/converg/ptam.h"
 
 /**
  * 在等间距三点上寻找积分曲线的转折点，中心点对应 t=0，左右点对应 t=-1,1
@@ -99,5 +99,21 @@ void grt_ptam_average(GRT_CONVERG_PTAM_SERIES *series, cplxIntegGrid sum)
     }
     GRT_LOOP_IntegGrid(im, v){
         sum[im][v] = series->values[0][im][v];
+    }
+}
+
+void grt_write_stats_ptam(FILE *f0, const realIntegGrid *Kpt, const cplxIntegGrid *Fpt)
+{
+    for(int i = 0; i < GRT_PTAM_EXTREMA_COUNT; ++i){
+
+        GRT_LOOP_IntegGrid(im, v){
+            int modr = GRT_SRC_M_ORDERS[im];
+            if(modr == 0 && v != 0 && v != 2){
+                continue;
+            }
+
+            fwrite(&Kpt[i][im][v], sizeof(real_t),  1, f0);
+            fwrite(&Fpt[i][im][v], sizeof(cplx_t), 1, f0);
+        }
     }
 }

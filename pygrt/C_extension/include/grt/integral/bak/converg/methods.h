@@ -8,9 +8,9 @@
 
 #pragma once
 
-#include "grt/integral/converg/dcm.h"
-#include "grt/integral/converg/ptam.h"
-#include "grt/integral/converg/sam.h"
+#include "grt/integral/bak/dcm0.h"
+#include "grt/integral/bak/converg/ptam.h"
+#include "grt/integral/bak/converg/sam.h"
 
 /** 单个收敛方法占一位 */
 typedef enum {

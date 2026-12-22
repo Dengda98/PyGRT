@@ -8,7 +8,8 @@
 
 #include <string.h>
 
-#include "grt/integral/converg/sam.h"
+#include "grt/integral/bak/bessel_coef.h"
+#include "grt/integral/bak/converg/sam.h"
 #include "grt/integral/k_integ.h"
 #include "grt/integral/kernel.h"
 #include "grt/static/static_layer.h"

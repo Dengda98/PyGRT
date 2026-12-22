@@ -67,3 +67,12 @@ bool grt_ptam_collect(GRT_CONVERG_PTAM_SERIES *series, const cplxIntegGrid cente
  * @param[out]     sum     缩减后的积分值
  */
 void grt_ptam_average(GRT_CONVERG_PTAM_SERIES *series, cplxIntegGrid sum);
+
+/**
+ * 记录峰谷平均法的极值点
+ *
+ * @param[out]  f0   二进制文件指针
+ * @param[in]   Kpt  各极值点对应的波数
+ * @param[in]   Fpt  各极值点对应的积分值，尚未乘入公共系数
+ */
+void grt_write_stats_ptam(FILE *f0, const realIntegGrid *Kpt, const cplxIntegGrid *Fpt);

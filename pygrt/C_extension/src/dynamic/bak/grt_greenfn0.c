@@ -1,10 +1,10 @@
 /**
- * @file   grt_greenfn.c
+ * @file   grt_greenfn0.c
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2024-11-28
- * 
+ *
  *    计算不同震源的层状介质全波解
- * 
+ *
  */
 
 
@@ -155,7 +155,7 @@ static void free_Ctrl(GRT_MODULE_CTRL *Ctrl){
     // M
     GRT_SAFE_FREE_PTR(Ctrl->M.s_modelpath);
     grt_free_mod1d(Ctrl->M.mod1d);
-    
+
     // D
     GRT_SAFE_FREE_PTR(Ctrl->D.depsrcs);
     GRT_SAFE_FREE_PTR(Ctrl->D.deprcvs);
@@ -180,14 +180,14 @@ static void free_Ctrl(GRT_MODULE_CTRL *Ctrl){
 /** 打印使用说明 */
 static void print_help(){
 printf("\n"
-"[grt greenfn] %s\n\n", GRT_VERSION);printf(
+"[grt greenfn0] %s\n\n", GRT_VERSION);printf(
 "    Compute the Green's Functions in Horizontally Layered\n"
 "    Halfspace Model.\n"
 "\n\n"
 "+ To use large dk to increase computing speed at a large\n"
 "  epicentral distance, Filon's Integration Method(FIM) with \n"
 "  2-point linear interpolation(Ji and Yao, 1995) and \n"
-"  Self Adaptive FIM (SAFIM) (Chen and Zhang, 2001) can be applied.\n" 
+"  Self Adaptive FIM (SAFIM) (Chen and Zhang, 2001) can be applied.\n"
 "\n\n"
 "The units of output Green's Functions for different sources are: \n"
 "    + Explosion:     1e-20 cm/(dyne·cm)\n"
@@ -218,7 +218,7 @@ printf("\n"
 "\n\n"
 "Usage:\n"
 "----------------------------------------------------------------\n"
-"    grt greenfn -M<model> (-D<depsrc>/<deprcv> | -Ds<source> -Dr<receiver>) \n"
+"    grt greenfn0 -M<model> (-D<depsrc>/<deprcv> | -Ds<source> -Dr<receiver>) \n"
 "        -N<nt>/<dt>[+w<zeta>][+n<fac>][+f]\n"
 "        -R<r1>,<r2>[,...]|<r1>/<r2>/<dr>|<file>\n"
 "        -O<outdir>     [-H[<f1>/<f2>][+l<low>][+h<high>]]\n"
@@ -379,7 +379,7 @@ printf("\n"
 "\n\n"
 "Examples:\n"
 "----------------------------------------------------------------\n"
-"    grt greenfn -Mmilrow -N1000/0.01 -D2/0 -Ores -R2,4,6,8,10\n"
+"    grt greenfn0 -Mmilrow -N1000/0.01 -D2/0 -Ores -R2,4,6,8,10\n"
 "\n\n\n"
 );
 
@@ -410,7 +410,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     int opt;
     while ((opt = getopt(argc, argv, ":M:D:B:N:O:H:L:C:E:K:R:S::P:G:esh")) != -1) {
         switch (opt) {
-            // 模型路径，其中每行分别为 
+            // 模型路径，其中每行分别为
             //      厚度(km)  Vp(km/s)  Vs(km/s)  Rho(g/cm^3)  Qp   Qs
             // 互相用空格隔开即可
             case 'M':
@@ -500,7 +500,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                             case 'f':
                                 Ctrl->N.skipImagComps = true;
                                 break;
-                            
+
                             default:
                                 GRTBadOptionError(N, "+%s is not supported.", token);
                                 break;
@@ -511,7 +511,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
 
                     GRT_SAFE_FREE_PTR(string);
                 }
-                
+
                 break;
 
             // 输出路径 -Ooutput_dir
@@ -575,14 +575,14 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                                     GRTBadOptionError(L+l, "");
                                 }
                                 break;
-                            
+
                             case 'a':
                                 Ctrl->L.SAFIM.active = true;
                                 if(1 != sscanf(token+1, "%lf", &Ctrl->L.SAFIM.tol)){
                                     GRTBadOptionError(L+a, "");
                                 }
                                 break;
-                            
+
                             case 'o':
                                 if(1 != sscanf(token+1, "%lf", &Ctrl->L.kcut)){
                                     GRTBadOptionError(L+o, "");
@@ -600,7 +600,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                     if(Ctrl->L.FIM.active && Ctrl->L.SAFIM.active){
                         GRTBadOptionError(L, "You can't set -L+a and -L+l both.");
                     }
-                    
+
                     GRT_SAFE_FREE_PTR(string);
                 }
                 break;
@@ -708,7 +708,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                 break;
 
             // 选择要计算的格林函数 -Ge|v|h|s
-            case 'G': 
+            case 'G':
                 Ctrl->G.active = true;
                 // 先全部置否
                 Ctrl->G.doEX = Ctrl->G.doVF = Ctrl->G.doHF = Ctrl->G.doDC = false;
@@ -756,7 +756,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
             case 'e':
                 Ctrl->e.active = true;
                 break;
-            
+
             GRT_Common_Options_in_Switch((char)(optopt));
         }
     } // END get options
@@ -946,7 +946,7 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
     if(Ctrl->S.active){
         Ctrl->S.s_statsdir = NULL;
         GRT_SAFE_ASPRINTF(&Ctrl->S.s_statsdir, "%s_grtstats", Ctrl->O.s_output_dir);
-        
+
         // 建立保存目录
         GRTCheckMakeDir(Ctrl->S.s_statsdir);
         GRT_SAFE_ASPRINTF(&Ctrl->S.s_statsdir, "%s/%s_%s_%s",
@@ -961,11 +961,11 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
 
     //==============================================================================
     // 计算格林函数
-    grt_integ_grn_spec(mod1d, &KPROC, grn, !Ctrl->s.active);
+    grt_integ_grn_spec0(mod1d, &KPROC, grn, !Ctrl->s.active);
     grt_grnspec_taper(grn, Ctrl->H.freq1, Ctrl->H.freq2, Ctrl->H.taper_low, Ctrl->H.taper_high);
     //==============================================================================
 
-    // 使用fftw3做反傅里叶变换，并保存到 SAC 
+    // 使用fftw3做反傅里叶变换，并保存到 SAC
     // 其中考虑了升采样倍数
     FFTW_HOLDER *fh = grt_create_fftw_holder_C2R_1D(Ctrl->N.nt*Ctrl->N.upsample_n, Ctrl->N.dt/Ctrl->N.upsample_n, grn->nf, df);
 
@@ -992,7 +992,7 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
     GRT_SACHEAD_SET_SRC_VP(&refhead,  mod1d->Va[mod1d->isrc]);
     GRT_SACHEAD_SET_SRC_VS(&refhead,  mod1d->Vb[mod1d->isrc]);
     GRT_SACHEAD_SET_SRC_RHO(&refhead, mod1d->Rho[mod1d->isrc]);
-    
+
     // 为每个震中距设置对应的变量
     real_t (*travtPS)[2] = GRT_SAFE_CALLOC(grn->nr, sizeof(real_t)*2);
     real_t *begintimes = GRT_SAFE_CALLOC(grn->nr, sizeof(real_t));
@@ -1001,7 +1001,7 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
         real_t dist = Ctrl->R.rs[ir];
 
         outputdirs[ir] = NULL;
-        GRT_SAFE_ASPRINTF(&outputdirs[ir], "%s/%s_%s_%s_%s", 
+        GRT_SAFE_ASPRINTF(&outputdirs[ir], "%s/%s_%s_%s_%s",
             Ctrl->O.s_output_dir, mod1d->modelname,
             Ctrl->D.s_depsrc, Ctrl->D.s_deprcv, Ctrl->R.s_rs[ir]);
 
@@ -1050,7 +1050,7 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
 
 
 /** 子模块主函数 */
-int greenfn_main(int argc, char **argv) {
+int greenfn0_main(int argc, char **argv) {
     GRT_MODULE_CTRL *Ctrl = GRT_SAFE_CALLOC(1, sizeof(*Ctrl));
 
     getopt_from_command(Ctrl, argc, argv);

@@ -6,9 +6,10 @@
  * 主积分末点之后的离散波数续积分与峰谷平均
  */
 
-#include "grt/integral/ptam_integ.h"
-#include "grt/integral/converg/converg.h"
-#include "grt/integral/converg/ptam.h"
+#include "grt/integral/bak/bessel_coef.h"
+#include "grt/integral/bak/ptam_integ.h"
+#include "grt/integral/bak/converg/converg.h"
+#include "grt/integral/bak/converg/ptam.h"
 #include "grt/integral/iostats.h"
 
 /** 位移和各空间导数分别累加，独立判断是否完成 */

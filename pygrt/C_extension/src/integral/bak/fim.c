@@ -14,9 +14,10 @@
 #include <complex.h>
 #include <stdlib.h>
 
-#include "grt/integral/fim.h"
+#include "grt/integral/bak/bessel_coef.h"
+#include "grt/integral/bak/fim.h"
 #include "grt/integral/k_integ.h"
-#include "grt/integral/converg/converg.h"
+#include "grt/integral/bak/converg/converg.h"
 #include "grt/integral/iostats.h"
 #include "grt/common/const.h"
 #include "grt/common/model.h"

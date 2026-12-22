@@ -1,14 +1,14 @@
 /**
- * @file   static_grn.c
+ * @file   static_grn0.c
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2025-04-03
- * 
+ *
  * 以下代码实现的是 广义反射透射系数矩阵 计算静态格林函数，参考：
- * 
- *         1. 姚振兴, 谢小碧. 2022/03. 理论地震图及其应用（初稿）.  
+ *
+ *         1. 姚振兴, 谢小碧. 2022/03. 理论地震图及其应用（初稿）.
  *         2. 谢小碧, 姚振兴, 1989. 计算分层介质中位错点源静态位移场的广义反射、
  *              透射系数矩阵和离散波数方法[J]. 地球物理学报(3): 270-280.
- * 
+ *
  */
 
 
@@ -19,17 +19,17 @@
 #include <sys/stat.h>
 #include <errno.h>
 
-#include "grt/static/static_grn.h"
+#include "grt/static/bak/static_grn0.h"
 #include "grt/common/const.h"
 #include "grt/common/model.h"
-#include "grt/integral/integ_process.h"
-#include "grt/integral/converg/converg.h"
+#include "grt/integral/bak/integ_process.h"
+#include "grt/integral/bak/converg/converg.h"
 #include "grt/common/search.h"
 
 
 /**
  * 将计算好的复数形式的积分结果取实部记录到浮点数中
- * 
+ *
  * @param[in]    nr             震中距个数
  * @param[in]    coef           统一系数
  * @param[in]    sumJ           积分结果
@@ -58,13 +58,13 @@ static void recordin_GRN(
 }
 
 
-void grt_integ_static_grn(
+void grt_integ_static_grn0(
     MODEL1D *mod1d, size_t nr, real_t *rs, K_INTEG_PROCESS *Kproc,
-    bool calc_upar, 
+    bool calc_upar,
     realChnlGrid grn[nr],
     realChnlGrid grn_uiz[nr],
     realChnlGrid grn_uir[nr],
-    const char *statsstr) 
+    const char *statsstr)
 {
     // 刚性边界上只求位移时，直接返回零位移，跳过波数积分
     if(Kproc->applySAFIM && !calc_upar && grt_is_rigid_receiver(mod1d)){
@@ -123,7 +123,7 @@ void grt_integ_static_grn(
 
     cplx_t src_mu = mstat->mu[mod1d->isrc];
     cplx_t fac = dk/(4.0*PI * src_mu);
-    
+
     // 将积分结果记录到浮点数数组中
     recordin_GRN(uniq_nr, fac, Kint->sumJ, grn);
     if(calc_upar){

@@ -51,22 +51,6 @@ void grt_write_stats_at(FILE *f0, real_t x, real_t k, const cplxChnlGrid QWV);
  */
 int grt_extract_stats(FILE *bf0, FILE *af0, const char *col0_name);
 
-
-
-/**
- * 记录峰谷平均法的峰谷位置
- * 
- * @param[out]    f0         二进制文件指针 
- * @param[in]     Kpt        最终收敛积分值使用的波峰波谷位置
- * @param[in]     Fpt        最终收敛积分值使用的波峰波谷幅值
- * 
- * @note     文件记录的积分值与最终的结果还差一系列的系数，
- *           记录其值主要用于参考其变化趋势。
- * 
- */
-void grt_write_stats_ptam(FILE *f0, const realIntegGrid *Kpt, const cplxIntegGrid *Fpt);
-
-
 /**
  * 从二进制峰谷位置文件读出一个数据块，写入到文本文件中
  * 

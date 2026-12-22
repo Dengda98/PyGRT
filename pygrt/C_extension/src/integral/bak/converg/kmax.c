@@ -9,8 +9,8 @@
 
 #include <string.h>
 
-#include "grt/integral/converg/kmax.h"
-#include "grt/integral/converg/converg.h"
+#include "grt/integral/bak/converg/kmax.h"
+#include "grt/integral/bak/converg/converg.h"
 
 // 各判据共用的搜索起点和区间划分
 #define GRT_KMAX_START          1.15    ///< 动态搜索从 1.15*omega/vmin 开始
@@ -28,13 +28,6 @@
 #define GRT_KMAX_SLOPE_TOL      0.05    ///< 两段估计的 B 允许的相对偏差
 #define GRT_KMAX_SLOPE_ABS      5e-4    ///< 弱分量允许的斜率偏差，按公共尺度归一化
 
-/** 搜索积分上限时单个试算点的波数和核函数值 */
-typedef struct {
-    real_t k;           ///< 水平波数
-    cplxChnlGrid QWV;   ///< 位移核
-    cplxChnlGrid QWVz;  ///< 深度导数核
-} KMAX_SAMPLE;
-
 /**
  * 计算并保存一个试算点的核函数值
  *
@@ -46,7 +39,7 @@ typedef struct {
  * @param[out]     sample     当前试算点
  */
 static inline void sample_kernel(
-    MODEL1D_STATE *mstat, GRT_KernelFunc kerfunc, const GRT_CONVERG_METHODS *converg, bool calc_upar, real_t k, KMAX_SAMPLE *sample)
+    MODEL1D_STATE *mstat, GRT_KernelFunc kerfunc, const GRT_CONVERG_METHODS *converg, bool calc_upar, real_t k, GRT_KERNEL_SAMPLE *sample)
 {
     sample->k = k;
     kerfunc(mstat, k, sample->QWV, calc_upar, sample->QWVz);
@@ -104,7 +97,7 @@ static bool decay_constant(cplx_t value, cplx_t prev, cplx_t ref, real_t ratio_r
  * @return                 是否选定当前截止点
  */
 static bool estimate_tail(
-    const MODEL1D_STATE *mstat, const KMAX_SAMPLE *cur, const KMAX_SAMPLE *prev, const KMAX_SAMPLE *ref,
+    const MODEL1D_STATE *mstat, const GRT_KERNEL_SAMPLE *cur, const GRT_KERNEL_SAMPLE *prev, const GRT_KERNEL_SAMPLE *ref,
     bool calc_upar, real_t scale, GRT_CONVERG_DCM_COEF *dcm)
 {
     real_t rp = GRT_SQUARE(cur->k / prev->k) - 1.0;
@@ -164,7 +157,7 @@ real_t grt_predict_kmax(
     if(start >= kmax_ref){
         // 搜索起点已触顶时，在上限之前补一个采样点
         if(fit_at_limit){
-            KMAX_SAMPLE prev, cur;
+            GRT_KERNEL_SAMPLE prev, cur;
             sample_kernel(mstat, kerfunc, converg, calc_upar, kmax_ref*(1.0 - 1.0/GRT_KMAX_STEPS), &prev);
             sample_kernel(mstat, kerfunc, converg, calc_upar, kmax_ref, &cur);
             estimate_tail(mstat, &cur, &prev, NULL, calc_upar, 0.0, &converg->dcm);
@@ -181,7 +174,7 @@ real_t grt_predict_kmax(
     real_t scale = cabs(grt_static_kernel_scale(mstat));
     real_t kc = sqrt(scale);
     real_t step = (kmax_ref - start) / GRT_KMAX_STEPS;
-    KMAX_SAMPLE samples[2], ref, anchor;
+    GRT_KERNEL_SAMPLE samples[2], ref, anchor;
 
     size_t count = 0;
     if(use_dcm){
@@ -193,7 +186,7 @@ real_t grt_predict_kmax(
     real_t kmax = kmax_ref;
     for(int i = 0; i <= GRT_KMAX_STEPS; ++i){
         real_t k = (i == GRT_KMAX_STEPS) ? kmax_ref : start + i*step;
-        KMAX_SAMPLE *cur = &samples[i%2];
+        GRT_KERNEL_SAMPLE *cur = &samples[i%2];
         if(use_dcm && i == GRT_KMAX_STEPS){
             cur = &ref;
         } else {
@@ -207,7 +200,7 @@ real_t grt_predict_kmax(
             if(i == 7*GRT_KMAX_STEPS/10){
                 anchor = *cur;
             }
-            const KMAX_SAMPLE *check = (dynamic && i >= 9*GRT_KMAX_STEPS/10) ? &anchor : &ref;
+            const GRT_KERNEL_SAMPLE *check = (dynamic && i >= 9*GRT_KMAX_STEPS/10) ? &anchor : &ref;
             if(i > 0 && estimate_tail(mstat, cur, &samples[(i-1)%2], check, calc_upar, scale, &converg->dcm)){
                 kmax = k;
                 break;

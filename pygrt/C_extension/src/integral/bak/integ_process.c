@@ -8,13 +8,15 @@
  */
 
 #include "grt/common/model.h"
-#include "grt/integral/fim.h"
-#include "grt/integral/safim.h"
-#include "grt/integral/dwm.h"
-#include "grt/integral/ptam_integ.h"
-#include "grt/integral/converg/converg.h"
-#include "grt/integral/converg/kmax.h"
-#include "grt/integral/integ_process.h"
+#include "grt/integral/bak/fim.h"
+#include "grt/integral/bak/safim.h"
+#include "grt/integral/bak/dwm.h"
+#include "grt/integral/bak/ptam_integ.h"
+#include "grt/integral/bak/converg/converg.h"
+#include "grt/integral/bak/converg/kmax.h"
+#include "grt/integral/bak/integ_process.h"
+
+#define GRT_MIN_NK  500  ///< 波数积分的最少采样点数，采样不足时收紧 dk
 
 void grt_KPROC_init(
     K_INTEG_PROCESS *Kproc, real_t rmin, real_t rmax, real_t Length, real_t filonLength, real_t safilonTol, real_t filonCut,
