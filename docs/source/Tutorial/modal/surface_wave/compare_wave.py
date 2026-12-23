@@ -33,16 +33,16 @@ for isrc, (stype, sname) in enumerate(zip(['DD', 'DS', 'SS'], ['45°DS', 'DS', '
         if ich == 0:
             ax.text(0.5, 1.2, sname, va='bottom', ha='center', fontsize=10, transform=ax.transAxes)
 
-        try:
-            tr = st.select(channel=f"{stype}{ch}")[0]
-        except:
+        # DD 源没有切向分量，利用空位放置共用图例
+        if stype == 'DD' and ch == 'T':
+            ax.legend(*fig.axes[0].get_legend_handles_labels(), loc="center", frameon=False)
             continue
-        tr_nm = st_nm.select(channel=tr.stats.channel)[0]
-        ax.plot(t, tr.data, 'k--', lw=0.3, label=f"DWM_{tr.stats.channel}")
-        ax.plot(t, tr_nm.data, 'k-', lw=0.6, label=f"NMM_{tr.stats.channel}")
 
+        tr = st.select(channel=f"{stype}{ch}")[0]
+        tr_nm = st_nm.select(channel=tr.stats.channel)[0]
+        ax.plot(t, tr.data, 'k--', lw=0.6, label="Full wave")
+        ax.plot(t, tr_nm.data, 'k-', lw=0.8, label="Surface wave")
         ax.set_xlim([20, 80])
-        
 
 ax = fig.add_subplot(gs[-1, -2])
 # 去除所有边框
