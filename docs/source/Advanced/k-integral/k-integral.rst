@@ -62,11 +62,30 @@
 为此，**PyGRT** 扩展了 |dcm2025p| 的直接收敛法，
 对积分尾项进行校正。
 
-大慢度近似
+大慢度下的数值稳定性
 ------------------------
 
-当波数很大或频率很低时，水平慢度 :math:`p=k/\omega` 的模很大。
-此时 P 波和 SV 波的垂向衰减因子十分接近，两者对位移的贡献相消时容易损失有效数字。
+以固体层中的上行波为例，:doc:`/Tutorial/dynamic/gfunc/gfunc` 中的垂直波函数
+:math:`P_m^-` 和 :math:`SV_m^-` 分别对应 :doc:`位移应力矩阵 </Formula/RT/RT>` 的前两列。
+当水平慢度的模 :math:`|k/\omega|` 很大时，:math:`a \approx b \approx k`，:math:`\Omega \approx k^2`，
+这两列的主导项完全相同：
 
-考虑到此时惯性项的影响很小，**PyGRT** 以静态解为基础，
-在大慢度下使用静态 RT 系数 + 动态时延因子，从而实现稳定计算核函数。
+.. math::
+
+    \begin{bmatrix}
+        k           & b           \\
+        a           & k           \\
+        2\mu\Omega  & 2\mu k b    \\
+        2\mu k a    & 2\mu\Omega
+    \end{bmatrix}
+    \approx
+    \begin{bmatrix}
+        k        & k        \\
+        k        & k        \\
+        2\mu k^2 & 2\mu k^2 \\
+        2\mu k^2 & 2\mu k^2
+    \end{bmatrix}.
+
+此时两列趋于线性相关，矩阵逐渐病态，后续运算容易放大舍入误差。
+为此， **PyGRT** 在固体层中将 RT 系数的递推基底由垂直波函数 :math:`(P_m^\pm, SV_m^\pm)`
+换为单向位移 :math:`(q_m^\pm, w_m^\pm)`，有效提高了大慢度下核函数计算的稳定性。

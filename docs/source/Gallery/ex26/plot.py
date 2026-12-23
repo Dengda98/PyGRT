@@ -79,9 +79,11 @@ for name, boundaries, labels in experiments:
             for mode in range(4):
                 # 取位移实部，以阶次为零位移位置
                 fn = eigenfunction["eigfn"][mode][0]
-                ax.plot(mode + scale*fn[:, 0], depth, color=color, linewidth=1.6)
                 if wave == "R":
-                    ax.plot(mode + scale*fn[:, 2], depth, color=color, linewidth=1.4, linestyle="--")
+                    ax.plot(mode + scale*fn[:, 2], depth, color=color, linewidth=1.6)
+                    ax.plot(mode + scale*fn[:, 0], depth, color=color, linewidth=1.4, linestyle="--")
+                else:
+                    ax.plot(mode + scale*fn[:, 0], depth, color=color, linewidth=1.6)
                 ax.axvline(mode, color="0.75", linewidth=.7, zorder=0)
             for interface in interfaces:
                 ax.axhline(interface, color="0.72", linewidth=.7, linestyle=":", zorder=0)
@@ -104,8 +106,8 @@ for name, boundaries, labels in experiments:
         axes[row, -1].set_ylabel("Depth (km)")
         axes[row, -1].yaxis.set_label_position("right")
         axes[row, -1].spines["right"].set_visible(True)
-    components = [Line2D([], [], color="0.25", linewidth=1.6, label="Horizontal (Rayleigh) / Transverse (Love)"),
-                  Line2D([], [], color="0.25", linewidth=1.4, linestyle="--", label="Vertical (Rayleigh)")]
+    components = [Line2D([], [], color="0.25", linewidth=1.6, label="Vertical (Rayleigh) / Transverse (Love)"),
+                  Line2D([], [], color="0.25", linewidth=1.4, linestyle="--", label="Radial (Rayleigh)")]
     fig.legend(handles=components, loc="outside lower center", ncol=2, frameon=False, fontsize=9)
     fig.savefig(f"{name}_eigenfunctions.svg")
     plt.close(fig)

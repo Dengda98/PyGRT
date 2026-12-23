@@ -15,6 +15,10 @@ pygrt.io.read_sensitivity("csens.nc")
 pygrt.io.read_sensitivity("usens.nc")
 pygrt.io.read_energy_integral("energy.nc")
 
+# 单独导出并读取 Rayleigh 波能量积分
+model.eigenfn(phase_path="phase.nc", freqs=(0.2, 0.5), all_modes=True, egy_path="energy_only.nc")
+pygrt.io.read_energy_integral("energy_only.nc")
+
 # 本征函数文件不可作为频散文件读取
 with raises(ValueError):
     pygrt.io.read_dispersion("egn.nc")
@@ -37,5 +41,5 @@ with raises(ValueError):
 with raises(ValueError):
     model.eigenfn(phase_path="phase.nc", depths=1)
 
-for name in ["phase.nc", "egn.nc", "group.nc", "csens.nc", "usens.nc", "energy.nc"]:
+for name in ["phase.nc", "egn.nc", "group.nc", "csens.nc", "usens.nc", "energy.nc", "energy_only.nc"]:
     Path(name).unlink()

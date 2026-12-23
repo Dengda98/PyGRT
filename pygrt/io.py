@@ -300,6 +300,9 @@ def read_eigenfunction(path: PathLike) -> dict:
     """
     Read an eigenfunction NetCDF file produced by ``grt eigenfn -W``.
 
+    The file contains normalized eigenfunctions whose amplitudes can be compared
+    across modes and frequencies.
+
     Arrays along the flattened ``freqmode`` axis are grouped by mode.
     Typical keys:
 
@@ -323,6 +326,9 @@ def read_eigenfunction(path: PathLike) -> dict:
 def read_energy_integral(path: PathLike) -> dict:
     """
     Read an energy-integral NetCDF file produced by ``grt eigenfn -K+x``.
+
+    The stored integrals correspond to the normalized eigenfunctions exported
+    by ``grt eigenfn -W``.
 
     Arrays along the flattened ``freqmode`` axis are grouped by mode.
     Typical keys:

@@ -38,6 +38,7 @@ for ax, (wave, title) in zip(axes, waves):
     for z in layers:
         ax.axhline(z, color="0.7", linewidth=0.55, zorder=0)
     for center, trace in zip(centers, displacement):
+        ax.axvline(center, color="0.82", linewidth=0.5, zorder=0)
         if wave == "R":
             ax.plot(center + trace[:, 1], depth, color="black", linewidth=0.65)
         ax.plot(center + trace[:, 0], depth, color="black", linewidth=0.65, linestyle="--" if wave == "R" else "-")

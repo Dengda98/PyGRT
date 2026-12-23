@@ -551,6 +551,10 @@ class PyModel1D:
         group velocity, energy integrals, or phase/group-velocity sensitivity
         kernels. All arguments must be passed by keyword.
 
+        Eigenfunctions are normalized to a common amplitude scale for comparison
+        across modes and frequencies. The exported energy integrals use the same
+        normalization.
+
         :param    phase_path:      Input NetCDF phase-velocity dispersion path.
         :param    freqs:           Optional one-, two- or three-value frequency
                                    selection in Hz. Mutually exclusive with

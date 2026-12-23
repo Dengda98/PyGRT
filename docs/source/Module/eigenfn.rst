@@ -52,6 +52,26 @@ eigenfn
         classDef cmdcls fill:#f9f2d9,stroke:#e8d174,stroke-width:2px,color:#333;
         class V cmdcls
 
+:doc:`eigenfn` 模块按面波合成公式中的分母对本征函数和能量积分进行归一化。
+记归一化前的位移应力本征函数为 :math:`\mathbf{y}^{(0)}(z)`，
+对应的能量积分为 :math:`I_j^{(0)}`，水平波数为 :math:`k`，则合成分母为
+
+.. math::
+
+    D = \begin{cases}
+        4 I_2^{(0)} - 2 I_3^{(0)}/k, & \text{Rayleigh}, \\
+        4 I_2^{(0)},                 & \text{Love}.
+    \end{cases}
+
+输出的本征函数和能量积分分别为
+
+.. math::
+
+    \mathbf{y}(z) = \frac{\mathbf{y}^{(0)}(z)}{\sqrt{D}}, \qquad
+    I_j = \frac{I_j^{(0)}}{D}, \quad j=1,2,3,4.
+
+归一化后，各频散点的合成分母均为 1，因此可以在统一的尺度下 **直接比较不同阶、不同频率的本征函数振幅**。
+
 各个量的结果均以 |NetCDF| 网格格式保存，涉及的选项如下，其中公式符号的定义详见 |yao2026p| ：
 
 + **本征函数（Eigenfunctions）**： |-W|

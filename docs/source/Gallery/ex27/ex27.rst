@@ -17,6 +17,9 @@
 
     Rayleigh 波和 Love 波的相速度频散曲线。
 
+:doc:`/Module/eigenfn` 模块输出的本征函数已按统一尺度归一化。
+下图中，曲线相对各自灰色竖线的水平偏移表示位移实部，可在同一子图中直接比较各阶振幅。
+
 .. figure:: eigenfunctions.svg
     :align: center
 
