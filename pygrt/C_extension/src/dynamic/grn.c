@@ -30,9 +30,6 @@ static void store_spectrum(size_t iw, size_t nr, cplx_t coef, const cplxIntegGri
     for(size_t ir = 0; ir < nr; ++ir){
         grt_merge_Pk(sumJ[ir], u);
         GRT_LOOP_ChnlGrid(im, c){
-            if(GRT_SRC_M_ORDERS[im] == 0 && GRT_ZRT_CODES[c] == 'T'){
-                continue;
-            }
             grn[ir][im][c][iw] = coef * u[im][c];
         }
     }

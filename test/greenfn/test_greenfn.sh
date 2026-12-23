@@ -9,6 +9,8 @@ grt greenfn -h
 # 默认计算、时间采样、频带和时间偏移
 grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/0.1+w0.6+n2+f -R0,5 -e -P2 -OGRN
+grt greenfn -M../milrow -D2/0 -N32/0.1+n3 -R5 -H5/5 -OGRN
+grt greenfn -M../milrow -D2/0 -N33/0.1+n2 -R5 -H+h0 -OGRN
 grt greenfn -M../milrow -D2/0 -N32/0.1 -R5 -H0.5/2+l0.1+h0.3 -Ep-1 -OGRN
 grt greenfn -M../milrow -D2/0 -N16/1 -R100 -E-2/9 -OGRN
 

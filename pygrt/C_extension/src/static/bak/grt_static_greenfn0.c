@@ -540,8 +540,6 @@ static void copy_grn_slice_with_sign(
     const realChnlGrid *grn, const realChnlGrid *grn_uiz, const realChnlGrid *grn_uir)
 {
     GRT_LOOP_ChnlGrid(im, c){
-        int modr = GRT_SRC_M_ORDERS[im];
-        if(modr == 0 && GRT_ZRT_CODES[c] == 'T') continue;
         int sgn0 = (GRT_ZRT_CODES[c] == 'Z') ? -1 : 1;
         for(size_t ipt = 0; ipt < nr; ++ipt){
             lib->u[is][ir][ipt][im][c] = sgn0 * grn[ipt][im][c];

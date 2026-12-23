@@ -28,9 +28,6 @@ void grt_write_stats_at(FILE *f0, real_t x, real_t k, const cplxChnlGrid QWV)
     fwrite(&x, sizeof(real_t), 1, f0);
 
     GRT_LOOP_ChnlGrid(im, c){
-        int modr = GRT_SRC_M_ORDERS[im];
-        if(modr == 0 && GRT_QWV_CODES[c] == 'v')   continue;
-
         // 单力源在积分时使用 k*F，写出时还原为 F，保留积分所用的原数组
         cplx_t val = GRT_SRC_M_INDEX_IS_FORCE(im) ? QWV[im][c]/k : QWV[im][c];
         fwrite(&val, sizeof(cplx_t), 1, f0);
@@ -46,9 +43,6 @@ int grt_extract_stats(FILE *bf0, FILE *af0, const char *col0_name){
         fprintf(af0, "%s", K);
 
         GRT_LOOP_ChnlGrid(im, c){
-            int modr = GRT_SRC_M_ORDERS[im];
-            if(modr == 0 && GRT_QWV_CODES[c] == 'v')   continue;
-
             GRT_SAFE_ASPRINTF(&K, "%s_%c", GRT_SRC_M_NAME_ABBR[im], GRT_QWV_CODES[c]);
             fprintf(af0, GRT_STR_CMPLX_FMT, K);
         }
@@ -64,9 +58,6 @@ int grt_extract_stats(FILE *bf0, FILE *af0, const char *col0_name){
     fprintf(af0, GRT_REAL_FMT, k);
 
     GRT_LOOP_ChnlGrid(im, c){
-        int modr = GRT_SRC_M_ORDERS[im];
-        if(modr == 0 && GRT_QWV_CODES[c] == 'v')   continue;
-        
         if(1 != fread(&val, sizeof(cplx_t), 1, bf0))  return -1;
         fprintf(af0, GRT_CMPLX_FMT, creal(val), cimag(val));
     }

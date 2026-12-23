@@ -6,6 +6,7 @@ source ../common.sh
 grt rcvfn -h
 grt rcvfn -M../milrow -P0.12 -TP -N32/0.1 -Oreceiver
 grt rcvfn -M../milrow -I20/2 -TS -N32/0.1+w0.9+n2+f -A0.8 -E0.5 -W -Oreceiver
+grt rcvfn -M../milrow -P0.12 -TP -N33/0.1+n2 -A20 -W -Oreceiver
 grt rcvfn -M../milrow -P0 -TP -N32/0.1 -W -Oreceiver
 grt rcvfn -M../milrow -I0 -TS -N32/0.1 -W -Oreceiver
 

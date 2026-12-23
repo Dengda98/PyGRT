@@ -506,7 +506,7 @@ static void accumulate_tail(const TAIL_WEIGHTS *W, const TAIL_COEF *fit, size_t 
             grt_int_Pk_row(m, W->J[p+1], W->near_J[p+1], fit->QWVz[im], 1.0, uz);
             grt_int_Pk_row(m, W->Jr[p],  W->near_Jr[p],  fit->QWV[im],  1.0, ur);
         }
-        for(int v = 0; v < GRT_INTEG_NUM; ++v){
+        GRT_LOOP_IntegRow(m, v){
             K->sumJ[ir][im][v] += u[v];
             if(K->calc_upar){
                 K->sumJz[ir][im][v] += uz[v];

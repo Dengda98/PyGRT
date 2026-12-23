@@ -55,6 +55,8 @@ typedef struct {\
     real_t f0; \
     /*最终不执行FFTW而使用最朴素的傅里叶逆变换*/\
     bool naive_inv; \
+    /*升采样时是否拆分原始奈奎斯特频点*/ \
+    bool split_nyquist; \
 } FFTW##S##_HOLDER;\
 \
 /**
@@ -87,4 +89,21 @@ void grt_naive_inverse_transform_##T(FFTW##S##_HOLDER *fh);\
 
 FOR_EACH_FFTW_TYPE
 #undef X
+
+/**
+ * 为单边频谱建立反变换缓冲，升采样时在高频端补零
+ * @param[in]  nt          原始时间采样点数
+ * @param[in]  dt          原始时间采样间隔
+ * @param[in]  upsample_n  升采样倍数
+ */
+FFTW_HOLDER *grt_create_fftw_holder_upsampled(size_t nt, real_t dt, size_t upsample_n);
+
+/**
+ * 平移单边频谱并反变换，结果保存在 fh->w_t 中，未乘频率间隔
+ * @param[in,out]  fh          反变换缓冲
+ * @param[in]      spectrum    原始单边频谱
+ * @param[in]      phase_time  时间平移量，s
+ * @param[in]      sgn         分量符号
+ */
+void grt_inverse_spectrum(FFTW_HOLDER *fh, const cplx_t *spectrum, real_t phase_time, int sgn);
 
