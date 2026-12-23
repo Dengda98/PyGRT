@@ -12,7 +12,7 @@
 #include "grt/common/progressbar.h"
 #include "grt/common/search.h"
 #include "grt/dynamic/grn.h"
-#include "grt/integral/adaptive.h"
+#include "grt/integral/integral.h"
 
 
 /**

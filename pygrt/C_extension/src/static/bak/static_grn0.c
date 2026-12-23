@@ -22,7 +22,7 @@
 #include "grt/static/bak/static_grn0.h"
 #include "grt/common/const.h"
 #include "grt/common/model.h"
-#include "grt/integral/bak/integ_process.h"
+#include "grt/integral/bak/integral0.h"
 #include "grt/integral/bak/converg/converg.h"
 #include "grt/common/search.h"
 

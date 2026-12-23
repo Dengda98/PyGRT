@@ -72,7 +72,7 @@
 #include "grt/static/okada.h"
 
 
-#include "grt/integral/adaptive.h"
+#include "grt/integral/integral.h"
 #include "grt/integral/dcm.h"
 #include "grt/integral/iostats.h"
 #include "grt/integral/k_integ.h"
@@ -98,7 +98,7 @@
 #include "grt/integral/bak/dcm0.h"
 #include "grt/integral/bak/dwm.h"
 #include "grt/integral/bak/fim.h"
-#include "grt/integral/bak/integ_process.h"
+#include "grt/integral/bak/integral0.h"
 #include "grt/integral/bak/ptam_integ.h"
 #include "grt/integral/bak/quadratic.h"
 #include "grt/integral/bak/safim.h"

@@ -21,7 +21,7 @@
 
 #include "grt/dynamic/bak/grn0.h"
 #include "grt/dynamic/grnspec.h"
-#include "grt/integral/bak/integ_process.h"
+#include "grt/integral/bak/integral0.h"
 #include "grt/integral/kernel.h"
 
 #include "grt/common/const.h"

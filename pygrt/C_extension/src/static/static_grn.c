@@ -8,7 +8,7 @@
 
 #include <string.h>
 
-#include "grt/integral/adaptive.h"
+#include "grt/integral/integral.h"
 #include "grt/static/static_grn.h"
 
 
