@@ -20,3 +20,9 @@ python lamb2_plot_time.py
 python lamb2_plot_freq_time.py
 python lamb2_plot_freq_time_source.py
 python lamb2_plot_freq_time_mixed.py
+
+# 打包本页文档、输入文件、脚本和运行结果
+example=$(basename "$PWD")
+rm -f "${example}.tar.gz"
+tar -czf "../${example}.tar.gz" -C .. "$example"
+mv "../${example}.tar.gz" .

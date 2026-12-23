@@ -38,12 +38,6 @@
 
 .. note::
 
-   本文档内的所有示例脚本均在项目主页的
-   `docs/source <https://github.com/Dengda98/PyGRT/tree/main/docs/source>`_ 路径下，
-   可以克隆项目进行查看。
-
-.. note::
-
    I'm currently working on the English documentation and expect to release it soon.
    For now, the documentation is available only in Chinese.
    You can use your browser’s **AI translation** tools to read it in your preferred language.

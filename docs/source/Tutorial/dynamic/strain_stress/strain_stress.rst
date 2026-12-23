@@ -147,8 +147,7 @@
 
         张量结果写回原合成目录中的 :file:`strain_??.sac`，
         通道名即为分量名，如 ZZ、ZN 等。
-        动态结果只能靠文件名前缀区分应变/旋转/应力；
-        示例脚本按 :file:`strain_*.sac` 读回，避免与位移等结果混在一起。
+        应变、旋转和应力通过文件名前缀区分。用 :file:`strain_*.sac` 可只读取应变分量。
 
 .. figure:: strain.svg
     :align: center
@@ -182,7 +181,6 @@
 
         张量结果写回原合成目录中的 :file:`rotation_??.sac`，
         通道名即为分量名，如 ZN、ZE、NE。
-        示例脚本按 :file:`rotation_*.sac` 读回。
 
 .. figure:: rotation.svg
     :align: center
@@ -217,7 +215,6 @@
 
         张量结果写回原合成目录中的 :file:`stress_??.sac`，
         通道名即为分量名，如 ZZ、ZN 等。
-        示例脚本按 :file:`stress_*.sac` 读回。
 
 .. figure:: stress.svg
     :align: center

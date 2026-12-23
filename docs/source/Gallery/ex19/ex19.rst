@@ -7,18 +7,15 @@
 下载示例： :download:`ex19.tar.gz`
 
 2026 年 8 月 14 日 21:58:21 (UTC) 在印尼发生 Mw 7.7 级大地震。
-基于 USGS 提供的有限断层破裂模型
-（ `详情页面 <https://earthquake.usgs.gov/earthquakes/eventpage/us6000tkt2/finite-fault>`_ ）,
+基于 `USGS 提供的有限断层破裂模型 <https://earthquake.usgs.gov/earthquakes/eventpage/us6000tkt2/finite-fault>`_，
 可以利用 **PyGRT** 计算周边的同震位移场以及库伦应力变化。
 层状模型采用 USGS 配套 FSP 文件中展示的六层模型，
-与 :doc:`../ex23/ex23` 一致，模型文件已包含在示例压缩包中。
+与 :doc:`../ex23/ex23` 一致。
 
 有限断层震源
 ========================
-在以上详情页中，在最下方的 “Downloads” 中下载得到 Coulomb 程序的完整输入文件
-（ `下载链接 <https://earthquake.usgs.gov/pdl/products/urn:usgs-product:us:finite-fault:us6000tkt2_1:1787347333870/contents/coulomb.inp>`_ ）,
-提取其中的断层表头和数据，保存为 |sCoulomb| 格式的有限断层文件
-*coulomb-fault.inp*，开头几行如下：
+从 USGS 的 `Coulomb 输入文件 <https://earthquake.usgs.gov/pdl/products/urn:usgs-product:us:finite-fault:us6000tkt2_1:1787347333870/contents/coulomb.inp>`_
+中提取断层表头和数据，即可得到 |sCoulomb| 格式的有限断层文件。开头几行如下：
 
 .. literalinclude:: coulomb-fault.inp.head
     :language: text
@@ -75,7 +72,7 @@
 同震位移场
 =======================
 
-绘图脚本基于 GMT，色标使用和 Coulomb 程序一样的 anatolia（已包含在压缩包中）。
+下图使用 |GMT| 绘制，采用与 Coulomb 程序相同的 anatolia 色标。
 
 .. grid:: 2
 

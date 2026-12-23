@@ -4,6 +4,12 @@
 Okada 解
 ================
 
+.. admonition:: 本页文档示例下载
+    :class: tip
+
+    :download:`Okada_solution.tar.gz` |
+    解压后进入示例目录，运行 ``bash run.sh`` 即可复现本页示例。
+
 Okada 解是均匀弹性半空间中位错源引起静态变形的闭合解析解。
 Okada (1985) 给出了地表位移的解析表达式，Okada (1992) 将结果推广到半空间内部，
 统一处理走向滑动、倾向滑动和张裂等断层类型。NIED 提供的
@@ -101,8 +107,6 @@ PyGRT 在 C 代码层面实现了 Okada 点源和矩形有限断层的计算函�
     :align: center
 
     有限矩形断层 Okada 解的 Z、N、E 位移
-
-完整脚本见 :download:`run.sh <run.sh>` 和 :download:`plot.py <plot.py>`。
 
 
 参考文献

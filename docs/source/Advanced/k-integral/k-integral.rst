@@ -4,6 +4,12 @@
 波数积分的数值计算
 ========================
 
+.. admonition:: 本页文档示例下载
+    :class: tip
+
+    :download:`k-integral.tar.gz` |
+    解压后进入示例目录，运行 ``bash run.sh`` 即可复现本页示例。
+
 当把理论层面的积分公式放在数值层面实现时，就会出现各种难题。
 以下简单介绍一下 **PyGRT** 对于波数积分的解决方案 (Zhu et al., in preparation)。
 

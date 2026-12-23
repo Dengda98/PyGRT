@@ -4,6 +4,12 @@
 第三类 Lamb 问题（lamb3 模块）
 =================================
 
+.. admonition:: 本页文档示例下载
+    :class: tip
+
+    :download:`lamb3.tar.gz` |
+    解压后进入示例目录，运行 ``bash run.sh`` 即可复现本页示例。
+
 第三类 Lamb 问题中，源点和观测点都位于半空间内部。
 
 .. tabs::
@@ -55,8 +61,6 @@
 
 书中结果复现
 --------------------
-
-:download:`lamb3_plot_time.py <lamb3_plot_time.py>`
 
 .. figure:: lamb3_0.1.svg
    :align: center
@@ -146,8 +150,6 @@
 将第三类 Lamb 问题的格林函数对源点坐标的一阶偏导结果组合起来可以对应到频域解中的 EX, DD, DS, SS
 震源结果，以下为对比验证（均已卷积阶跃函数）。
 
-:download:`lamb3_plot_freq_time_source.py <lamb3_plot_freq_time_source.py>`
-
 .. figure:: lamb3_compare_freq_time_source.svg
    :align: center
 
@@ -158,8 +160,6 @@
 格林函数的 Gibbs 效应少了很多，然而对于格林函数的空间导数还是很明显，
 这是因为经过理论推导，空间导数项转为了时间导数项。
 如果想要更清晰的对比，可以自行对空间导数项再做一次积分然后绘制。
-
-:download:`lamb3_plot_freq_time.py <lamb3_plot_freq_time.py>`
 
 .. figure:: lamb3_compare_freq_time.svg
    :align: center
@@ -178,9 +178,7 @@
 
 按照书中的思路，可进一步得到第三类 Lamb 问题的格林函数二阶混合偏导，
 它可以组合为频域解中 EX、DD、DS、SS 震源对应的位移导数。下面给出对比验证；
-为减弱频域结果的 Gibbs 振荡，对比脚本增加了一次时间积分，并去除了低频漂移。
-
-:download:`lamb3_plot_freq_time_mixed.py <lamb3_plot_freq_time_mixed.py>`
+为减弱频域结果的 Gibbs 振荡，对频域解再做一次时间积分，并去除了低频漂移。
 
 .. figure:: lamb3_compare_freq_time_mixed_r.svg
    :align: center

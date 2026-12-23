@@ -4,6 +4,12 @@
 第一类 Lamb 问题（lamb1 模块）
 ==================================
 
+.. admonition:: 本页文档示例下载
+    :class: tip
+
+    :download:`lamb1.tar.gz` |
+    解压后进入示例目录，运行 ``bash run.sh`` 即可复现本页示例。
+
 第一类 Lamb 问题是指，在半空间模型中，源点和场点均位于地表，求解场点记录到的位移。
 
 .. tabs::  
@@ -37,8 +43,6 @@
 书中结果复现
 --------------------
 
-:download:`lamb1_plot_time.py <lamb1_plot_time.py>`
-
 .. figure:: lamb1_time.svg
    :align: center
 
@@ -48,9 +52,7 @@
 频域解和时域解的对比
 -------------------------------
 
-对比观察可发现频域解在波形突变出有明显的 Gibbs 效应。
-
-:download:`lamb1_plot_freq_time.py <lamb1_plot_freq_time.py>`
+频域解在波形突变处有明显的 Gibbs 效应。
 
 .. figure:: lamb1_compare_freq_time.svg
    :align: center
@@ -91,21 +93,15 @@
 
 以下复现书中第九章的一些结果。
 
-:download:`lamb1_plot_moving_source_9_4_1.py <lamb1_plot_moving_source_9_4_1.py>`
-
 .. figure:: lamb1_moving_source_9_4_1.svg
    :align: center
 
    复现图 9.4.1：固定垂直点力与低速运动垂直点力的位移分量比较。
 
-:download:`lamb1_plot_moving_source_9_4_4.py <lamb1_plot_moving_source_9_4_4.py>`
-
 .. figure:: lamb1_moving_source_9_4_4.svg
    :align: center
 
    复现图 9.4.4：沿 :math:`x_1` 轴两侧测线的地表位移波形。
-
-:download:`lamb1_plot_moving_source_9_4_5.py <lamb1_plot_moving_source_9_4_5.py>`
 
 .. figure:: lamb1_moving_source_9_4_5.svg
    :align: center

@@ -4,6 +4,12 @@
 lamb 模块
 ===================
 
+.. admonition:: 本页文档示例下载
+    :class: tip
+
+    :download:`lamb.tar.gz` |
+    解压后进入示例目录，运行 ``bash run.sh`` 即可复现本页示例。
+
 :doc:`/Module/lamb` 模块用于计算均匀各向同性弹性半空间中的动态全波解的解析解。
 其底层由 :doc:`/Module/lamb1` 模块、:doc:`/Module/lamb2` 模块和
 :doc:`/Module/lamb3` 模块支持，通过分量整理得到各类震源激发的三分量位移及其空间偏导数的 SAC 记录，
@@ -34,8 +40,6 @@ lamb 模块
          :language: python
          :start-after: BEGIN LAMB
          :end-before: END LAMB
-
-:download:`plot_compare.py <plot_compare.py>`
 
 .. figure:: lamb_compare.svg
    :align: center
