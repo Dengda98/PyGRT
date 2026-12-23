@@ -13,6 +13,7 @@ from pygrt.io import read_dispersion, read_eigenfunction
 
 plt.rcParams.update({"font.size": 10, "svg.fonttype": "none"})
 colors = ("#0072b2", "#d55e00", "#009e73", "#cc79a7")
+scale = 0.75  # 所有模型、波型和阶次共用的位移缩放系数
 experiments = (
     ("multilayer", ("fH", "rH", "hH"), ("free / Halfspace", "rigid / Halfspace", "halfspace / Halfspace")),
     ("single_layer", ("fF", "fR", "rF", "rR"), ("free / Free", "free / Rigid", "rigid / Free", "rigid / Rigid")),
@@ -76,17 +77,11 @@ for name, boundaries, labels in experiments:
             eigenfunction = eigenfunctions[wave, boundary]
             depth = eigenfunction["z"]
             for mode in range(4):
-                raw = eigenfunction["eigfn"][mode][0]
-                field = raw[:, ::2] + 1j*raw[:, 1::2]
-                displacement = field[:, :2 if wave == "R" else 1]
-                # 每阶最大位移幅值统一归一为 1，Rayleigh 的两个分量保留相对幅度和符号
-                anchor = displacement.flat[np.argmax(np.abs(displacement))]
-                displacement = (displacement*np.exp(-1j*np.angle(anchor))).real
-                displacement /= np.max(np.abs(displacement))
-                # 以阶次为中心展开振幅，各阶使用同一横向缩放比例，避免相邻振型重叠
-                ax.plot(mode + .35*displacement[:, 0], depth, color=color, linewidth=1.6)
+                # 取位移实部，以阶次为零位移位置
+                fn = eigenfunction["eigfn"][mode][0]
+                ax.plot(mode + scale*fn[:, 0], depth, color=color, linewidth=1.6)
                 if wave == "R":
-                    ax.plot(mode + .35*displacement[:, 1], depth, color=color, linewidth=1.4, linestyle="--")
+                    ax.plot(mode + scale*fn[:, 2], depth, color=color, linewidth=1.4, linestyle="--")
                 ax.axvline(mode, color="0.75", linewidth=.7, zorder=0)
             for interface in interfaces:
                 ax.axhline(interface, color="0.72", linewidth=.7, linestyle=":", zorder=0)
