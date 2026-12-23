@@ -765,8 +765,6 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl, MODEL1D *mod1d, real_t de
         Ctrl->H.freq1, Ctrl->H.freq2,
         Ctrl->e.active, grn);
 
-    real_t df = 1.0 / (Ctrl->N.nt * Ctrl->N.dt);
-
     // -S 未指定索引时默认输出所有频率
     if(Ctrl->S.active && Ctrl->S.statsidxs == NULL){
         Ctrl->S.nstatsidxs = grn->nf;
@@ -800,9 +798,7 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl, MODEL1D *mod1d, real_t de
     grt_grnspec_taper(grn, Ctrl->H.freq1, Ctrl->H.freq2, Ctrl->H.taper_low, Ctrl->H.taper_high);
     //==============================================================================
 
-    // 使用fftw3做反傅里叶变换，并保存到 SAC
-    // 其中考虑了升采样倍数
-    FFTW_HOLDER *fh = grt_create_fftw_holder_C2R_1D(Ctrl->N.nt*Ctrl->N.upsample_n, Ctrl->N.dt/Ctrl->N.upsample_n, grn->nf, df);
+    FFTW_HOLDER *fh = grt_create_fftw_holder_upsampled(Ctrl->N.nt, Ctrl->N.dt, Ctrl->N.upsample_n);
 
     // 建立 SAC 文件原型，包含必要的头变量
     SACHEAD refhead = new_sac_head(fh->dt, fh->nt, 0);

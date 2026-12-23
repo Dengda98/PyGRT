@@ -432,29 +432,24 @@ def plot_sCoulomb_faults_geometry(input_path: PathLike, *, outpath: Optional[Pat
         vertices_3d = np.column_stack((projected, depths))
         return top_edge, bottom_edge, vertices_3d
 
-    def set_horizontal_limits(ax, points: np.ndarray) -> None:
-        """设置水平投影坐标范围"""
-
-        minimum = points.min(axis=0)
-        maximum = points.max(axis=0)
-        span = np.maximum(maximum - minimum, 1.0)
-        padding = 0.12 * max(span)
-        ax.set_xlim(minimum[0] - padding, maximum[0] + padding)
-        ax.set_ylim(minimum[1] - padding, maximum[1] + padding)
-
     faults = read_sCoulomb_faults(input_path)
     geometries = [fault_geometry(fault) for fault in faults]
-    projected = np.vstack([
-        np.vstack((top_edge, bottom_edge))
-        for top_edge, bottom_edge, _ in geometries
-    ])
+    projected = np.vstack([vertices[:, :2] for _, _, vertices in geometries])
 
     top_color = "#0072B2"
     bottom_color = "#D55E00"
     face_color = "#56B4E9"
-    fig = plt.figure(figsize=(12, 5.2), constrained_layout=True)
-    ax_map = fig.add_subplot(1, 2, 1)
-    ax_3d = fig.add_subplot(1, 2, 2, projection="3d")
+
+    # 两幅图使用相同的水平范围，按投影的宽高比为左图分配宽度
+    minimum, maximum = projected.min(axis=0), projected.max(axis=0)
+    padding = 0.12 * max((maximum - minimum).max(), 1.0)
+    xmin, ymin = minimum - padding
+    xmax, ymax = maximum + padding
+    map_width = np.clip(4.4 * (xmax - xmin) / (ymax - ymin), 3.0, 5.5)
+    fig = plt.figure(figsize=(map_width + 6.1, 5.2), constrained_layout=True)
+    grid = fig.add_gridspec(1, 2, width_ratios=(map_width, 5.3))
+    ax_map = fig.add_subplot(grid[0])
+    ax_3d = fig.add_subplot(grid[1], projection="3d")
 
     top_handles = []
     bottom_handles = []
@@ -515,24 +510,23 @@ def plot_sCoulomb_faults_geometry(input_path: PathLike, *, outpath: Optional[Pat
     ax_map.set_ylabel("North (km)")
     ax_map.set_aspect("equal")
     ax_map.grid(linewidth=0.4, alpha=0.6)
-    set_horizontal_limits(ax_map, projected)
+    ax_map.set_xlim(xmin, xmax)
+    ax_map.set_ylim(ymin, ymax)
     ax_map.legend(handles=top_handles + bottom_handles, loc="best", fontsize=8)
 
     depth_max = max(fault["bot"] for fault in faults)
-    minimum = projected.min(axis=0)
-    maximum = projected.max(axis=0)
-    span = np.maximum(maximum - minimum, 1.0)
-    padding = 0.12 * max(span)
     ax_3d.set_title("3D finite-fault geometry")
     ax_3d.set_xlabel("East (km)", labelpad=8)
     ax_3d.set_ylabel("North (km)", labelpad=8)
     ax_3d.set_zlabel("Depth (km)", labelpad=8)
-    ax_3d.set_xlim(minimum[0] - padding, maximum[0] + padding)
-    ax_3d.set_ylim(minimum[1] - padding, maximum[1] + padding)
+    ax_3d.set_xlim(xmin, xmax)
+    ax_3d.set_ylim(ymin, ymax)
     ax_3d.set_zlim(0.0, max(depth_max * 1.12, 1.0))
     ax_3d.invert_zaxis()
     ax_3d.yaxis.set_major_locator(MaxNLocator(nbins=3))
-    ax_3d.set_aspect("equal")
+    # 三维图靠左放置，为右侧的深度轴标签留出空间
+    ax_3d.set_aspect("equal", anchor="W")
+    ax_3d.set_box_aspect(ax_3d.get_box_aspect(), zoom=0.86)
     ax_3d.view_init(elev=24.0, azim=-58.0)
     ax_3d.legend(loc="upper left", fontsize=8)
 
@@ -608,7 +602,7 @@ def plot_static_displacement(
     cmap = get_anatolia_cmap()
     below, above = np.min(z) < vmin, np.max(z) > vmax
     extend = ("both" if below else "max") if above else ("min" if below else "neither")
-    fig, ax = plt.subplots(figsize=(7, 7), constrained_layout=True)
+    fig, ax = plt.subplots(constrained_layout=True)
 
     # 网格与任意点共用坐标约定，超出色标范围的值饱和显示
     if np.ndim(z) == 2:
@@ -630,7 +624,11 @@ def plot_static_displacement(
     ax.grid(lw=0.4)
     if title:
         ax.set_title(title, pad=38)
-    fig.colorbar(mesh, ax=ax, label="Vertical displacement Z (cm)", shrink=0.7, aspect=25, extend=extend)
+
+    # 按地图比例调整画布，为右侧色标和上方参考箭头留出空间
+    ratio = np.clip(ax.get_data_ratio(), 0.5, 2.0)
+    fig.set_size_inches(1.5 + 5.5 / max(ratio, 1.0), 1.0 + 5.5 * min(ratio, 1.0))
+    fig.colorbar(mesh, ax=ax, label="Vertical displacement Z (cm)", shrink=0.8, pad=0.025, aspect=25, extend=extend)
 
     if quiver is not None:
         # 首次绘制后才能取得自动 scale，参考箭头以约 15% 的图幅宽度为目标
@@ -654,6 +652,7 @@ def plot_static_coulomb(
     This is a quick auxiliary plot using a shared Anatolia color scale.
     Color limits are ±clim_ratio times the maximum absolute stress across all three components.
     Values outside this symmetric range saturate at the endpoint colors.
+    The colorbar shows arrows at both ends if any value exceeds the range.
 
     :param    data:       Variable dictionary from :func:`~pygrt.io.read_nc_variables` after static Coulomb calculation
     :param    src_fault:  Optional sCoulomb fault file whose top edges are drawn in black
@@ -666,13 +665,12 @@ def plot_static_coulomb(
     values = [np.asarray(data[name]) * 1e-7 for name in names]
     if not np.isfinite(clim_ratio) or not 0 < clim_ratio <= 1:
         raise ValueError("clim_ratio must be finite and in (0, 1].")
-    maximum = max(max(float(np.max(np.abs(value))) for value in values) * clim_ratio, np.finfo(float).eps)
+    peak = max(float(np.max(np.abs(value))) for value in values)
+    maximum = max(peak * clim_ratio, np.finfo(float).eps)
     vmin, vmax = -maximum, maximum
     cmap = get_anatolia_cmap()
-    below = any(np.min(value) < vmin for value in values)
-    above = any(np.max(value) > vmax for value in values)
-    extend = ("both" if below else "max") if above else ("min" if below else "neither")
-    fig, axes = plt.subplots(1, 3, figsize=(15, 5), layout='constrained')
+    extend = "both" if peak > maximum else "neither"
+    fig, axes = plt.subplots(1, 3, sharey=True, constrained_layout=True)
     edges = None if src_fault is None else np.loadtxt(src_fault, skiprows=2, usecols=(1, 2, 3, 4), ndmin=2)
 
     # 将 dyn/cm² 转为 MPa，三个分量使用共同的色标范围
@@ -683,8 +681,11 @@ def plot_static_coulomb(
                 ax.plot([x0, x1], [y0, y1], color="black", lw=3)
         ax.set_title(title)
         ax.set_xlabel("East (km)")
-        ax.set_ylabel("North (km)")
         ax.set_aspect("equal")
-    fig.colorbar(mesh, ax=axes, orientation="horizontal", label="MPa", shrink=0.5, aspect=25, extend=extend)
+    axes[0].set_ylabel("North (km)")
+
+    # 按等比例地图的宽高调整画布，给标题、坐标轴和底部色标留出空间
+    fig.set_size_inches(11, 1.6 + 3.4 * min(axes[0].get_data_ratio(), 2.0))
+    fig.colorbar(mesh, ax=axes, orientation="horizontal", label="MPa", shrink=0.5, pad=0.025, aspect=25, extend=extend)
     _maybe_savefig(fig, outpath)
     return fig, tuple(axes)

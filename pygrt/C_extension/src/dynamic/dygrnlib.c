@@ -23,9 +23,6 @@ static bool gf_filename(const char *name)
     const char *prefixes[3] = {"", "z", "r"};
     for(int d = 0; d < 3; ++d) {
         GRT_LOOP_ChnlGrid(im, c) {
-            if(GRT_SRC_M_ORDERS[im] == 0 && c == 2) {
-                continue;
-            }
             char expected[32];
             snprintf(expected, sizeof(expected), "%s%s%c.sac", prefixes[d], GRT_SRC_M_NAME_ABBR[im], GRT_ZRT_CODES[c]);
             if(!strcmp(expected, name)) {
@@ -368,7 +365,7 @@ DYGRNLIB_WAVEFORMS *grt_dygrnlib_read_node(const DYGRNLIB *lib, size_t index, co
     const char *prefixes[3] = {"", "z", "r"};
     for(int d = 0; d < (lib->calc_upar ? 3 : 1); ++d) {
         GRT_LOOP_ChnlGrid(im, c) {
-            if(!fault->required_gf_sources[im] || (GRT_SRC_M_ORDERS[im] == 0 && c == 2)) {
+            if(!fault->required_gf_sources[im]) {
                 continue;
             }
             char *path = NULL;

@@ -113,25 +113,7 @@ static void write_one_to_sac(
     char *s_outpath = NULL;
     GRT_SAFE_ASPRINTF(&s_outpath, "%s/%s.sac", s_output_subdir, sac->hd.kcmpnm);
 
-    // 反变换会修改工作数组，每个分量都需先清零
-    grt_reset_fftw_holder_zero(fh);
-    
-    // 将有效频谱复制到工作数组，并按 SAC 起点加入时间平移
-    cplx_t cfac, ccoef;
-    cfac = exp(I * PI2 * fh->df * sac->hd.b);
-    ccoef = sgn;
-    // 只赋值有效频点，其余频点保持为零
-    for(size_t i = 0; i < fh->nf_valid; ++i) {
-        fh->W_f[i] = grncplx[i] * ccoef;
-        ccoef *= cfac;
-    }
-
-    if(!fh->naive_inv) {
-        // 执行 FFT 反变换
-        fftw_execute(fh->plan);
-    } else {
-        grt_naive_inverse_transform_double(fh);
-    }
+    grt_inverse_spectrum(fh, grncplx, sac->hd.b, sgn);
 
     // 归一化并补偿虚频率，最后转为 SAC 所需的单精度波形
     real_t fac, coef;
@@ -186,15 +168,9 @@ void grt_grnspec_save_waveforms(
             if(!saveHF && im == GRT_SRC_M_HF_INDEX)  continue;
             if(!saveDC && im >= GRT_SRC_M_DD_INDEX)  continue;
 
-            int modr = GRT_SRC_M_ORDERS[im];
-            int sgn = 1;
-
-            // 零阶源型没有 T 分量，Z 分量统一使用向上的符号约定
-            if(modr == 0 && GRT_ZRT_CODES[c] == 'T')  continue;
-
-            sgn = (GRT_ZRT_CODES[c] == 'Z') ? -1 : 1;
-
+            // Z 分量统一使用向上的符号约定
             char ch = GRT_ZRT_CODES[c];
+            int sgn = (ch == 'Z') ? -1 : 1;
 
             write_one_to_sac(GRT_SRC_M_NAME_ABBR[im], ch, fh, grn->wI, sac, dirpath, "", sgn, skipImagComps, grn->u[ir][im][c]);
 

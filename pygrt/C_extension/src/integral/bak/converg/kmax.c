@@ -110,7 +110,7 @@ static bool estimate_tail(
     bool liquid = mod->isLiquid[mod->isrc];
     bool dynamic = mstat->omega != 0.0;
     GRT_LOOP_ChnlGrid(im, c){
-        if((liquid && im != GRT_SRC_M_EX_INDEX) || (GRT_SRC_M_ORDERS[im] == 0 && GRT_QWV_CODES[c] == 'v')){
+        if(liquid && im != GRT_SRC_M_EX_INDEX){
             continue;
         }
         cplx_t value = cur->QWV[im][c];
@@ -214,7 +214,7 @@ real_t grt_predict_kmax(
         }
         bool converged = true;
         GRT_LOOP_ChnlGrid(im, c){
-            if((liquid && im != GRT_SRC_M_EX_INDEX) || (GRT_SRC_M_ORDERS[im] == 0 && GRT_QWV_CODES[c] == 'v')){
+            if(liquid && im != GRT_SRC_M_EX_INDEX){
                 continue;
             }
             if(!decay_zero(cur->QWV[im][c], calc_upar ? cur->QWVz[im][c] : 0.0, k, scale*tol)){

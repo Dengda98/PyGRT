@@ -113,10 +113,6 @@ static void get_maxabsQWV(const KInterval *itv, int i, bool isuiz, real_t maxabs
 static bool check_fit(const KInterval *left, const KInterval *right, bool isuiz, const real_t maxabsQWV[GRT_GTYPES_MAX], real_t tol)
 {
     GRT_LOOP_ChnlGrid(im, c){
-        if(GRT_SRC_M_ORDERS[im] == 0 && GRT_QWV_CODES[c] == 'v'){
-            continue;
-        }
-
         // 两个子区间共用中点，父区间的三个采样值为 f0, f2, f4
         cplx_t f0 = fit_value(left,  0, im, c, isuiz);
         cplx_t f1 = fit_value(left,  1, im, c, isuiz);
@@ -187,10 +183,7 @@ static void fit_amplitude(const real_t k3[3], const cplxChnlGrid QWV3[3], SAFIM_
                 f[3][d] = qwv[2] * scale;
             }
         }
-        for(int v = 0; v < GRT_INTEG_NUM; ++v){
-            if(m == 0 && v != 0 && v != 2){
-                continue;
-            }
+        GRT_LOOP_IntegRow(m, v){
             SAFIM_QUAD *q = &fit[im][v];
             grt_quad_term(k3, f[v], &q->a, &q->b, &q->c);
         }

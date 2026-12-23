@@ -162,9 +162,6 @@ static void quartic_coefficients(const cplx_t *f, int step, cplx_t a[5])
 static bool check_interpolation(const GRT_KERNEL_SAMPLE s[9], bool depth, real_t weight, const realChnlGrid floor_amp, real_t tol)
 {
     GRT_LOOP_ChnlGrid(im, c){
-        if(GRT_SRC_M_ORDERS[im] == 0 && GRT_QWV_CODES[c] == 'v'){
-            continue;
-        }
         cplx_t f[9], a[5];
         // 弱分量仍检验全部奇数节点，允许的绝对误差下限为 tol * floor_amp
         real_t scale2 = GRT_SQUARE(floor_amp[im][c]);
@@ -231,10 +228,11 @@ static void accumulate_polynomial(const cplxChnlGrid coef[6], const GRT_BESSEL_Q
     for(int p = 0; p <= 5; ++p){
         const real_t near_J[] = {0.0, M[p][GRT_BESSEL_J1_OVER_X], M[p][GRT_BESSEL_J2_OVER_X]};
         for(int im = 0; im < GRT_SRC_M_NUM; ++im){
+            int m = GRT_SRC_M_ORDERS[im];
             cplx_t row[GRT_INTEG_NUM];
-            grt_int_Pk_row(GRT_SRC_M_ORDERS[im], M[p], near_J, coef[p][im], 1.0, row);
-            for(int j = 0; j < GRT_INTEG_NUM; ++j){
-                sum[im][j] += row[j];
+            grt_int_Pk_row(m, M[p], near_J, coef[p][im], 1.0, row);
+            GRT_LOOP_IntegRow(m, v){
+                sum[im][v] += row[v];
             }
         }
     }

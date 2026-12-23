@@ -172,14 +172,17 @@ typedef cplx_t cplxIntegGrid[GRT_SRC_M_NUM][GRT_INTEG_NUM];
 typedef real_t realIntegGrid[GRT_SRC_M_NUM][GRT_INTEG_NUM];
 typedef size_t sizeIntegGrid[GRT_SRC_M_NUM][GRT_INTEG_NUM];
 
-// 为以上静态多维数组的循环创建宏，谨慎使用，留意作用域
+// 按震源顺序遍历有效分量和积分项，保留原数组下标
 #define GRT_LOOP_ChnlGrid(im, c) \
     for(int im = 0; im < GRT_SRC_M_NUM; ++im) \
-        for(int c = 0; c < GRT_CHANNEL_NUM; ++c)
+        for(int c = 0; c < ((GRT_SRC_M_ORDERS[im] == 0) ? 2 : GRT_CHANNEL_NUM); ++c)  ///< 零阶源没有 T 分量和 v 核
+
+#define GRT_LOOP_IntegRow(m, v) \
+    for(int v = 0; v < GRT_INTEG_NUM; v += ((m) == 0) ? 2 : 1)  ///< 零阶源只使用下标 0 和 2 的积分项
 
 #define GRT_LOOP_IntegGrid(im, v) \
     for(int im = 0; im < GRT_SRC_M_NUM; ++im) \
-        for(int v = 0; v < GRT_INTEG_NUM; ++v)
+        GRT_LOOP_IntegRow(GRT_SRC_M_ORDERS[im], v)  ///< 遍历所有震源的有效积分项
 
 /** 边界条件 */
 typedef enum {

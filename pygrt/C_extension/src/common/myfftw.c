@@ -77,17 +77,13 @@ void grt_naive_inverse_transform_##T(FFTW##S##_HOLDER *fh)\
         /*单独处理零频*/\
         if(fh->f0 == 0.0)  fh->w_t[i] += creal(fh->W_f[0]); \
         /*对频率点进行求和（数值积分）*/\
-        for(size_t k = 1; k < nf_valid-1; k++) {\
+        for(size_t k = 1; k < nf_valid; ++k) {\
             f = k*fh->df + fh->f0;\
-            fh->w_t[i] += 2.0*creal(fh->W_f[k] * exp(I * PI2 * f * t));\
-        }\
-        /*单独讨论最后一个点*/\
-        f = fh->df*(nf_valid-1) + fh->f0;\
-        if(nf == nf_valid){\
-            if(nt%2==0){\
-                fh->w_t[i] += creal(creal(fh->W_f[nf_valid-1]) * exp(I * PI2 * f * t));\
+            /*只有输出网格的奈奎斯特频点不再配对*/\
+            if(nt % 2 == 0 && k == nf-1){\
+                fh->w_t[i] += creal(fh->W_f[k]) * cos(PI2 * f * t);\
             } else {\
-                fh->w_t[i] += 2.0*creal(fh->W_f[nf_valid-1] * exp(I * PI2 * f * t));\
+                fh->w_t[i] += 2.0*creal(fh->W_f[k] * exp(I * PI2 * f * t));\
             }\
         }\
     }\
@@ -95,3 +91,35 @@ void grt_naive_inverse_transform_##T(FFTW##S##_HOLDER *fh)\
 
 FOR_EACH_FFTW_TYPE
 #undef X
+
+FFTW_HOLDER *grt_create_fftw_holder_upsampled(size_t nt, real_t dt, size_t upsample_n)
+{
+    real_t df = 1.0 / (nt * dt);
+    FFTW_HOLDER *fh = grt_create_fftw_holder_C2R_1D(nt*upsample_n, dt/upsample_n, nt/2 + 1, df);
+    fh->split_nyquist = upsample_n > 1 && nt % 2 == 0;
+    return fh;
+}
+
+void grt_inverse_spectrum(FFTW_HOLDER *fh, const cplx_t *spectrum, real_t phase_time, int sgn)
+{
+    // 反变换可能改写工作数组，每次填入有效频谱前清零
+    grt_reset_fftw_holder_zero(fh);
+    cplx_t phase = exp(I * PI2 * fh->df * phase_time);
+    cplx_t factor = sgn;
+    for(size_t i = 0; i < fh->nf_valid; ++i){
+        fh->W_f[i] = spectrum[i] * factor;
+        factor *= phase;
+    }
+
+    // 偶数点升采样后，原奈奎斯特频点变为一对正负频点，平分相移后的实部
+    if(fh->split_nyquist){
+        size_t last = fh->nf_valid - 1;
+        fh->W_f[last] = 0.5 * creal(fh->W_f[last]);
+    }
+
+    if(fh->naive_inv){
+        grt_naive_inverse_transform_double(fh);
+    } else {
+        fftw_execute(fh->plan);
+    }
+}

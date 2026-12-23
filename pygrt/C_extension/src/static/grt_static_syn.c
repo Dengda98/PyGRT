@@ -690,8 +690,6 @@ static void static_syn_from_gf_one(
         grt_set_source_radiation(srcRadi, source_type, (ityp == 3), scale, upar_scale, VpVs_ratio, azrad, mchn);
 
         GRT_LOOP_ChnlGrid(im, c){
-            int modr = GRT_SRC_M_ORDERS[im];
-            if(modr == 0 && GRT_ZRT_CODES[c] == 'T') continue;
             tmpsyn[c] += up[ir_pick][im][c] * srcRadi[im][c];
         }
 

@@ -256,9 +256,6 @@ static void read_nc_channels_slice(STGRNLIB *lib, size_t is, size_t ir, int ncid
     size_t count[4] = {1, 1, lib->nnorth, lib->neast};
 
     GRT_LOOP_ChnlGrid(im, c){
-        int modr = GRT_SRC_M_ORDERS[im];
-        if(modr == 0 && GRT_ZRT_CODES[c] == 'T') continue;
-
         char *s_title = NULL;
         int varid;
 
@@ -449,10 +446,7 @@ void grt_stgrnlib_save_nc(const STGRNLIB *lib, const char *path)
     NC_CHECK(nc_def_var(ncid, "rcv_rho", NC_REAL, 1, &deprcv_dimid, &rcv_rho_varid));
 
     GRT_LOOP_ChnlGrid(im, c){
-        int modr = GRT_SRC_M_ORDERS[im];
         char *s_title = NULL;
-        if(modr == 0 && GRT_ZRT_CODES[c] == 'T') continue;
-
         GRT_SAFE_ASPRINTF(&s_title, "%s%c", GRT_SRC_M_NAME_ABBR[im], GRT_ZRT_CODES[c]);
         NC_CHECK(nc_def_var(ncid, s_title, NC_REAL, 4, dimids, &u_varids[im][c]));
         if(lib->calc_upar){
@@ -486,9 +480,6 @@ void grt_stgrnlib_save_nc(const STGRNLIB *lib, const char *path)
             size_t count[4] = {1, 1, lib->nnorth, lib->neast};
 
             GRT_LOOP_ChnlGrid(im, c){
-                int modr = GRT_SRC_M_ORDERS[im];
-                if(modr == 0 && GRT_ZRT_CODES[c] == 'T') continue;
-
                 for(size_t ipt = 0; ipt < nr; ++ipt){
                     tmpdata[ipt] = lib->u[is][ir][ipt][im][c];
                 }

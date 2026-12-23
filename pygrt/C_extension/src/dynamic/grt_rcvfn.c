@@ -617,29 +617,24 @@ static size_t assemble_spectrum(
 /**
  * 逆变换频谱并写入 SAC 文件
  *
- * @param[in] incident          入射波类型
- * @param[in] output            输出结果类型
- * @param[in] path              SAC 文件路径
- * @param[in] spectrum          频率响应数组
- * @param[in] nt                时间采样点数
- * @param[in] dt                时间采样间隔
- * @param[in] rayp              水平射线参数
- * @param[in] alp               高斯滤波参数
- * @param[in] skip_imag_comps   是否跳过虚频补偿
- * @param[in] nf                频率点数
- * @param[in] df                频率间隔
- * @param[in] wI                虚频系数
- * @param[in] begin_time        SAC 时间序列起始时间
- * @param[in] phase_time        频谱相位延迟
+ * @param[in]      incident         入射波类型
+ * @param[in]      output           输出结果类型
+ * @param[in]      path             SAC 文件路径
+ * @param[in]      spectrum         频率响应数组
+ * @param[in,out]  fh               反变换缓冲
+ * @param[in]      rayp             水平射线参数
+ * @param[in]      alp              高斯滤波参数
+ * @param[in]      skip_imag_comps  是否跳过虚频补偿
+ * @param[in]      wI               虚频系数
+ * @param[in]      begin_time       SAC 时间序列起始时间
+ * @param[in]      phase_time       频谱相位延迟
  */
 static void write_result_sac(
     const GRT_RCVFN_INCIDENT incident, const GRT_RCVFN_OUTPUT output, const char *path,
-    const cplx_t spectrum[], const size_t nt, const real_t dt,
+    const cplx_t spectrum[], FFTW_HOLDER *fh,
     const real_t rayp, const real_t alp, const bool skip_imag_comps,
-    const size_t nf, const real_t df, const real_t wI,
-    const real_t begin_time, const real_t phase_time)
+    const real_t wI, const real_t begin_time, const real_t phase_time)
 {
-    FFTW_HOLDER *fh = grt_create_fftw_holder_C2R_1D(nt, dt, nf, df);
     SACTRACE *sac = grt_new_SACTRACE(fh->dt, (int)fh->nt, begin_time);
 
     sac->hd.o = 0.0;
@@ -660,24 +655,10 @@ static void write_result_sac(
         snprintf(sac->hd.kcmpnm, sizeof(sac->hd.kcmpnm), "%c_R", incident_name);
     }
 
-    grt_reset_fftw_holder_zero(fh);
-    // 将相位延迟乘到频谱上，使时间序列从指定时刻开始
-    cplx_t phase = exp(IMAG*PI2*df*phase_time);
-    cplx_t phase_factor = 1.0;
-    for(size_t iw = 0; iw < nf; ++iw){
-        fh->W_f[iw] = spectrum[iw]*phase_factor;
-        phase_factor *= phase;
-    }
-
-    if(fh->naive_inv){
-        grt_naive_inverse_transform_double(fh);
-    }
-    else {
-        fftw_execute(fh->plan);
-    }
+    grt_inverse_spectrum(fh, spectrum, phase_time, 1);
 
     // 仅在未跳过虚频补偿时恢复复频率变换的指数因子
-    real_t coefficient = df;
+    real_t coefficient = fh->df;
     real_t imag_factor = 1.0;
     if(!skip_imag_comps){
         coefficient *= exp(phase_time*wI);
@@ -691,7 +672,6 @@ static void write_result_sac(
     grt_write_SACTRACE(path, sac);
 
     grt_free_SACTRACE(sac);
-    grt_destroy_fftw_holder(fh);
 }
 
 
@@ -756,8 +736,7 @@ int rcvfn_main(int argc, char **argv)
     }
     GRTCheckMakeDir(Ctrl->O.s_output_dir);
 
-    size_t nt = Ctrl->N.nt*Ctrl->N.upsample_n;
-    real_t dt = Ctrl->N.dt/Ctrl->N.upsample_n;
+    FFTW_HOLDER *fh = grt_create_fftw_holder_upsampled(Ctrl->N.nt, Ctrl->N.dt, Ctrl->N.upsample_n);
     cplx_t *q_m = GRT_SAFE_CALLOC(nf, sizeof(*q_m));
     cplx_t *w_m = GRT_SAFE_CALLOC(nf, sizeof(*w_m));
     cplx_t *incident_velocity = GRT_SAFE_CALLOC(nf, sizeof(*incident_velocity));
@@ -788,9 +767,9 @@ int rcvfn_main(int argc, char **argv)
         char *path = NULL;
         GRT_SAFE_ASPRINTF(&path, "%s/%c_%s.sac", Ctrl->O.s_output_dir, incident_name, output_names[ioutput]);
         write_result_sac(
-            Ctrl->T.incident, output, path, spectrum, nt, dt,
+            Ctrl->T.incident, output, path, spectrum, fh,
             Ctrl->P.rayp, Ctrl->A.alp, Ctrl->N.skipImagComps,
-            nf, df, wI, begin_time, phase_times[ioutput]);
+            wI, begin_time, phase_times[ioutput]);
 
         if(!Ctrl->s.active){
             if(output == GRT_RCVFN_OUTPUT_RATIO){
@@ -806,6 +785,7 @@ int rcvfn_main(int argc, char **argv)
         GRT_SAFE_FREE_PTR(path);
     }
 
+    grt_destroy_fftw_holder(fh);
     GRT_SAFE_FREE_PTR(q_m);
     GRT_SAFE_FREE_PTR(w_m);
     GRT_SAFE_FREE_PTR(incident_velocity);

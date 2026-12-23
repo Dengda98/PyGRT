@@ -46,9 +46,6 @@ static void recordin_GRN(
         grt_merge_Pk(sumJ[ir], tmp_grn[ir]);
 
         GRT_LOOP_ChnlGrid(im, c){
-            int modr = GRT_SRC_M_ORDERS[im];
-            if(modr == 0 && GRT_ZRT_CODES[c] == 'T')  continue;
-
             grn[ir][im][c] = creal(coef * tmp_grn[ir][im][c]);
         }
 

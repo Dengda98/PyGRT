@@ -48,9 +48,6 @@ static void recordin_GRN(size_t iw, size_t nr, cplx_t coef, cplxIntegGrid sumJ[n
         grt_merge_Pk(sumJ[ir], tmp_u[ir]);
 
         GRT_LOOP_ChnlGrid(im, c){
-            int modr = GRT_SRC_M_ORDERS[im];
-            if(modr == 0 && GRT_ZRT_CODES[c] == 'T')  continue;
-
             u[ir][im][c][iw] = coef * tmp_u[ir][im][c];
         }
     }

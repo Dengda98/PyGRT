@@ -545,11 +545,10 @@ static void compute_modsum_one(
     grt_modsum_grn_spec(mod1d, eigfnmet->wtype, eigfnmet, grn);
     grt_grnspec_taper(grn, Ctrl->F.freq1, Ctrl->F.freq2, Ctrl->F.taper_low, Ctrl->F.taper_high);
 
-    // 升采样仅在反变换时补零
-    size_t nt = 2 * (grn->nf - 1) * Ctrl->W.upsample_n;
-    real_t df = grn->freqs[1];
-    real_t dt = 1.0 / (nt * df);
-    FFTW_HOLDER *fh = grt_create_fftw_holder_C2R_1D(nt, dt, grn->nf, df);
+    // 频散文件的最高频点为原始奈奎斯特频点，时域点数为偶数
+    size_t nt = 2 * (grn->nf - 1);
+    real_t dt = 1.0 / (nt * grn->freqs[1]);
+    FFTW_HOLDER *fh = grt_create_fftw_holder_upsampled(nt, dt, Ctrl->W.upsample_n);
 
     // 建立SAC头文件，包含必要的头变量
     SACHEAD refhead = new_sac_head(fh->dt, fh->nt, 0);

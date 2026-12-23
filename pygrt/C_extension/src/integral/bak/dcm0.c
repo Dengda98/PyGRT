@@ -58,7 +58,7 @@ static void add_moments(
             grt_int_Pk_row(m, coef->uz, coef->uz_near, QWVz[im], zscale/dk, uz);
             grt_int_Pk_row(m, coef->ur, coef->ur_near, QWV[im], 1.0/dk, ur);
         }
-        for(int v = 0; v < GRT_INTEG_NUM; ++v){
+        GRT_LOOP_IntegRow(m, v){
             K->sumJ[ir][im][v] += u[v];
             if(K->calc_upar){
                 K->sumJz[ir][im][v] += uz[v];

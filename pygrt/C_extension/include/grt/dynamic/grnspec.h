@@ -34,7 +34,7 @@ typedef struct {
     size_t *statsidxs;    ///< 对应频点的频率索引 statsidxs[nstatsidxs]
 } GRNSPEC;
 
-/** 申请 u, uiz, uir 的内存 */
+/** 为 u, uiz, uir 的有效分量申请内存，零阶源的 T 分量指针保持为 NULL */
 void grt_grnspec_allocate_u(GRNSPEC *grn);
 
 /** 释放 u, uiz, uir 的内存 */
