@@ -1,5 +1,5 @@
 /**
- * @file   integ_process.c
+ * @file   integral0.c
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2025-12
  * 
@@ -14,7 +14,7 @@
 #include "grt/integral/bak/ptam_integ.h"
 #include "grt/integral/bak/converg/converg.h"
 #include "grt/integral/bak/converg/kmax.h"
-#include "grt/integral/bak/integ_process.h"
+#include "grt/integral/bak/integral0.h"
 
 #define GRT_MIN_NK  500  ///< 波数积分的最少采样点数，采样不足时收紧 dk
 

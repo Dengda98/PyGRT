@@ -1,5 +1,5 @@
 /**
- * @file   adaptive.h
+ * @file   integral.h
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2026-12-18
  *

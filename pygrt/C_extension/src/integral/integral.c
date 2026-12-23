@@ -1,5 +1,5 @@
 /**
- * @file   adaptive.c
+ * @file   integral.c
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2026-12-18
  *
@@ -9,7 +9,7 @@
 #include <string.h>
 
 #include "grt/common/bessel.h"
-#include "grt/integral/adaptive.h"
+#include "grt/integral/integral.h"
 #include "grt/integral/dcm.h"
 #include "grt/integral/iostats.h"
 #include "grt/integral/kernel.h"
