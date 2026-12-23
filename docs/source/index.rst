@@ -24,10 +24,7 @@
 
    .. grid-item-card::  PyGRT 进阶
 
-      - :doc:`Advanced/k_integ/index`
-      - :doc:`Advanced/integ_converg/index`
-      - :doc:`Advanced/kernel/kernel`
-      - :doc:`Advanced/boundary/boundary`
+      - :doc:`Advanced/index`
       - :doc:`Formula/index`
       - :doc:`Module/index`
    
@@ -38,12 +35,6 @@
       - :doc:`API/api`
       - :doc:`changelog`
       - :doc:`copyright`
-
-.. note::
-
-   本文档内的所有示例脚本均在项目主页的
-   `docs/source <https://github.com/Dengda98/PyGRT/tree/main/docs/source>`_ 路径下，
-   可以克隆项目进行查看。
 
 .. note::
 
@@ -71,10 +62,7 @@
    :hidden:
    :maxdepth: 1
 
-   Advanced/k_integ/index
-   Advanced/integ_converg/index
-   Advanced/kernel/kernel
-   Advanced/boundary/boundary
+   Advanced/index
    Formula/index
    Module/index
 

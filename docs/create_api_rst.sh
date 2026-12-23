@@ -32,6 +32,7 @@ process_directory() {
     echo $source_dir $target_dir $relative_path
     
     for item in $(ls $source_dir); do
+        [[ "$item" == bak ]] && continue
         local source_item="$source_dir/$item"
         local target_item="$target_dir/$item"
         local relative_item="$relative_path/$item"

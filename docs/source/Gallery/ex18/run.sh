@@ -5,7 +5,6 @@ set -euo pipefail
 rm -rf *.nc *.svg *.tar.gz
 
 cat > halfspace <<EOF
-1.0   6.0   3.464   2.7
 0.0   6.0   3.464   2.7
 EOF
 

@@ -56,7 +56,7 @@ typedef double complex cplx_t;
 #define DEG1 0.017453292519943295  ///< \f$ \frac{\pi}{180} \f$ 
 #define GOLDEN_RATIO 0.6180339887498949  ///< \f$ \frac{\sqrt{5}-1}{2} \f$
 
-#define GRT_MIN_DEPTH_GAP_SRC_RCV  0.1  ///< 震源和台站的最小深度差（不做绝对限制，仅用于 kmax_ref 中 hs 的下限）
+#define GRT_MIN_DEPTH_GAP_SRC_RCV  0.1  ///< 波数积分中深度差 hs 的下限，km，不限制实际深度差
 #define GCC_ALWAYS_INLINE __attribute__((always_inline))  ///< gcc编译器不改动内联函数
 
 #define GRT_SWAP(type, a, b) { type temp = a; a = b; b = temp; } ///< 交换两个变量的值
@@ -66,7 +66,7 @@ typedef double complex cplx_t;
 
 #define GRT_STRING_FMT "%18s"  ///< 字符串输出格式
 #define GRT_REAL_FMT "%18.8e"  ///< 浮点数输出格式
-#define GRT_CMPLX_FMT "%18.8e%16.8e"   ///< 复数输出格式
+#define GRT_CMPLX_FMT "%17.8e %16.8e"  ///< 三位指数时也保留实部与虚部之间的空格
 #define GRT_STR_CMPLX_FMT "%34s"    ///< 与复数格式同长度的字符串输出格式
 #define GRT_STRING_LONG_FMT "%25s"  ///< 字符串输出格式（更长）
 #define GRT_REAL_LONG_FMT "%25.16e"  ///< 浮点数输出格式（更长）
@@ -161,8 +161,6 @@ typedef double complex cplx_t;
 #define GRT_MODARR_NCOL  6   ///< 6, 模型矩阵列数：Thk, Va, Vb, Rho, Qa, Qb
 
 #define GRT_GTYPES_MAX   2      ///< 2, 所有震源根据是否使用格林函数导数分为两类
-
-#define GRT_MIN_NK  500    ///< 波数积分最少采样点数；nk 不足时收紧 dk
 
 typedef cplx_t     cplxChnlGrid[GRT_SRC_M_NUM][GRT_CHANNEL_NUM];
 typedef cplx_t*   pcplxChnlGrid[GRT_SRC_M_NUM][GRT_CHANNEL_NUM];

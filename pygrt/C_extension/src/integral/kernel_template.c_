@@ -40,13 +40,10 @@
     #include "grt/static/static_source.h"
 #endif
 
-/** 递推指定波型的广义反射透射系数，参数同 GRT_matrix，waves 指定参与递推的波型 */
-static void CONCAT_PREFIX(GRT_matrix_for_waves)(MODEL1D_STATE *mstat, const cplx_t k, KERNEL_WAVES waves)
+void CONCAT_PREFIX(GRT_matrix)(MODEL1D_STATE *mstat, const cplx_t k)
 {
-    const bool calc_psv = (waves != KERNEL_SH_ONLY);
-    const bool calc_sh = (waves != KERNEL_PSV_ONLY);
     #ifdef __DYNAMIC_KERNEL__
-    grt_update_mod1d_state_k(mstat, k);
+    grt_update_mod1d_state_k(mstat, k, GRT_WAVE_ALL);
     #else
     mstat->k = k;
     #endif
@@ -73,7 +70,7 @@ static void CONCAT_PREFIX(GRT_matrix_for_waves)(MODEL1D_STATE *mstat, const cplx
 
     size_t nlay = mstat->mod1d->n;
 
-    // 每个界面都会覆盖所选波型的全部 R/T 系数，临时矩阵只需初始化一次
+    // 每个界面都会覆盖全部 R/T 系数，临时矩阵只需初始化一次
     RT_MATRIX M;
     grt_reset_RT_matrix(&M);
 
@@ -93,19 +90,10 @@ static void CONCAT_PREFIX(GRT_matrix_for_waves)(MODEL1D_STATE *mstat, const cplx
         #endif
 
         // 静态解的虚拟界面仍需显式计算 R/T 矩阵
-        if(calc_psv){
-            CONCAT_PREFIX(RT_matrix_PSV)(mstat, iy, &M);
-        }
-        if(calc_sh){
-            CONCAT_PREFIX(RT_matrix_SH)(mstat, iy, &M);
-        }
-        // 仅计算动态 SH 时，无需计算 P 波的传播因子
+        CONCAT_PREFIX(RT_matrix_PSV)(mstat, iy, &M);
+        CONCAT_PREFIX(RT_matrix_SH)(mstat, iy, &M);
         #ifdef __DYNAMIC_KERNEL__
-        if(waves == KERNEL_SH_ONLY){
-            grt_delay_RT_matrix_SH(mstat, iy, &M);
-        } else {
-            grt_delay_RT_matrix(mstat, iy, &M);
-        }
+        grt_delay_RT_matrix(mstat, iy, &M);
         #else
         grt_static_delay_RT_matrix(mstat, iy, &M);
         #endif
@@ -125,35 +113,26 @@ static void CONCAT_PREFIX(GRT_matrix_for_waves)(MODEL1D_STATE *mstat, const cplx
         if(iy == first){
             *layer = M;
         } else {
-            recursion[waves].RT(layer, &M, layer);
+            grt_recursion_RT_matrix(layer, &M, layer);
         }
     }
 
     // 递推 RU_FA
-    if(calc_psv){
-        CONCAT_PREFIX(topbound_RU_PSV)(mstat);
-    }
-    if(calc_sh){
-        CONCAT_PREFIX(topbound_RU_SH)(mstat);
-    }
-    recursion[waves].RU(M_top, M_FA, M_FA);
+    CONCAT_PREFIX(topbound_RU_PSV)(mstat);
+    CONCAT_PREFIX(topbound_RU_SH)(mstat);
+    grt_recursion_RU(M_top, M_FA, M_FA);
 
     // 递推 RD_BL，震源或台站的虚拟层成为底层时，只能是半无限空间
     if(imax + 1 < nlay){
-        if(calc_psv){
-            CONCAT_PREFIX(botbound_RD_PSV)(mstat);
-        }
-        if(calc_sh){
-            CONCAT_PREFIX(botbound_RD_SH)(mstat);
-        }
-        recursion[waves].RD(M_BL, M_bot, M_BL);
+        CONCAT_PREFIX(botbound_RD_PSV)(mstat);
+        CONCAT_PREFIX(botbound_RD_SH)(mstat);
+        grt_recursion_RD(M_BL, M_bot, M_BL);
     }
 }
 
 
-/** 从广义矩阵计算指定波型的核函数，未选中的分量置零，k0_deriv 仅用于动态解的零波数导数 */
-static void CONCAT_PREFIX(build_QWV_for_waves)(
-    MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz, KERNEL_WAVES waves, bool k0_deriv)
+/** 从广义矩阵计算核函数，k0_deriv 仅用于动态解的零波数导数 */
+static void CONCAT_PREFIX(build_QWV)(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz, bool k0_deriv)
 {
     memset(QWV, 0, sizeof(cplxChnlGrid));
     if(calc_uiz){
@@ -164,25 +143,20 @@ static void CONCAT_PREFIX(build_QWV_for_waves)(
     bool ircvup = mod1d->ircvup;
     RT_MATRIX *M = ircvup ? &mstat->M_FB : &mstat->M_AL;
     if(ircvup){
-        recursion[waves].RU(&mstat->M_FA, &mstat->M_RS, M);
+        grt_recursion_RU(&mstat->M_FA, &mstat->M_RS, M);
     } else {
-        recursion[waves].RD(&mstat->M_RS, &mstat->M_BL, M);
+        grt_recursion_RD(&mstat->M_RS, &mstat->M_BL, M);
     }
 
     // 公式(5.7.12-13,26-27)，位移和深度导数共用震源处的多次反射和透射项
-    cplxChnlGrid coefD = {0}, coefU = {0};
+    cplxChnlGrid coefD, coefU;
     if(k0_deriv){
         grt_source_coef_k0(mstat, coefD, coefU);
     } else {
-        if(waves != KERNEL_SH_ONLY){
-            CONCAT_PREFIX(source_coef_PSV)(mstat, coefD, coefU);
-        }
-        if(waves != KERNEL_PSV_ONLY){
-            CONCAT_PREFIX(source_coef_SH)(mstat, coefD, coefU);
-        }
+        CONCAT_PREFIX(source_coef)(mstat, coefD, coefU);
     }
 
-    if(waves != KERNEL_SH_ONLY){
+    {
         const cplx_t (*R)[2], (*R_rcv)[2];
         if(ircvup){
             R = mstat->M_BL.RD;
@@ -207,7 +181,7 @@ static void CONCAT_PREFIX(build_QWV_for_waves)(
         }
     }
 
-    if(waves != KERNEL_PSV_ONLY){
+    {
         cplx_t RL = ircvup ? mstat->M_BL.RDL : mstat->M_FA.RUL;
         cplx_t RL_rcv = ircvup ? M->RUL : M->RDL;
         cplx_t TL = M->invTL / (1.0 - RL*RL_rcv);
@@ -237,9 +211,12 @@ static void CONCAT_PREFIX(build_QWV_for_waves)(
 }
 
 
-/** 内部按波型计算核函数，参数同 kernel，waves 指定需要的波型 */
-static void CONCAT_PREFIX(kernel_for_waves)(
-    MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz, KERNEL_WAVES waves)
+void CONCAT_PREFIX(GRT_build_QWV)(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz)
+{
+    CONCAT_PREFIX(build_QWV)(mstat, QWV, calc_uiz, QWV_uiz, false);
+}
+
+void CONCAT_PREFIX(kernel)(MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz)
 {
     #ifdef __STATIC_KERNEL__
     if(k == 0.0){
@@ -257,27 +234,8 @@ static void CONCAT_PREFIX(kernel_for_waves)(
         }
     }
     #endif
-    CONCAT_PREFIX(GRT_matrix_for_waves)(mstat, k, waves);
-    CONCAT_PREFIX(build_QWV_for_waves)(mstat, QWV, calc_uiz, QWV_uiz, waves, false);
+    CONCAT_PREFIX(GRT_matrix)(mstat, k);
+    CONCAT_PREFIX(GRT_build_QWV)(mstat, QWV, calc_uiz, QWV_uiz);
 }
-
-
-void CONCAT_PREFIX(GRT_matrix)(MODEL1D_STATE *mstat, const cplx_t k)
-{
-    CONCAT_PREFIX(GRT_matrix_for_waves)(mstat, k, KERNEL_ALL);
-}
-
-
-void CONCAT_PREFIX(GRT_build_QWV)(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz)
-{
-    CONCAT_PREFIX(build_QWV_for_waves)(mstat, QWV, calc_uiz, QWV_uiz, KERNEL_ALL, false);
-}
-
-
-void CONCAT_PREFIX(kernel)(MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz)
-{
-    CONCAT_PREFIX(kernel_for_waves)(mstat, k, QWV, calc_uiz, QWV_uiz, KERNEL_ALL);
-}
-
 
 #undef CONCAT_PREFIX

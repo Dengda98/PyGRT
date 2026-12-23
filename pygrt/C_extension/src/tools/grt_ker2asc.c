@@ -3,9 +3,7 @@
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2025-03-27
  * 
- *    一个简单的小程序，将波数积分过程中输出的二进制过程文件转为方便可读的文本文件，
- *    这可以作为临时查看，但更推荐使用Python读取
- * 
+ * 将二进制核函数文件转为文本，输出到标准输出
  */
 
 #include "grt.h"
@@ -27,12 +25,12 @@ static void free_Ctrl(GRT_MODULE_CTRL *Ctrl){
 static void print_help(){
 printf("\n"
 "[grt ker2asc] %s\n\n", GRT_VERSION);printf(
-"    Convert a binary stats file generated during wavenumber integration\n"
-"    into an ASCII file, write to standard output.\n"
+"    Convert a binary kernel file to ASCII on standard output.\n"
+"    The first column is wavenumber (K files) or phase velocity (C files).\n"
 "\n\n"
 "Usage:\n"
 "----------------------------------------------------------------\n"
-"    grt ker2asc <statsfile>\n"
+"    grt ker2asc <kernelfile>\n"
 "\n\n\n"
 );
 }
@@ -53,44 +51,6 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
 }
 
 
-/**
- * 处理传统离散波数积分以及Filon积分的过程文件
- * 
- * @param     fp       文件指针
- */
-static void print_K(FILE *fp, const char *col0_name){
-    // 打印标题
-    grt_extract_stats(NULL, stdout, col0_name);
-    fprintf(stdout, "\n");
-    
-    // 读取数据    
-    while (true) {
-        if(0 != grt_extract_stats(fp, stdout, col0_name))  break;
-
-        fprintf(stdout, "\n");
-    }
-}
-
-/**
- * 处理峰谷平均法的过程文件
- * 
- * @param     fp       文件指针
- */
-static void print_PTAM(FILE *fp){
-    // 打印标题
-    grt_extract_stats_ptam(NULL, stdout);
-    fprintf(stdout, "\n");
-    
-    // 读取数据    
-    while (true) {
-        if(0 != grt_extract_stats_ptam(fp, stdout))  break;
-
-        fprintf(stdout, "\n");
-    }
-
-}
-
-
 /** 子模块主函数 */
 int ker2asc_main(int argc, char **argv){
     GRT_MODULE_CTRL *Ctrl = GRT_SAFE_CALLOC(1, sizeof(*Ctrl));
@@ -102,20 +62,18 @@ int ker2asc_main(int argc, char **argv){
     // 检查文件名是否存在
     GRTCheckFileExist(Ctrl->s_filepath);
 
-    // 打开stats
+    // 文件名首字母决定首列的采样坐标
+    const char *basename = grt_get_basename(Ctrl->s_filepath);
+    if(basename[0] != 'K' && basename[0] != 'C'){
+        GRTRaiseError("Unsupported kernel file \"%s\". Expected a filename starting with K or C.", Ctrl->s_filepath);
+    }
+    const char *col0_name = (basename[0] == 'K') ? "k" : "c";
     FILE *fp = GRTCheckOpenFile(Ctrl->s_filepath, "rb");
 
-    // 根据文件名确定函数
-    const char *basename = grt_get_basename(Ctrl->s_filepath);
-    if(strncmp(basename, "PTAM", 4) == 0) {
-        print_PTAM(fp);
-    } else if(strncmp(basename, "K", 1) == 0 || strncmp(basename, "mK", 2) == 0) {
-        print_K(fp, "k");
-    } else if(strncmp(basename, "C", 1) == 0) {
-        print_K(fp, "c");
-    } else {
-        // 文件名不符合要求
-        GRTRaiseError("Unsupported File \"%s\".\n", Ctrl->s_filepath);
+    grt_extract_stats(NULL, stdout, col0_name);
+    fputc('\n', stdout);
+    while(grt_extract_stats(fp, stdout, col0_name) == 0){
+        fputc('\n', stdout);
     }
 
     // 未知错误导致文件提前结束

@@ -327,7 +327,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
 /**
  * 计算自由表面位移响应矩阵
  *
- * R_EV = (D11 + D12 RU) (I - RD_RL RU)^-1 TU_RL
+ * R_EV = (D11 + D12 RU) (I - RD_RL RU)^-1 TU_RL U_inc
  *
  * 行对应 q_m 和 w_m，列对应单位振幅的 P 波和 SV 波入射
  *
@@ -357,8 +357,8 @@ static void compute_surface_REV(MODEL1D_STATE *mstat, cplx_t R_EV[2][2])
 
     // 计算自由表面到顶层向上传播波的位移转换矩阵
     cplx_t D11[2][2], D12[2][2], R_EV_surface[2][2];
-    grt_get_layer_D11(mstat, 0, D11);
-    grt_get_layer_D12(mstat, 0, D12);
+    grt_get_layer_receiver_PSV(mstat, 0, WAVE_UP, false, D11);
+    grt_get_layer_receiver_PSV(mstat, 0, WAVE_DOWN, false, D12);
     grt_cmat2x2_mul(D12, mstat->M_top.RU, R_EV_surface);
     grt_cmat2x2_add(D11, R_EV_surface, R_EV_surface);
 
@@ -369,6 +369,11 @@ static void compute_surface_REV(MODEL1D_STATE *mstat, cplx_t R_EV[2][2])
     grt_cmat2x2_inv(feedback, inv_feedback);
     grt_cmat2x2_mul(inv_feedback, M_RL.TU, upgoing);
     grt_cmat2x2_mul(R_EV_surface, upgoing, R_EV);
+
+    // 将底层上行振幅换算到单位 P 和 SV 波势入射
+    cplx_t incident[2][2];
+    grt_get_layer_incident_PSV(mstat, mstat->mod1d->n-1, incident);
+    grt_cmat2x2_mul(R_EV, incident, R_EV);
 }
 
 
@@ -494,7 +499,7 @@ static void compute_one_frequency(
     MODEL1D_STATE *mstat, cplx_t k0, GRT_RCVFN_INCIDENT incident,
     cplx_t *q_m, cplx_t *w_m, cplx_t *incident_velocity)
 {
-    grt_update_mod1d_state_k(mstat, k0);
+    grt_update_mod1d_state_k(mstat, k0, GRT_WAVE_PSV);
 
     cplx_t R_EV[2][2] = {{0}};
     compute_surface_REV(mstat, R_EV);
@@ -505,10 +510,10 @@ static void compute_one_frequency(
 
     size_t incident_layer = mstat->mod1d->n - 1;
     if(incident == GRT_RCVFN_INCIDENT_P){
-        *incident_velocity = mstat->mod1d->Va[incident_layer] * mstat->atna[incident_layer];
+        *incident_velocity = mstat->mod1d->Va[incident_layer] * mstat->layers[incident_layer].atna;
     }
     else{
-        *incident_velocity = mstat->mod1d->Vb[incident_layer] * mstat->atnb[incident_layer];
+        *incident_velocity = mstat->mod1d->Vb[incident_layer] * mstat->layers[incident_layer].atnb;
     }
 }
 

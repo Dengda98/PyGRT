@@ -22,7 +22,7 @@ for model in layered halfspace; do
     grt syn -GGRN_$model -Ds$depsrc -Dr$deprcv -R$dist -A$azimuth -S$moment -M$strike/$dip/$rake \
         -Dt/0.1/0.1/0.1 -I1 -N -Osyn_$model
 
-    grt static greenfn -M$model -D$depsrc/$deprcv -R$dist -L60 -Ostatic_greenfn_$model.nc
+    grt static greenfn -M$model -D$depsrc/$deprcv -R$dist -Ostatic_greenfn_$model.nc
     grt static syn -Gstatic_greenfn_$model.nc -S$moment -M$strike/$dip/$rake -Dr$deprcv \
         -X$north/$north/1 -Y$east/$east/1 -N -Ostatic_$model.nc
 done

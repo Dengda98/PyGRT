@@ -54,7 +54,7 @@ void grt_static_source_coef_PSV(const MODEL1D_STATE *mstat, cplxChnlGrid src_coe
         return;
     }
 
-    cplx_t delta = mstat->delta[isrc];
+    cplx_t delta = mstat->layers[isrc].delta;
     cplx_t A = 1.0 + delta;
 
     // 固体中 VF 和 HF 的 1/k 与波数积分测度 k 直接约去，k=0 时也可计算

@@ -22,8 +22,8 @@
 
 /* 定义用于提取相邻两层物性参数的宏 */
 #define MODEL_2LAYS_ATTRIB(MM, T, N) \
-    T N##1 = MM->N[iy-1];\
-    T N##2 = MM->N[iy];\
+    T N##1 = MM->layers[iy-1].N;\
+    T N##2 = MM->layers[iy].N;\
 
 
 /** 液体仅保留 P 波势，振幅取 k 乘位移势，自由面势为零，刚性面法向位移为零 */
@@ -73,7 +73,7 @@ static void __rigidBound_R_SH(cplx_t *ML)
 void grt_static_topbound_RU_PSV(MODEL1D_STATE *mstat)
 {
     MODEL1D *mod1d = mstat->mod1d;
-    cplx_t delta = mstat->delta[0];
+    cplx_t delta = mstat->layers[0].delta;
     real_t k = creal(mstat->k);
     if(mod1d->isLiquid[0] && mod1d->topbound != GRT_BOUND_HALFSPACE){
         liquid_boundary(mod1d->topbound, mstat->M_top.RU);
@@ -118,7 +118,7 @@ void grt_static_botbound_RD_PSV(MODEL1D_STATE *mstat)
 {
     MODEL1D *mod1d = mstat->mod1d;
     size_t nlay = mod1d->n;
-    cplx_t delta = mstat->delta[nlay-2];
+    cplx_t delta = mstat->layers[nlay-2].delta;
     real_t thk = mod1d->Thk[nlay-2];
     real_t k = creal(mstat->k);
     if(mod1d->isLiquid[nlay-2] && mod1d->botbound != GRT_BOUND_HALFSPACE){
@@ -206,7 +206,7 @@ void grt_static_wave2qwv_z_REV_PSV(MODEL1D_STATE *mstat)
     MODEL1D *mod1d = mstat->mod1d;
     real_t k = creal(mstat->k);
     size_t ircv = mod1d->ircv;
-    cplx_t delta1 = mstat->delta[ircv];
+    cplx_t delta1 = mstat->layers[ircv].delta;
 
     // 新推导公式
     cplx_t kd2 = 2.0*k*delta1;

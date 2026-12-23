@@ -102,35 +102,17 @@ Python 中计算动态格林函数的主函数为 :meth:`greenfn() <pygrt.pymod.
    + 剪切源：  :math:`10^{-20} \, \frac{\text{cm}}{\text{dyne} \cdot \text{cm}}`
 
 
-离散波数积分
+波数积分
 --------------
 
-格林函数频谱的计算本质转化为求以下积分: 
+格林函数频谱可表示为以下形式的积分：
 
-.. math:: 
+.. math::
 
-   P_m(\omega) = \int_0^\infty F_m(k, \omega)J_m(kr)kdk 
+   P_m(\omega) = \int_0^\infty F_m(k, \omega) J_m(kr) k\,\mathrm{d}k.
 
-其中 :math:`F_m(k,\omega)` 称为核函数，它是和介质属性相关的量，与震中距无关。
-我们可以使用离散波数积分法 (|bouchon1981|) 将上式积分转变为求和:
-
-.. math:: 
-
-   P_m(\omega) = \Delta k \sum_{j=0}^{\infty} F_m(k_j,\omega)J_m(k_j r)k_j
-
-其中 :math:`\Delta k = 2\pi/L, k_j=j\Delta k`，:math:`L` 为特征长度，要求满足:
-
-.. math:: 
-
-   \left\{
-   \begin{aligned}
-   & r < L/2   \\
-   & (L-r)^2 + z_s^2 > (\alpha T)^2  
-   \end{aligned}
-   \right.
-
-其中 :math:`\alpha` 为参考P波速度， :math:`T` 为所需计算的理论地震图的总时间长度。
-常见的保守经验值为 :math:`L=20r` ，但也应依具体情况而定 。为了避开附加源以及奇点的影响， |bouchon1981p| 在频率上添加微小虚部，具体推导过程详见 |bouchon1981p| 和 |zhang2021p| 。
+其中 :math:`k` 为水平波数，:math:`r` 为震中距，:math:`J_m` 为 :math:`m` 阶第一类 Bessel 函数。
+给定介质模型、震源类型和源台深度后，核函数 :math:`F_m(k,\omega)` 与震中距无关。
 
 
 积分形式分类
@@ -169,7 +151,8 @@ Python 中计算动态格林函数的主函数为 :meth:`greenfn() <pygrt.pymod.
    \end{aligned}
 
 
-为了方便程序实现，根据积分形式，我们对待求积分进行如下分类，其中每一阶都分为4类( :math:`p=0,1,2,3` )，除了0阶只需两类，此时 :math:`v_0=0` :
+按 Bessel 函数的阶数及其组合，可将上式中的积分分为四类 (:math:`p=0,1,2,3`)。
+当 :math:`m=0` 时，:math:`v_0=0`，只需考虑其中两类。
 
 + :math:`m=0`  [#]_
 
@@ -196,8 +179,6 @@ Python 中计算动态格林函数的主函数为 :meth:`greenfn() <pygrt.pymod.
    \end{aligned}
    \right.
 
-
-以上每个积分都形成 :math:`\int_0^\infty F_m(k, \omega)J_m(kr)kdk` 的形式，便可逐个使用离散波数积分（或Filon积分、峰谷平均法等）求解每个积分。
 
 .. [#] 感谢席超强博士 `@xichaoqiang <https://github.com/xichaoqiang>`_ 的订正。
 

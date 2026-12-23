@@ -15,7 +15,7 @@ dt = 0.01
 zeta = 0.8  
 
 # compute Green's Functions
-pymod.greenfn(depsrc=depsrc, deprcv=deprcv, dists=rs, nt=nt, dt=dt, zeta=zeta, Length=20, taper_high=0)
+pymod.greenfn(depsrc=depsrc, deprcv=deprcv, dists=rs, nt=nt, dt=dt, zeta=zeta, taper_high=0)
 # 仅一个震中距，可用通配符读回
 st_grt = read("GRN_pygrt/*/*.sac")
 

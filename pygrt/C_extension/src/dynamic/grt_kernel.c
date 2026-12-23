@@ -444,7 +444,7 @@ int kernel_main(int argc, char **argv)
         {
             real_t cc = Ctrl->C.c_phases[ic];
             real_t k = w/cc;
-            grt_stable_kernel(local_mstat, k, QWV, Ctrl->e.active, QWV_uiz);
+            GRT_DYNAMIC_KERNEL(local_mstat, k, QWV, Ctrl->e.active, QWV_uiz);
 
             // 系数
             GRT_LOOP_ChnlGrid(im, c){

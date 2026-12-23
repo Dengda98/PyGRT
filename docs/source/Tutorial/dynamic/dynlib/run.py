@@ -6,7 +6,7 @@ import pygrt
 pymod = pygrt.PyModel1D(grn="GRN", modelpath="mod3")
 pymod.greenfn(
     depsrc=np.arange(2, 6+1e-8, 1), deprcv=0.0, dists=np.arange(2, 36+1e-8, 2),
-    nt=512, dt=0.1, safilonTol=1e-3, calc_upar=True
+    nt=512, dt=0.1, calc_upar=True
 )
 # END GRN
 

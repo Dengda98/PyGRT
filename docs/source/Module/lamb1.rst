@@ -92,4 +92,4 @@ lamb1
 示例
 -------
 
-详见 :doc:`/Lamb_problem/lamb1` 。
+详见 :doc:`/Lamb_problem/lamb1/lamb1` 。

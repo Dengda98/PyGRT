@@ -13,7 +13,7 @@ dists = np.arange(0.1, 50, 1)
 
 pymod = pygrt.PyModel1D(grn="GRN", stgrn="stgrn.nc", modelpath=modname)
 
-# 零频频谱: nt=1 时只算 ω=0
+# nt=1 时只计算实频率为零的频点
 # C 反变换写 SAC 时乘了 df=1/(nt*dt)，故时域首点 * dt 即还原频域幅值
 dt = 100.0
 pymod.greenfn(depsrc=depsrc, deprcv=deprcv, dists=dists.tolist(), nt=1, dt=dt, zeta=1.0)

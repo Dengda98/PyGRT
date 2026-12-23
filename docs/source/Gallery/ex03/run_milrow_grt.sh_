@@ -11,4 +11,4 @@ dt=0.01
 modname="milrow"
 out="GRN"
 
-grt greenfn -M${modname} -O${out} -N${nt}/${dt} -D${depsrc}/${deprcv} -R${dist} -L20 -H+h0
+grt greenfn -M${modname} -O${out} -N${nt}/${dt} -D${depsrc}/${deprcv} -R${dist} -H+h0

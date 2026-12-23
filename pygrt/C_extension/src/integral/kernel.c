@@ -15,47 +15,8 @@
 #include "grt/integral/kernel.h"
 #include "grt/static/static_source.h"
 
-// 对外接口仍计算全部波型，大慢度近似内部按需单独递推
-typedef enum {
-    KERNEL_ALL,
-    KERNEL_PSV_ONLY,
-    KERNEL_SH_ONLY,
-} KERNEL_WAVES;
-
-// 全波计算沿用合并递推，单独计算时只递推所需的矩阵或标量
-typedef void (*RecursionFunc)(const RT_MATRIX *, const RT_MATRIX *, RT_MATRIX *);
-static const struct {
-    RecursionFunc RT;   ///< 层间反射透射
-    RecursionFunc RU;   ///< 上行反射
-    RecursionFunc RD;   ///< 下行反射
-} recursion[] = {
-    [KERNEL_ALL]      = {grt_recursion_RT_matrix,     grt_recursion_RU,     grt_recursion_RD},
-    [KERNEL_PSV_ONLY] = {grt_recursion_RT_matrix_PSV, grt_recursion_RU_PSV, grt_recursion_RD_PSV},
-    [KERNEL_SH_ONLY]  = {grt_recursion_RT_matrix_SH,  grt_recursion_RU_SH,  grt_recursion_RD_SH},
-};
-
 /**
- * 最终公式(5.7.12,13,26,27)简化为 (P-SV波) :
- * + 当台站在震源上方时：
- * 
- * \f[ 
- * \begin{pmatrix} q_m \\ w_m  \end{pmatrix} = \mathbf{R_1} 
- * \left[ 
- * \mathbf{R_2} \begin{pmatrix}  P_m^+ \\ SV_m^+  \end{pmatrix}
- * + \begin{pmatrix}  P_m^- \\ SV_m^- \end{pmatrix}
- * \right]
- * \f]
- * 
- * + 当台站在震源下方时：
- * 
- * \f[
- * \begin{pmatrix} q_m \\ w_m  \end{pmatrix} = \mathbf{R_1}
- * \left[
- * \begin{pmatrix} P_m^+ \\ SV_m^+ \end{pmatrix}
- * + \mathbf{R_2} \begin{pmatrix} P_m^- \\ SV_m^- \end{pmatrix}
- * \right]
- * \f]
- * 
+ * 合成接收点的 q,w，前两列为对应传播方向的振幅
  * @param[in]     ircvup        接收层是否浅于震源层
  * @param[in]     R1            P-SV波，\f$\mathbf{R_1}\f$矩阵
  * @param[in]     R2            P-SV波，\f$\mathbf{R_2}\f$矩阵
@@ -123,7 +84,7 @@ void grt_kernel_k0(MODEL1D_STATE *mstat, cplxChnlGrid QWV0, cplxChnlGrid QWV1, b
     // 含测度的动态核为 k*H(k)*S(k)，在 k=0 处的斜率只需计算 H(0)*S(0)
     memset(QWV0, 0, sizeof(cplxChnlGrid));
     grt_GRT_matrix(mstat, 0.0);
-    grt_build_QWV_for_waves(mstat, QWV1, calc_uiz, QWVz1, KERNEL_ALL, true);
+    grt_build_QWV(mstat, QWV1, calc_uiz, QWVz1, true);
 }
 
 
@@ -203,8 +164,8 @@ enum {Q, W, V, TAU_R, SIGMA_R, TAU_L};
  */
 static void add_layer(const MODEL1D_STATE *mstat, size_t i, real_t h, real_t T1[6][6])
 {
-    real_t mu = creal(mstat->mu[i]);
-    real_t lambda = creal(mstat->lambda[i]);
+    real_t mu = creal(mstat->layers[i].mu);
+    real_t lambda = creal(mstat->layers[i].lambda);
     real_t M = lambda + 2.0*mu;
 
     T1[Q][W]           -= h;
@@ -250,8 +211,8 @@ static void impedance(const MODEL1D_STATE *mstat, bool top, real_t Z[3][3])
     memset(Z, 0, 9*sizeof(real_t));
     if((top ? mod->topbound : mod->botbound) == GRT_BOUND_HALFSPACE){
         size_t i = top ? 0 : mod->n - 1;
-        real_t mu = creal(mstat->mu[i]);
-        real_t delta = creal(mstat->delta[i]);
+        real_t mu = creal(mstat->layers[i].mu);
+        real_t delta = creal(mstat->layers[i].delta);
         Z[V][V] = top ? mu : -mu;
         Z[Q][Q] = Z[W][W] = Z[V][V]*(1.0 + delta);
         Z[Q][W] = Z[W][Q] = mu*(1.0 - delta);
@@ -302,8 +263,8 @@ static void solve_top(const real_t top[3][3], const real_t bot[3][3], const real
 static void source_jump(const MODEL1D_STATE *mstat, const cplx_t D[3], const cplx_t U[3], real_t J[6])
 {
     size_t isrc = mstat->mod1d->isrc;
-    real_t mu = creal(mstat->mu[isrc]);
-    real_t delta = creal(mstat->delta[isrc]);
+    real_t mu = creal(mstat->layers[isrc].mu);
+    real_t delta = creal(mstat->layers[isrc].delta);
     real_t p = creal(D[0] + U[0]);
     real_t s = creal(D[1] + U[1]);
     real_t dp = creal(D[0] - U[0]);
@@ -425,72 +386,6 @@ void grt_static_kernel_k0(const MODEL1D_STATE *mstat, cplxChnlGrid QWV0, cplxChn
             real_t u1_bot = rigid_bot ? 0.0 : u1_top + dy1[c];
             QWV0[im][c] = y0[c];
             QWV1[im][c] = mod->ircvup ? u1_top + dr[c] : u1_bot - dr[c];
-        }
-    }
-}
-// ====================================================================================
-// ====================================================================================
-// ====================================================================================
-
-
-
-
-// ================ 动态解的大慢度近似 =====================
-void grt_stable_kernel(MODEL1D_STATE *mstat, cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz)
-{
-    const MODEL1D *model = mstat->mod1d;
-    const cplx_t omega = mstat->omega;
-    if(!grt_supports_large_p(model) || creal(k) <= 0.0 || cimag(k) != 0.0 || omega == 0.0){
-        grt_kernel(mstat, k, QWV, calc_uiz, QWV_uiz);
-        return;
-    }
-
-    // 慢度 |p| 在 p0 以下使用动态解，在 p0 到 2*p0 之间平滑过渡，之后使用大慢度近似
-    real_t p = creal(k) / cabs(omega);
-    real_t p0 = GRT_MAX(5.0 / model->minV, 60.0 / model->maxV);
-    if(p <= p0){
-        grt_kernel(mstat, k, QWV, calc_uiz, QWV_uiz);
-        return;
-    }
-
-    // 固定目标频率的复模量，仅对 P-SV 计算辅助频率下的动态解和静态解
-    cplxChnlGrid aux, aux_z, stat, stat_z;
-    real_t ratio = p0 / p;
-    mstat->omega = omega / ratio;
-    grt_kernel_for_waves(mstat, k, aux, calc_uiz, aux_z, KERNEL_PSV_ONLY);
-    mstat->omega = omega;
-    grt_static_kernel_for_waves(mstat, k, stat, calc_uiz, stat_z, KERNEL_PSV_ONLY);
-
-    // SH 始终使用目标频率下的动态解，只有过渡区还需要直接计算 P-SV
-    bool transition = p < 2.0*p0;
-    KERNEL_WAVES waves = transition ? KERNEL_ALL : KERNEL_SH_ONLY;
-    grt_kernel_for_waves(mstat, k, QWV, calc_uiz, QWV_uiz, waves);
-
-    // 在 1/|p| 上做五次平滑插值，端点处一、二阶导数均为零
-    real_t w = 1.0;
-    if(transition){
-        real_t t = 2.0*(1.0 - ratio);
-        w = t*t*t*(10.0 + t*(-15.0 + 6.0*t));
-    }
-
-    // 物理核 G = (1-r)*G_static + r*G(omega0)，r = (omega/omega0)^2
-    // 换回原始动态核时，静态项乘 -omega^2*s^2，辅助动态项再乘 r
-    real_t r = ratio*ratio;
-    bool liquid = model->isLiquid[model->isrc];
-    cplx_t scale = grt_static_kernel_scale(mstat);
-    for(int im = 0; im < GRT_SRC_M_NUM; ++im){
-        cplx_t a = (1.0 - r)*scale;
-        real_t b = r*r;
-        // kernel 模块还输出液体中的非爆炸源系数，这些原始核不含公共的 omega^2 因子
-        if(liquid && im != GRT_SRC_M_EX_INDEX){
-            a = 1.0 - r;
-            b = r;
-        }
-        for(int c = 0; c < 2; ++c){
-            QWV[im][c] = w*(a*stat[im][c] + b*aux[im][c]) + (1.0 - w)*QWV[im][c];
-            if(calc_uiz){
-                QWV_uiz[im][c] = w*(a*stat_z[im][c] + b*aux_z[im][c]) + (1.0 - w)*QWV_uiz[im][c];
-            }
         }
     }
 }

@@ -2,64 +2,49 @@
  * @file   grt_static_greenfn.c
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2025-02-18
- * 
+ *
  *    计算静态位移
- * 
+ *
  */
 
 #include "grt.h"
 
 // 一些变量的非零默认值
-#define GRT_GREENFN_K_K0         50.0
-
+#define GRT_GREENFN_A_TOL        5e-4   ///< 自适应波数采样容差
+#define GRT_GREENFN_K_K0         50.0   ///< 零频积分上限系数
 
 /** 该子模块的参数控制结构体 */
 typedef struct {
     /** 输入模型 */
     struct {
         bool active;
-        char *s_modelpath;        ///< 模型路径
+        char *s_modelpath;          ///< 模型路径
     } M;
     /** 震源和接收器深度：-Dsrc/rcv 或 -Ds/-Dr */
     struct {
-        bool active;       ///< 旧式 -D<depsrc>/<deprcv>
-        bool s_active;     ///< -Ds
-        bool r_active;     ///< -Dr
-        size_t ndepsrc;
-        real_t *depsrcs;
-        size_t ndeprcv;
-        real_t *deprcvs;
+        bool active;
+        bool s_active;              ///< 是否指定 -Ds
+        bool r_active;              ///< 是否指定 -Dr
+        size_t ndepsrc;             ///< 震源深度个数
+        real_t *depsrcs;            ///< 震源深度数组
+        size_t ndeprcv;             ///< 接收深度个数
+        real_t *deprcvs;            ///< 接收深度数组
     } D;
     /** 顶层和底层的边界条件 */
     struct {
         bool active;
-        GRT_BOUND_TYPE topbound;
-        GRT_BOUND_TYPE botbound;
+        GRT_BOUND_TYPE topbound;    ///< 顶层边界条件
+        GRT_BOUND_TYPE botbound;    ///< 底层边界条件
     } B;
-    /** 波数积分间隔以及方法 */
+    /** 全区间自适应积分 */
     struct {
         bool active;
-        real_t Length;
-        real_t kcut;
-        struct {
-            bool active;
-            real_t Length;
-        } FIM;
-        struct {
-            bool active;
-            real_t tol;
-        } SAFIM;
-    } L;
-    /** 波数积分收敛算法 */
-    struct {
-        bool active;
-        GRT_CONVERG_MASK mask;  ///< -C 指定的收敛方法
-    } C;
+        real_t tol;                 ///< 归一化插值残差容差
+    } A;
     /** 波数积分上限 */
     struct {
         bool active;
-        real_t k0;
-        bool use_kmax_ref;  ///< 直接使用参考上限
+        real_t k0;                  ///< 零频积分上限系数
     } K;
     /** 波数积分过程的核函数文件 */
     struct {
@@ -68,29 +53,25 @@ typedef struct {
     /** -X: north 坐标 */
     struct {
         bool active;
-        size_t nnorth;
-        real_t *norths;
+        size_t nnorth;              ///< 北向网格点数
+        real_t *norths;             ///< 北向坐标数组
     } X;
     /** -Y: east 坐标 */
     struct {
         bool active;
-        size_t neast;
-        real_t *easts;
+        size_t neast;               ///< 东向网格点数
+        real_t *easts;              ///< 东向坐标数组
     } Y;
     /** 输出 nc 文件名 */
     struct {
         bool active;
-        char *s_outgrid;
+        char *s_outgrid;            ///< 输出 NetCDF 文件路径
     } O;
     /** 是否计算空间导数 */
     struct {
         bool active;
     } e;
-
-    size_t nr;
-    real_t *rs;
 } GRT_MODULE_CTRL;
-
 
 /** 释放结构体的内存 */
 static void free_Ctrl(GRT_MODULE_CTRL *Ctrl){
@@ -110,18 +91,15 @@ static void free_Ctrl(GRT_MODULE_CTRL *Ctrl){
     // O
     GRT_SAFE_FREE_PTR(Ctrl->O.s_outgrid);
 
-    GRT_SAFE_FREE_PTR(Ctrl->rs);
-
     GRT_SAFE_FREE_PTR(Ctrl);
 }
-
 
 /**
  * 打印使用说明
  */
 static void print_help(){
 printf("\n"
-"[grt static greenfn] %s\n\n", GRT_VERSION);printf(
+"[grt static_greenfn] %s\n\n", GRT_VERSION);printf(
 "    Compute static Green's Functions and write them to one nc file. \n"
 "    The units and components are consistent with the dynamics, \n"
 "    check \"grt greenfn -h\" for details.\n"
@@ -129,12 +107,12 @@ printf("\n"
 "\n\n"
 "Usage:\n"
 "----------------------------------------------------------------\n"
-"    grt static greenfn -M<model> -O<outgrid>\n"
+"    grt static_greenfn -M<model> -O<outgrid>\n"
 "           (-D<depsrc>/<deprcv> | -Ds<source> -Dr<receiver>) \n"
 "           [-X<x1>/<x2>/<dx>] [-Y<y1>/<y2>/<dy>] \n"
-"           [-R<r1>,<r2>[,...]|<r1>/<r2>/<dr>|<file>]\n" 
-"           [-L<length>]   [-C<method>[,...]]  [-Bf|F|r|R|h|H] \n"
-"           [-K[+k<k0>][+f]] [-S]  [-e]\n"
+"           [-R<r1>,<r2>[,...]|<r1>/<r2>/<dr>|<file>]\n"
+"           [-A<tol>]  [-Bf|F|r|R|h|H] \n"
+"           [-K[+k<k0>]] [-S]  [-e]\n"
 "\n"
 "    Output is always one nc file with dims\n"
 "    [depsrc][deprcv][north][east] (even if each depth size is 1).\n"
@@ -200,34 +178,7 @@ printf("\n"
 "\n"
 "    -O<outgrid>  Filepath to output nc grid.\n"
 "\n"
-"    -L[<length>][+l<Flength>][+a<Ftol>][+o<offset>]\n"
-"                 Define the wavenumber integration interval\n"
-"                 dk=(2*PI)/(<length>*rmax) and methods. \n"
-"                 rmax is the maximum epicentral distance. \n"
-"                 For DWM:\n"
-"                 + (default) not set or set 0.0. \n"
-"                   <length> will be %.1f.\n", GRT_GREENFN_L_LENGTH); printf(
-"                 + manually set one POSITIVE <length>, e.g. -L20\n"
-"                 For FIM or SAFIM (large epicentral distance only;\n"
-"                 zero epicentral distance is not allowed):\n"
-"                 + +l<Flength> defines the dk of the FIM.\n"
-"                   FIM includes near-field terms.\n"
-"                 + +a<Ftol> defines the tolerance of the SAFIM.\n"
-"                   SAFIM includes near-field terms.\n"
-"                   you can't set both.\n"
-"                 + +o<offset> switches from DWM to Filon at <offset>/rmax.\n"
-"                   Default: %.0f.\n", GRT_GREENFN_L_OFFSET); printf(
-"\n"
-"    -C<method>[,...]   Select convergence methods (default: -Cs1,d).\n"
-"                 Semi-analytical methods\n"
-"                   s1      Local paths based on static solutions (Hisada, 1995).\n"
-"                 Numerical methods\n"
-"                   d       Direct Convergence Method (DCM).\n"
-"                   p       Peak-Trough Averaging Method (PTAM).\n"
-"                 The numerical methods d and p are mutually exclusive.\n"
-"                 Use any method alone or pair one from each group in either\n"
-"                 order, separated by a comma, e.g. -Cs1,p or -Cd,s1.\n"
-"                 Use -Cn alone to disable all methods.\n"
+"    -A<tol>      Positive tolerance for adaptive wavenumber sampling (default %g).\n", GRT_GREENFN_A_TOL); printf(
 "\n"
 "    -Bf|F|r|R|h|H\n"
 "                 Boundary condition of top layer (lowercase) and\n"
@@ -236,15 +187,15 @@ printf("\n"
 "                 r|R: Rigid boundary.\n"
 "                 h|H: Halfspace.\n"
 "\n"
-"    -K[+k<k0>][+f]\n"
-"                 Reference upper bound for wavenumber integration\n"
-"                 kmax_ref = <k0> * PI / hs, where hs = max(abs(depsrc-deprcv), %.1f).\n", GRT_MIN_DEPTH_GAP_SRC_RCV); printf(
+"    -K[+k<k0>]\n"
+"                 Set the upper limit of wavenumber integration.\n"
+"                 kmax = <k0> * PI / hs, where hs = max(abs(depsrc-deprcv), %.1f).\n", GRT_MIN_DEPTH_GAP_SRC_RCV); printf(
 "                 <k0>    Positive coefficient (default: %.1f).\n", GRT_GREENFN_K_K0); printf(
-"                 +f      Use kmax_ref directly without searching.\n"
 "\n"
-"    -S           Save original kernels in \"K\" and any modified kernels\n"
-"                 in \"mK\" in the same directory under \"stgrtstats/\".\n"
-"                 Unavailable for multiple depths or analytical solutions.\n"
+"    -S           Save kernels sampled during wavenumber integration\n"
+"                 in a file named K under stgrtstats/.\n"
+"                 With -e, save depth derivatives instead.\n"
+"                 Ignored for multiple depths.\n"
 "\n"
 "    -e           Compute the spatial derivatives, ui_z and ui_r,\n"
 "                 of displacement u. In columns, prefix \"r\" means \n"
@@ -265,22 +216,20 @@ printf("\n"
 );
 }
 
-
-/** 从命令行中读取选项，处理后记录到全局变量中 */
+/** 解析命令行参数 */
 static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
-    // 先为个别参数设置非0初始值
+    // 设置默认参数
     Ctrl->B.topbound = GRT_BOUND_FREE;
     Ctrl->B.botbound = GRT_BOUND_HALFSPACE;
 
-    Ctrl->C.mask = GRT_CONVERG_MASK_DEFAULT;
     Ctrl->K.k0 = GRT_GREENFN_K_K0;
-    Ctrl->L.kcut = GRT_GREENFN_L_OFFSET;
+    Ctrl->A.tol = GRT_GREENFN_A_TOL;
 
     int opt;
 
-    while ((opt = getopt(argc, argv, ":M:D:B:L:C:K:X:Y:R:O:Seh")) != -1) {
+    while ((opt = getopt(argc, argv, ":M:D:B:A:K:X:Y:R:O:Seh")) != -1) {
         switch (opt) {
-            // 模型路径，其中每行分别为 
+            // 模型路径，其中每行分别为
             //      厚度(km)  Vp(km/s)  Vs(km/s)  Rho(g/cm^3)  Qp   Qs
             // 互相用空格隔开即可
             case 'M':
@@ -317,7 +266,9 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
             // 顶层和底层的边界条件  -Bf|F|r|R|h|H
             case 'B':
                 Ctrl->B.active = true;
-                if(strlen(optarg) == 0 || strlen(optarg) > 2)  GRTBadOptionError(B, "");
+                if(strlen(optarg) == 0 || strlen(optarg) > 2){
+                    GRTBadOptionError(B, "");
+                }
                 for(size_t i = 0; i < strlen(optarg); ++i) {
                     switch(optarg[i]) {
                         case 'f': Ctrl->B.topbound = GRT_BOUND_FREE; break;
@@ -332,94 +283,44 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                 }
                 break;
 
-            // 波数积分间隔 -L[<length>][+l<Flength>][+a<Ftol>][+o<offset>]
-            case 'L':
-                Ctrl->L.active = true;
+            // 自适应波数采样容差 -A<tol>
+            case 'A':
+                Ctrl->A.active = true;
                 {
-                    char *string = strdup(optarg);
-                    char *token = strtok(string, "+");
-                    // 如果首先不是加号，则先读取DWM的length
-                    if(optarg[0] != '+'){
-                        if(1 != sscanf(optarg, "%lf", &Ctrl->L.Length)){
-                            GRTBadOptionError(L, "");
-                        }
-                        token = strtok(NULL, "+");
+                    char *end;
+                    Ctrl->A.tol = strtod(optarg, &end);
+                    if(*end != '\0' || !(Ctrl->A.tol > 0.0) || !isfinite(Ctrl->A.tol)){
+                        GRTBadOptionError(A, "The adaptive sampling tolerance must be positive and finite.");
                     }
+                }
+                break;
 
+            // 波数积分相关变量 -K[+k<k0>]
+            case 'K':
+                Ctrl->K.active = true;
+                {
+                    char *line = strdup(optarg);
+                    char *token = strtok(line, "+");
                     while(token != NULL){
                         switch(token[0]) {
-                            case 'l':
-                                Ctrl->L.FIM.active = true;
-                                if(1 != sscanf(token+1, "%lf", &Ctrl->L.FIM.Length)){
-                                    GRTBadOptionError(L+l, "");
+                            case 'k':
+                                if(1 != sscanf(token+1, "%lf", &Ctrl->K.k0)){
+                                    GRTBadOptionError(K+k, "");
                                 }
-                                break;
-                            
-                            case 'a':
-                                Ctrl->L.SAFIM.active = true;
-                                if(1 != sscanf(token+1, "%lf", &Ctrl->L.SAFIM.tol)){
-                                    GRTBadOptionError(L+a, "");
-                                }
-                                break;
-                            
-                            case 'o':
-                                if(1 != sscanf(token+1, "%lf", &Ctrl->L.kcut)){
-                                    GRTBadOptionError(L+o, "");
+                                if(Ctrl->K.k0 <= 0.0){
+                                    GRTBadOptionError(K, "Can't set nonpositive k0(%f).", Ctrl->K.k0);
                                 }
                                 break;
 
                             default:
-                                GRTBadOptionError(L, "-L+%s is not supported.", token);
+                                GRTBadOptionError(K, "-K+%s is not supported.", token);
                                 break;
                         }
 
                         token = strtok(NULL, "+");
                     }
 
-                    if(Ctrl->L.FIM.active && Ctrl->L.SAFIM.active){
-                        GRTBadOptionError(L, "You can't set -L+a and -L+l both.");
-                    }
-
-                    GRT_SAFE_FREE_PTR(string);
-                }
-                break;
-
-            // 波数积分收敛算法 -C<method>[,...]
-            case 'C':
-                Ctrl->C.active = true;
-                Ctrl->C.mask = grt_converg_parse(optarg);
-                break;
-
-            // 波数积分相关变量 -K[+k<k0>][+f]
-            case 'K':
-                Ctrl->K.active = true;
-                {
-                char *line = strdup(optarg);
-                char *token = strtok(line, "+");
-                while(token != NULL){
-                    switch(token[0]) {
-                        case 'k':
-                            if(1 != sscanf(token+1, "%lf", &Ctrl->K.k0)){
-                                GRTBadOptionError(K+k, "");
-                            }
-                            if(Ctrl->K.k0 <= 0.0){
-                                GRTBadOptionError(K, "Can't set nonpositive k0(%f).", Ctrl->K.k0);
-                            }
-                            break;
-
-                        case 'f':
-                            Ctrl->K.use_kmax_ref = true;
-                            break;
-
-                        default:
-                            GRTBadOptionError(K, "-K+%s is not supported.", token);
-                            break;
-                    }
-
-                    token = strtok(NULL, "+");
-                }
-
-                GRT_SAFE_FREE_PTR(line);
+                    GRT_SAFE_FREE_PTR(line);
                 }
                 break;
 
@@ -440,7 +341,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
 
                     Ctrl->X.nnorth = floor((a2 - a1) / delta + 1e-8) + 1;
                     Ctrl->X.norths = GRT_SAFE_CALLOC(Ctrl->X.nnorth, sizeof(real_t));
-                    for(size_t i=0; i<Ctrl->X.nnorth; ++i){
+                    for(size_t i = 0; i < Ctrl->X.nnorth; ++i){
                         Ctrl->X.norths[i] = a1 + delta*i;
                     }
                 }
@@ -463,7 +364,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
 
                     Ctrl->Y.neast = floor((a2 - a1) / delta + 1e-8) + 1;
                     Ctrl->Y.easts = GRT_SAFE_CALLOC(Ctrl->Y.neast, sizeof(real_t));
-                    for(size_t i=0; i<Ctrl->Y.neast; ++i){
+                    for(size_t i = 0; i < Ctrl->Y.neast; ++i){
                         Ctrl->Y.easts[i] = a1 + delta*i;
                     }
                 }
@@ -496,7 +397,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
             case 'e':
                 Ctrl->e.active = true;
                 break;
-            
+
             GRT_Common_Options_in_Switch((char)(optopt));
         }
     }
@@ -520,18 +421,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     } else if(!Ctrl->D.active && !Ctrl->D.s_active){
         GRTRaiseError("Depth option required: -D<depsrc>/<deprcv> or -Ds... -Dr...");
     }
-
-    // 设置震中距数组
-    Ctrl->nr = Ctrl->X.nnorth*Ctrl->Y.neast;
-    Ctrl->rs = GRT_SAFE_CALLOC(Ctrl->nr, sizeof(real_t));
-    for(size_t inorth=0; inorth<Ctrl->X.nnorth; ++inorth){
-        for(size_t ieast=0; ieast<Ctrl->Y.neast; ++ieast){
-            Ctrl->rs[ieast + inorth*Ctrl->Y.neast] = hypot(Ctrl->X.norths[inorth], Ctrl->Y.easts[ieast]);
-        }
-    }
-
 }
-
 
 /** 将积分结果按符号约定写入 STGRNLIB 的一层 */
 static void copy_grn_slice_with_sign(
@@ -541,7 +431,9 @@ static void copy_grn_slice_with_sign(
 {
     GRT_LOOP_ChnlGrid(im, c){
         int modr = GRT_SRC_M_ORDERS[im];
-        if(modr == 0 && GRT_ZRT_CODES[c] == 'T') continue;
+        if(modr == 0 && GRT_ZRT_CODES[c] == 'T'){
+            continue;
+        }
         int sgn0 = (GRT_ZRT_CODES[c] == 'Z') ? -1 : 1;
         for(size_t ipt = 0; ipt < nr; ++ipt){
             lib->u[is][ir][ipt][im][c] = sgn0 * grn[ipt][im][c];
@@ -553,12 +445,10 @@ static void copy_grn_slice_with_sign(
     }
 }
 
-
 /**
  * 循环计算多震源/接收深度静态格林函数并写入单个四维 nc
  *
- * Kproc 须已由 prepare_static_grn 填好深度无关字段；
- * 循环内按各 (depsrc, deprcv) 的 hs 更新局部拷贝的 k0
+ * 每对深度独立确定积分上限和尾项拟合的深度差
  */
 static void compute_stgrnlib_to_nc(
     const char *modelpath,
@@ -566,14 +456,13 @@ static void compute_stgrnlib_to_nc(
     size_t ndeprcv, const real_t *deprcvs,
     size_t nnorth,  const real_t *norths,
     size_t neast,   const real_t *easts,
-    real_t k0,
-    K_INTEG_PROCESS *Kproc,
+    real_t k0, real_t tol,
     GRT_BOUND_TYPE topbound, GRT_BOUND_TYPE botbound,
     bool calc_upar,
     const char *outpath,
     bool write_stats)
 {
-    if(modelpath == NULL || outpath == NULL || Kproc == NULL
+    if(modelpath == NULL || outpath == NULL
        || depsrcs == NULL || deprcvs == NULL || norths == NULL || easts == NULL){
         GRTRaiseError("NULL argument.");
     }
@@ -621,10 +510,8 @@ static void compute_stgrnlib_to_nc(
 
             grt_set_mod1d_boundary(mod1d, topbound, botbound);
 
-            // 拷贝模板，避免当前积分的步长和收敛方法选择影响后续深度
-            K_INTEG_PROCESS local_K = *Kproc;
             real_t hs = GRT_MAX(mod1d->depgap, GRT_MIN_DEPTH_GAP_SRC_RCV);
-            local_K.k0 = k0 * PI / hs;
+            real_t kmax = k0 * PI / hs;
 
             memset(grn, 0, nr * sizeof(*grn));
             if(calc_upar){
@@ -633,7 +520,7 @@ static void compute_stgrnlib_to_nc(
             }
 
             grt_integ_static_grn(
-                mod1d, nr, rs, &local_K,
+                mod1d, nr, rs, kmax, tol,
                 calc_upar, grn, grn_uiz, grn_uir, statsdir);
 
             lib->src_va[is] = mod1d->Va[mod1d->isrc];
@@ -663,7 +550,6 @@ static void compute_stgrnlib_to_nc(
     grt_stgrnlib_free(lib);
 }
 
-
 /** 子模块主函数 */
 int static_greenfn_main(int argc, char **argv){
     GRT_MODULE_CTRL *Ctrl = GRT_SAFE_CALLOC(1, sizeof(*Ctrl));
@@ -677,21 +563,13 @@ int static_greenfn_main(int argc, char **argv){
         write_stats = false;
     }
 
-    // 网格上的震中距不一定有序
-    real_t rmin = Ctrl->rs[grt_findMin_real_t(Ctrl->rs, Ctrl->nr)];
-    real_t rmax = Ctrl->rs[grt_findMax_real_t(Ctrl->rs, Ctrl->nr)];
-    real_t Length = (Ctrl->L.Length == 0.0) ? GRT_GREENFN_L_LENGTH : Ctrl->L.Length;
-    K_INTEG_PROCESS KPROC;
-    grt_KPROC_init(&KPROC, rmin, rmax, Length, Ctrl->L.FIM.Length, Ctrl->L.SAFIM.tol, Ctrl->L.kcut, Ctrl->K.use_kmax_ref, Ctrl->C.mask);
-
     compute_stgrnlib_to_nc(
         Ctrl->M.s_modelpath,
         Ctrl->D.ndepsrc, Ctrl->D.depsrcs,
         Ctrl->D.ndeprcv, Ctrl->D.deprcvs,
         Ctrl->X.nnorth, Ctrl->X.norths,
         Ctrl->Y.neast, Ctrl->Y.easts,
-        Ctrl->K.k0,
-        &KPROC,
+        Ctrl->K.k0, Ctrl->A.tol,
         Ctrl->B.topbound, Ctrl->B.botbound,
         Ctrl->e.active,
         Ctrl->O.s_outgrid,

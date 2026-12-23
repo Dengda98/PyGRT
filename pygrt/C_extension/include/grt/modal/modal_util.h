@@ -13,6 +13,23 @@
 #include "grt/common/const.h"
 #include "grt/modal/modal_def.h"
 
+/**
+ * 计算面波合成分母 D = 4*c*U*I1
+ * @param[in]  wtype    波型
+ * @param[in]  k        本征波数
+ * @param[in]  egyint   单个模态的能量积分
+ * @return     面波合成分母
+ */
+cplx_t grt_modal_denominator(DISPER_TYPE wtype, real_t k, const cplx_t *egyint);
+
+/**
+ * 计算单个模态的群速度，按面波合成分母统一归一化本征函数和能量积分
+ * @param[in,out]  result   本征函数及能量积分结果
+ * @param[in]      iw       频率索引
+ * @param[in]      ic       当前频率下的模态索引
+ */
+void grt_normalize_eigenfn(EIGENFN_INFO *result, size_t iw, size_t ic);
+
 
 /** 
  * 输出相速度频散结果

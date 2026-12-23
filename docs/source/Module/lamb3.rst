@@ -114,4 +114,4 @@ lamb3
 示例
 -------
 
-详见 :doc:`/Lamb_problem/lamb3` 。
+详见 :doc:`/Lamb_problem/lamb3/lamb3` 。

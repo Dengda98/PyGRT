@@ -25,6 +25,18 @@
  */
 void grt_build_eigenv_iref(MODEL1D_STATE *mstat, DISPER_TYPE wtype, real_t rtol, EIGENV *eigv);
 
+/**
+ * 以 iref 层为参考层定义久期函数时，相速度搜索的一个比较合适的起始位置
+ *
+ * @param[in]     mstat        模型结构体指针
+ * @param[in]     iref         当前层位
+ * @param[in]     wtype        频散类型
+ * @return        相速度搜索起始点
+ */
+real_t grt_secular_function_cbegin(const MODEL1D_STATE *mstat, const size_t iref, DISPER_TYPE wtype);
+
+
+#ifdef WITH_BAK
 /** 
  * 计算所有层位的两个 P-SV 广义矩阵： RD_RL, RU_FR 
  * 
@@ -35,11 +47,11 @@ void grt_build_eigenv_iref(MODEL1D_STATE *mstat, DISPER_TYPE wtype, real_t rtol,
  */
 void grt_GRT_matrix_allLayer_Rayl(MODEL1D_STATE *mstat, const cplx_t k, RT_MATRIX *Mall_RL, RT_MATRIX *Mall_FR);
 
-/** 计算所有层位的两个  P-SV 广义矩阵： RD_RL, RU_FR  */
+/** 计算所有层位的两个 SH 广义反射系数 RDL_RL, RUL_FR  */
 void grt_GRT_matrix_allLayer_Love(MODEL1D_STATE *mstat, const cplx_t k, RT_MATRIX *Mall_RL, RT_MATRIX *Mall_FR);
 
 /** 
- * 计算指定层位 iref 处的两个 SH 广义矩阵(标量)： RDL_RL, RUL_FR 
+ * 计算指定层位 iref 处的两个 P-SV 广义反射矩阵 RD_RL, RU_FR
  * 
  * @param[in]      mstat        模型结构体指针
  * @param[in]      k            复数本征波数
@@ -50,49 +62,61 @@ void grt_GRT_matrix_Rayl(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref
 /** 计算所有层位的两个 SH 广义矩阵(标量)： RDL_RL, RUL_FR   */
 void grt_GRT_matrix_Love(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref);
 
-
-
-/**
- * 以 iref 层为参考层定义久期函数时，相速度搜索的一个比较合适的起始位置
- * 
- * @param[in]     mstat        模型结构体指针
- * @param[in]     iref         当前层位
- * @param[in]     wtype        频散类型
- * @return        相速度搜索起始点
- */
-real_t grt_secular_function_cbegin(const MODEL1D_STATE *mstat, const size_t iref, DISPER_TYPE wtype);
-
-
 /**
  * 计算 Rayleigh 波的久期函数
  * 
- * @param[in]      mstat        模型结构体指针
- * @param[in]      cphase       本征相速度
- * @param[in]      iref         当前层位
- * @param[out]     psec         久期函数值
- * @param[out]     ppot         对应z+处垂直波函数，不需要则设置为NULL
- * @param[out]     ppotUp       参考层上侧的垂直波函数，有限底界面参考层时改存本层底面波函数，不需要则设置为 NULL
+ * @param[in]      mstat          模型结构体指针
+ * @param[in]      cphase         本征相速度
+ * @param[in]      iref           当前层位
+ * @param[out]     psec           久期函数值
+ * @param[out]     wave           参考面下侧的波场振幅，不需要则设置为 NULL
+ * @param[out]     other          参考层上侧的波场振幅，有限底界面参考层时改存本层底面振幅，不需要则设置为 NULL
  */
-void grt_secular_function_potential_Rayl(
-    MODEL1D_STATE *mstat, const real_t cphase, const size_t iref, cplx_t *psec, cplx_t ppot[GRT_RAYL_DIM], cplx_t ppotUp[GRT_RAYL_DIM]);
+void grt_secular_state_Rayl(
+    MODEL1D_STATE *mstat, const real_t cphase, const size_t iref, cplx_t *psec, cplx_t wave[GRT_RAYL_DIM], cplx_t other[GRT_RAYL_DIM]);
 
 /**
  * 计算 Love 波的久期函数
  * 
- * @param[in]      mstat        模型结构体指针
- * @param[in]      cphase       本征相速度
- * @param[in]      iref         当前层位
- * @param[out]     psec         久期函数值
- * @param[out]     ppot         对应垂直波函数，不需要则设置为NULL
+ * @param[in]      mstat          模型结构体指针
+ * @param[in]      cphase         本征相速度
+ * @param[in]      iref           当前层位
+ * @param[out]     psec           久期函数值
+ * @param[out]     wave           对应波场振幅，不需要则设置为NULL
  */
-void grt_secular_function_potential_Love(
-    MODEL1D_STATE *mstat, real_t cphase, const size_t iref, cplx_t *psec, cplx_t ppot[GRT_LOVE_DIM]);
+void grt_secular_state_Love(
+    MODEL1D_STATE *mstat, real_t cphase, const size_t iref, cplx_t *psec, cplx_t wave[GRT_LOVE_DIM]);
 
-/** 合并 secular_function_potential_Rayl(Love) */
-void grt_secular_function_potential(
-    MODEL1D_STATE *mstat, real_t cphase, const size_t iref, const DISPER_TYPE wtype, cplx_t *psec, cplx_t *ppot, cplx_t *ppotUp);
+/** 合并 secular_state_Rayl(Love) */
+void grt_secular_state(
+    MODEL1D_STATE *mstat, real_t cphase, const size_t iref, const DISPER_TYPE wtype, cplx_t *psec, cplx_t *wave, cplx_t *other);
+#else
+/** 单个模态的回代信息，按模型的物理层编号存放 */
+typedef struct {
+    RT_MATRIX *layers;       ///< 各层的反射、有效透射和时延，单独求久期函数时为空
+    bool mixed;              ///< Rayleigh 波参考面为固液界面
+    bool bottom_reference;   ///< Rayleigh 波在最后一个有限层底面匹配
+    size_t first;            ///< Love 波连续固体区段的起始层
+    size_t end;              ///< Love 波连续固体区段的右开端点
+    bool constant;           ///< Love 波常位移模态
+} MODAL_PATH;
 
-/** 只求久期函数值，即在 secular_function_potential 中设置 ppot=NULL, ppotUp=NULL */
+/**
+ * 计算久期函数，可同时恢复参考面振幅并保存回代所需的矩阵
+ * @param[in,out]  mstat    模型状态
+ * @param[in]      cphase   相速度
+ * @param[in]      iref     参考层
+ * @param[in]      wtype    面波类型
+ * @param[out]     psec     久期函数值
+ * @param[out]     wave     参考面下侧振幅，可为空
+ * @param[out]     other    固液参考面上侧或有限层底面振幅，可为空
+ * @param[in,out]  path     回代信息，layers 由调用方提供 n 行空间，仅求久期函数时传 NULL
+ */
+void grt_secular_state(MODEL1D_STATE *mstat, real_t cphase, size_t iref, DISPER_TYPE wtype,
+                       cplx_t *psec, cplx_t *wave, cplx_t *other, MODAL_PATH *path);
+#endif
+
+/** 只求久期函数值，即在 secular_state 中设置 wave=NULL, other=NULL */
 void grt_secular_function(
     MODEL1D_STATE *mstat, real_t cphase, const size_t iref, const DISPER_TYPE wtype, cplx_t *psec);
 

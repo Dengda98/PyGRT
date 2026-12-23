@@ -32,18 +32,6 @@
     X(Qbinv, real_t)\
     X(isLiquid, bool)
 
-#define __MODEL1D_STATE_FOR_EACH_ARRAY \
-    X(mu, cplx_t)\
-    X(lambda, cplx_t)\
-    X(delta, cplx_t)\
-    X(atna, cplx_t)\
-    X(atnb, cplx_t)\
-    X(eta, cplx_t)\
-    X(etb, cplx_t)\
-    X(sa2, cplx_t)\
-    X(sb2, cplx_t)\
-
-
 static cplx_t select_vertical_root(const cplx_t omega, const cplx_t root)
 {
     // 选择使垂向传播因子不增长的根
@@ -479,35 +467,21 @@ void grt_set_mod1d_boundary(MODEL1D *mod1d, GRT_BOUND_TYPE topbound, GRT_BOUND_T
 MODEL1D_STATE * grt_init_mod1d_state(MODEL1D *mod1d)
 {
     MODEL1D_STATE *mstat = GRT_SAFE_CALLOC(1, sizeof(MODEL1D_STATE));
-    size_t n = mod1d->n;
     mstat->mod1d = mod1d;
-
-    #define X(P, T)  mstat->P = GRT_SAFE_CALLOC(n, sizeof(T));
-        __MODEL1D_STATE_FOR_EACH_ARRAY
-    #undef X
-
+    mstat->layers = GRT_SAFE_CALLOC(mod1d->n, sizeof(*mstat->layers));
     return mstat;
 }
 
 
 MODEL1D_STATE * grt_copy_mod1d_state(const MODEL1D_STATE *mstat1)
 {
-    MODEL1D_STATE *mstat2 = GRT_SAFE_CALLOC(1, sizeof(MODEL1D_STATE));
-
-    // 先直接赋值，实现浅拷贝
+    MODEL1D_STATE *mstat2 = GRT_SAFE_MALLOC(sizeof(*mstat2));
     *mstat2 = *mstat1;
 
-    // 对指针部分再重新申请内存并赋值，实现深拷贝
-    size_t n = mstat1->mod1d->n;
-    #define X(P, T)  \
-        mstat2->P = GRT_SAFE_CALLOC(n, sizeof(T));\
-        memcpy(mstat2->P, mstat1->P, sizeof(T)*n);\
-
-        __MODEL1D_STATE_FOR_EACH_ARRAY
-    #undef X
-
-    // 注意！这里没有对 mstat1->mod1d 进行深拷贝，因为始终视作其中为常量，不做变动
-
+    // 原始模型只读共享，逐层状态由各线程独立更新
+    size_t bytes = mstat1->mod1d->n*sizeof(*mstat1->layers);
+    mstat2->layers = GRT_SAFE_MALLOC(bytes);
+    memcpy(mstat2->layers, mstat1->layers, bytes);
     return mstat2;
 }
 
@@ -515,6 +489,7 @@ MODEL1D_STATE * grt_copy_mod1d_state(const MODEL1D_STATE *mstat1)
 void grt_update_mod1d_state_omega(MODEL1D_STATE *mstat, const cplx_t omega, const bool isElastic)
 {
     mstat->omega = omega;
+    cplx_t omega2 = omega*omega;
 
     MODEL1D *mod1d = mstat->mod1d;
     for(size_t i = 0; i < mod1d->n; ++i){
@@ -527,60 +502,85 @@ void grt_update_mod1d_state_omega(MODEL1D_STATE *mstat, const cplx_t omega, cons
                 atnb = grt_attenuation_law(mod1d->Qbinv[i], mod1d->omgref, omega);
             }
         }
-        mstat->atna[i] = atna;
-        mstat->atnb[i] = atnb;
-        
-        // 介质慢度只与频率相关，供所有水平波数复用
+        MODEL1D_LAYER_STATE *lay = &mstat->layers[i];
         cplx_t va2 = GRT_SQUARE(mod1d->Va[i]*atna);
         cplx_t vb2 = GRT_SQUARE(mod1d->Vb[i]*atnb);
-        mstat->sa2[i] = 1.0 / va2;
-        mstat->sb2[i] = mod1d->isLiquid[i] ? 0.0 : 1.0 / vb2;
-        mstat->mu[i] = vb2 * mod1d->Rho[i];
-        mstat->lambda[i] = va2 * mod1d->Rho[i] - 2*mstat->mu[i];
-        mstat->delta[i] = (mstat->lambda[i] + mstat->mu[i]) / (mstat->lambda[i] + 3.0*mstat->mu[i]);
+        lay->atna = atna;
+        lay->atnb = atnb;
+        lay->mu = vb2*mod1d->Rho[i];
+        lay->lambda = va2*mod1d->Rho[i] - 2.0*lay->mu;
+        lay->delta = (lay->lambda + lay->mu)/(lay->lambda + 3.0*lay->mu);
+        lay->sa2 = 1.0/va2;
+        lay->sb2 = mod1d->isLiquid[i] ? 0.0 : 1.0/vb2;
+        lay->ka2 = omega2*lay->sa2;
+        lay->kb2 = omega2*lay->sb2;
+        lay->pressure = mod1d->isLiquid[i] ? -mod1d->Rho[i]*omega2 : 0.0;
     }
 }
 
 
-void grt_update_mod1d_state_k(MODEL1D_STATE *mstat, const cplx_t k)
+/** 固体 P-SV 单向阻抗，近重根时避免直接计算 a-b 和 k^2-a*b */
+static void update_solid_impedance(MODEL1D_LAYER_STATE *lay, cplx_t k)
 {
-    MODEL1D *mod1d = mstat->mod1d;
-    mstat->k = k;
-    if(mstat->omega == 0.0){
+    lay->d = (lay->kb2 == lay->ka2) ? 0.0 : (lay->kb2 - lay->ka2)/(lay->a + lay->b);
+    lay->D = 0.5*(lay->ka2 + lay->kb2 + lay->d*lay->d);
+    cplx_t factor = lay->mu/lay->D;
+    lay->za = factor*lay->a*lay->kb2;
+    lay->zb = factor*lay->b*lay->kb2;
+
+    // P 临界点附近改写 ka2+d^2，保留 lambda=0 时的一阶项
+    cplx_t cross = lay->ka2 + lay->d*lay->d;
+    if(cabs(lay->a) < 0.5*cabs(lay->b)){
+        cross = 2.0*lay->ka2 - lay->kb2 + 2.0*lay->a*lay->d;
+    }
+    lay->zc = factor*k*cross;
+}
+
+
+void grt_update_mod1d_state_k(MODEL1D_STATE *mstat, cplx_t k, GRT_WAVE_TYPE waves)
+{
+    const MODEL1D *mod1d = mstat->mod1d;
+    cplx_t omega = mstat->omega;
+    if(omega == 0.0){
         GRTRaiseError("Computing horizontal slowness requires a nonzero angular frequency.");
     }
-    mstat->c_phase = (k == 0.0) ? 0.0 : mstat->omega / k;
-    mstat->p = k / mstat->omega;
-    mstat->p2 = mstat->p * mstat->p;
+    mstat->k = k;
+    mstat->c_phase = (k == 0.0) ? 0.0 : omega/k;
+    mstat->p = k/omega;
+    mstat->p2 = mstat->p*mstat->p;
 
-    // 垂向传播因子分别为 exp(-omega*eta*h) 和 exp(-omega*etb*h)，复频率下按整个乘积选根
     for(size_t i = 0; i < mod1d->n; ++i){
-        if(mod1d->srcrcv_isInserted && ((i == mod1d->isrc) || (i == mod1d->ircv))){
-            mstat->eta[i] = mstat->eta[i-1];
-            mstat->etb[i] = mstat->etb[i-1];
+        MODEL1D_LAYER_STATE *lay = &mstat->layers[i];
+        if(mod1d->srcrcv_isInserted && (i == mod1d->isrc || i == mod1d->ircv)){
+            *lay = mstat->layers[i-1];
             continue;
         }
-        mstat->eta[i] = select_vertical_root(mstat->omega, sqrt(mstat->p2 - mstat->sa2[i]));
+
+        // 复频率下按 omega 与垂向慢度的乘积选根，确保传播因子不增长
         if(mod1d->isLiquid[i]){
-            mstat->etb[i] = mstat->p;
+            lay->etb = mstat->p;
         } else {
-            mstat->etb[i] = select_vertical_root(mstat->omega, sqrt(mstat->p2 - mstat->sb2[i]));
+            lay->etb = select_vertical_root(omega, sqrt(mstat->p2 - lay->sb2));
+            lay->b = omega*lay->etb;
+        }
+        if(waves == GRT_WAVE_SH){
+            continue;
+        }
+        lay->eta = select_vertical_root(omega, sqrt(mstat->p2 - lay->sa2));
+        lay->a = omega*lay->eta;
+        if(!mod1d->isLiquid[i]){
+            update_solid_impedance(lay, k);
         }
     }
 }
+
 
 void grt_free_mod1d_state(MODEL1D_STATE *mstat)
 {
-    #define X(P, T)  GRT_SAFE_FREE_PTR(mstat->P);
-        __MODEL1D_STATE_FOR_EACH_ARRAY
-    #undef X
-
+    GRT_SAFE_FREE_PTR(mstat->layers);
     GRT_SAFE_FREE_PTR(mstat);
 }
 
-
-// =====================================================================================================================
-// =====================================================================================================================
 
 void grt_print_mod1d(const MODEL1D *mod1d)
 {

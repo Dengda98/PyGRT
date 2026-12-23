@@ -4,17 +4,19 @@
 核函数 :math:`f-v` 谱图 
 =========================
 
-在 :doc:`/Advanced/integ_converg/integ_converg` 部分介绍了程序可以导出积分过程中不同频率的核函数值，
-这使得我们可以绘制核函数的 :math:`f-v` 谱图 [#]_ ，以观察其中的频散特征 。
+.. admonition:: 本页文档示例下载
+    :class: tip
 
-在本页文档的旧版本中（ :doc:`/Advanced/kernel_old/kernel` ），我们使用了格林函数计算过程中导出的核函数文件，
-其中每个采样点是在波数上等距采样，需要经过插值才能转到相速度，且定义不同频率、不同相速度的采样点不方便。
+    :download:`kernel.tar.gz` |
+    解压后进入示例目录，运行 ``bash run.sh`` 即可复现本页示例。
 
-为了更方便地导出核函数文件，自 0.14.0 版本起，程序新增了 :doc:`/Module/kernel` 模块。
+将不同频率、不同相速度下的核函数值绘制为 :math:`f-v` 谱图 [#]_ ，可以观察其中的频散特征。
+:doc:`/Module/kernel` 模块可直接指定频率和相速度的采样范围及间隔，
+省去从波数插值到相速度的步骤。
 
 以薄层模型为例，
 
-.. literalinclude:: run/mod1
+.. literalinclude:: mod1
     :language: text 
 
 .. [#] 感谢席超强博士 `@xichaoqiang <https://github.com/xichaoqiang>`_ 的建议。
@@ -25,20 +27,18 @@
 
 使用 :command:`grt` 程序调用 :doc:`/Module/kernel` 模块计算核函数，
 
-.. literalinclude:: run/run.sh
+.. literalinclude:: run.sh
     :language: bash 
     :start-after: BEGIN KERNEL
     :end-before: END KERNEL
 
-得到的每个频率的核函数文件名开头为 ``C`` ，表示采样位置直接记录的相速度，
-且 :doc:`/Advanced/integ_converg/integ_converg` 介绍的核函数文件的读取方法依然适用，
-只是对应波数的列会改为等距的相速度，列名用 “c” 表示。
+每个频率对应一个以 **C** 开头的文件，第一列 **c** 为相速度。
+可用 :func:`pygrt.io.read_kernels_freqs` 一次读取多个频率的结果。
 
-.. note:: 
+.. note::
 
-    :doc:`/Module/kernel` 模块保存的核函数是理论核函数值，
-    这与 :doc:`/Advanced/integ_converg/integ_converg` 中介绍的在计算格林函数过程中保存的核函数有幅值差异。
-
+    :doc:`/Module/kernel` 模块输出理论核函数值，
+    与 :doc:`/Module/greenfn` 模块使用 **-S** 保存的积分中间结果在幅值上有差异。
 
 .. note::
 
@@ -46,27 +46,19 @@
 
 
 
-绘制核函数 :math:`f-v` 谱图
-----------------------------------
-以下将使用 Python 进行图件绘制。
-
-.. literalinclude:: run/run.py
-    :language: python
-    :start-after: BEGIN plot
-    :end-before: END plot
-
+频散特征
 ----------------------------------
 
 + **虚部**
 
-.. figure:: run/imag.svg
+.. figure:: imag.svg
     :align: center
 
 ----------------------------------
 
 + **实部**
 
-.. figure:: run/real.svg
+.. figure:: real.svg
     :align: center
 
 

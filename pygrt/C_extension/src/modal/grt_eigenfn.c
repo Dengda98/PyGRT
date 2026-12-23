@@ -53,8 +53,6 @@ typedef struct {
         size_t nz;
     } W;
 
-    bool calc_egyint;   ///< 是否需要计算能量积分
-
 } GRT_MODULE_CTRL;
 
 
@@ -409,9 +407,6 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
         GRTBadOptionError(K, "+s requires +u<path>.");
     }
 
-    // 是否需要计算能量积分
-    Ctrl->calc_egyint = Ctrl->U.active || Ctrl->K.active;
-
     // -N 的默认项，仅处理基阶
     if( ! Ctrl->N.active ){
         Ctrl->N.nmode = 1;
@@ -444,7 +439,6 @@ int eigenfn_main(int argc, char **argv){
     // 命令行只映射输出和采样选项，计算与内存管理统一交给公共接口
     EIGENFN_OPTIONS options = {
         .eigenfunctions     = Ctrl->W.active,
-        .energy             = Ctrl->calc_egyint,
         .phase_kernel       = Ctrl->K.s_cpar_filepath != NULL,
         .group_kernel       = Ctrl->K.s_upar_filepath != NULL,
         .group_kernel_shift = Ctrl->K.freq_shift,
