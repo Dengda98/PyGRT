@@ -327,15 +327,11 @@ K_INTEG *grt_adaptive_integ(
         }
     }
 
-    FILE *fp_raw = NULL, *fp_remainder = NULL;
+    FILE *fp_raw = NULL;
     if(statsdir != NULL){
         char *name = NULL;
         GRT_SAFE_ASPRINTF(&name, "%s/K%s", statsdir, suffix);
         fp_raw = GRTCheckOpenFile(name, "wb");
-        if(same_depth){
-            GRT_SAFE_ASPRINTF(&name, "%s/mK%s", statsdir, suffix);
-            fp_remainder = GRTCheckOpenFile(name, "wb");
-        }
         GRT_SAFE_FREE_PTR(name);
     }
 
@@ -405,9 +401,6 @@ K_INTEG *grt_adaptive_integ(
             if(same_depth){
                 for(int j = 0; j <= 8; ++j){
                     grt_dcm_subtract_cutoff(cutoff, &s[j], calc_upar);
-                    if(j > 0 && fp_remainder != NULL){
-                        grt_write_stats(fp_remainder, s[j].k, calc_upar ? s[j].QWVz : s[j].QWV);
-                    }
                 }
             }
 
@@ -429,19 +422,11 @@ K_INTEG *grt_adaptive_integ(
         if(fp_raw != NULL){
             grt_write_stats(fp_raw, tail[i].k, calc_upar ? tail[i].QWVz : tail[i].QWV);
         }
-        if(fp_remainder != NULL){
-            GRT_KERNEL_SAMPLE remainder = tail[i];
-            grt_dcm_subtract_cutoff(cutoff, &remainder, calc_upar);
-            grt_write_stats(fp_remainder, remainder.k, calc_upar ? remainder.QWVz : remainder.QWV);
-        }
     }
     grt_dcm_correct_tail(nr, rs, same_depth ? 0.0 : mod->depgap, tail, K);
 
     if(fp_raw != NULL){
         fclose(fp_raw);
-    }
-    if(fp_remainder != NULL){
-        fclose(fp_remainder);
     }
     return K;
 }

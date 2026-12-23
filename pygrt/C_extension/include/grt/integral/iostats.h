@@ -3,7 +3,7 @@
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2024-07-24
  * 
- * 对积分过程中的核函数和积分值进行记录                  
+ * 读写按波数或相速度采样的核函数
  */
 
 #pragma once 
@@ -50,14 +50,3 @@ void grt_write_stats_at(FILE *f0, real_t x, real_t k, const cplxChnlGrid QWV);
  * @return   0表示读取成功，-1表示读取结果/失败
  */
 int grt_extract_stats(FILE *bf0, FILE *af0, const char *col0_name);
-
-/**
- * 从二进制峰谷位置文件读出一个数据块，写入到文本文件中
- * 
- * @param[in,out]     bf0    二进制文件指针，如果为NULL则打印标题
- * @param[out]        af0    文本文件指针
- * 
- * @return   0表示读取成功，-1表示读取结果/失败
- */
-int grt_extract_stats_ptam(FILE *bf0, FILE *af0);
-

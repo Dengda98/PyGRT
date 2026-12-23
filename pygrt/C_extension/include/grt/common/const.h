@@ -66,7 +66,7 @@ typedef double complex cplx_t;
 
 #define GRT_STRING_FMT "%18s"  ///< 字符串输出格式
 #define GRT_REAL_FMT "%18.8e"  ///< 浮点数输出格式
-#define GRT_CMPLX_FMT "%18.8e%16.8e"   ///< 复数输出格式
+#define GRT_CMPLX_FMT "%17.8e %16.8e"  ///< 三位指数时也保留实部与虚部之间的空格
 #define GRT_STR_CMPLX_FMT "%34s"    ///< 与复数格式同长度的字符串输出格式
 #define GRT_STRING_LONG_FMT "%25s"  ///< 字符串输出格式（更长）
 #define GRT_REAL_LONG_FMT "%25.16e"  ///< 浮点数输出格式（更长）

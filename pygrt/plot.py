@@ -17,270 +17,42 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
-from scipy.special import jv
 
-from .io import _SRC_M_NAME_ABBR, _SRC_M_ORDERS, read_sCoulomb_faults
+from .io import read_sCoulomb_faults
 
 
 PathLike = Union[str, os.PathLike]
 
 
-def _get_stats_Fname(statsdata:np.ndarray, karr:np.ndarray, dist:float, srctype:str, ptype:str):
-    # 根据ptype获得对应的核函数
-    krarr = karr*dist
+def plot_statsdata(statsdata: np.ndarray, kernel: str, *, part: str = "real", ax: Optional[Axes] = None):
+    """
+    Plot a kernel as discrete points at all recorded wavenumbers or phase velocities.
 
-    # 从数组中找到震源名称的索引
-    try:
-        _idx = _SRC_M_NAME_ABBR.index(srctype)
-        mtype = str(_SRC_M_ORDERS[_idx])
-    except:
-        raise ValueError(f"{srctype} is an invalid name.")
+    :param    statsdata:          Structured array from :func:`pygrt.io.read_statsfile`.
+    :param    kernel:             Kernel field name, e.g. ``EX_q`` or ``VF_w``.
+    :param    part:               Component to plot, ``real`` (default), ``imag`` or ``both``.
+    :param    ax:                 Existing matplotlib Axes. If omitted, create a new figure.
 
-    if mtype=='0':
-        if ptype=='0':
-            Fname = rf"$F(k,\omega)=q^{{({srctype})}}(k, \omega)$"
-            Farr = statsdata[f'{srctype}_q']
-            FJname = rf"$ - F(k,\omega)J_1(kr)k$"
-            FJarr =  - jv(1, krarr) * Farr * karr
-        elif ptype=='2':
-            Fname = rf"$F(k,\omega)=w^{{({srctype})}}(k, \omega)$"
-            FJname = rf"$F(k,\omega)J_0(kr)k$"
-            Farr = statsdata[f'{srctype}_w']
-            FJarr = jv(0, krarr) * Farr * karr
-        else:
-            raise ValueError(f"source {srctype}, m={mtype}, p={ptype} is not supported.")
+    :return:                      Figure and Axes.
+    """
+    if part not in ("real", "imag", "both"):
+        raise ValueError("part must be 'real', 'imag' or 'both'.")
 
-    elif mtype in ['1', '2']:
-        m = int(mtype)
-        if ptype=='0':
-            Fname = rf"$F(k,\omega)=q^{{({srctype})}}(k, \omega)$"
-            Farr = statsdata[f'{srctype}_q']
-            FJname = rf"$F(k,\omega)J_{m-1}(kr)k$"
-            FJarr = jv(m-1, krarr) * Farr * karr
-        elif ptype=='1':
-            Fname = rf"$F(k,\omega)=q^{{({srctype})}}(k, \omega) + v^{{({srctype})}}(k, \omega)$"
-            Farr = (statsdata[f'{srctype}_q'] + statsdata[f'{srctype}_v'])
-            FJname = rf"$ - F(k,\omega) \dfrac{{{m}}}{{kr}} J_{m}(kr)k$"
-            near = (jv(m-1, krarr) + jv(m+1, krarr))/2
-            np.divide(m*jv(m, krarr), krarr, out=near, where=krarr >= 1.0)
-            FJarr = -near * Farr * karr
-        elif ptype=='2':
-            Fname = rf"$F(k,\omega)=w^{{({srctype})}}(k, \omega)$"
-            Farr = statsdata[f'{srctype}_w']
-            FJname = rf"$F(k,\omega)J_{m}(kr)k$"
-            FJarr = jv(m, krarr) * Farr * karr
-        elif ptype=='3':
-            Fname = rf"$F(k,\omega)=v^{{({srctype})}}(k, \omega)$"
-            Farr = statsdata[f'{srctype}_v']
-            FJname = rf"$ - F(k,\omega)J_{m-1}(kr)k$"
-            FJarr =  - jv(m-1, krarr) * Farr * karr
-        else:
-            raise ValueError(f"source {srctype}, m={mtype}, p={ptype} is not supported.")
+    coord = statsdata.dtype.names[0]
+    x = statsdata[coord]
+    values = statsdata[kernel]
+    if ax is None:
+        _, ax = plt.subplots(figsize=(8, 3), layout="constrained")
 
-    else:
-        raise ValueError(f"source {srctype}, m={mtype}, p={ptype} is not supported.")
+    if part in ("real", "both"):
+        ax.scatter(x, values.real, s=9, label="Real")
+    if part in ("imag", "both"):
+        ax.scatter(x, values.imag, s=9, label="Imag")
 
-    return Fname, Farr, FJname, FJarr
-
-
-def plot_statsdata(statsdata:np.ndarray, dist:float, srctype:str, ptype:str, RorI:Union[bool,int]=True,
-                   fig:Union[Figure,None]=None, axs:Union[Axes,None]=None):
-    r'''
-        Based on the data read by the :func:`read_statsfile <pygrt.io.read_statsfile>` function,
-        plot the kernel function :math:`F(k,\omega)`, the integrand :math:`F(k,\omega)J_m(kr)k`,
-        and calculate the cumulative integral :math:`\sum F(k,\omega)J_m(kr)k` .
-
-        .. note:: Not every source type corresponds to every order and every integration type, see :ref:`grn_types` for details.
-
-        :param    statsdata:         return value of :func:`read_statsfile <pygrt.io.read_statsfile>` function
-        :param    dist:              epicentral distance (km)
-        :param    srctype:           abbreviation of source type, including EX, VF, HF, DD, DS, SS
-        :param    ptype:             integration type (0,1,2,3)
-        :param    RorI:              whether to plot real or imaginary part, default is real part, pass 2 to plot both
-        :param    fig:               user-defined matplotlib.Figure object, default is None
-        :param    axs:               user-defined matplotlib.Axes object array (three elements), default is None
-
-        :return:
-                - **fig** -                        matplotlib.Figure object
-                - **(ax1,ax2,ax3)** -              matplotlib.Axes object array
-    '''
-
-    ptype = str(ptype)
-
-    karr = statsdata['k']
-    dk = (karr[1] - karr[0])   # 假设均匀dk
-    is_evendk = np.allclose(np.diff(karr), dk, atol=1e-10)  # 是否为均匀dk
-    if not is_evendk:
-        raise ValueError("Sorry, this function only supports even-distributed k.")
-
-    if 0.5*np.pi/dk < dist:  # 对于bessel函数这种震荡函数，假设一个周期内至少取4个点
-        print(f"WARNING! dist ({dist}) > PI/(2*dk) ({0.5*np.pi/dk:.5e}.)")
-
-    Fname, Farr, FJname, FJarr = _get_stats_Fname(statsdata, karr, dist, srctype, ptype)
-
-    if fig is None or axs is None:
-        fig, axs = plt.subplots(3, 1, figsize=(8, 9), gridspec_kw=dict(hspace=0.7))
-
-    # axs长度必须为三个
-    if len(axs) != 3:
-        raise ValueError("axs should have 3 elements.")
-
-    ax1, ax2, ax3 = axs
-
-    if isinstance(RorI, int) and RorI==2:
-        ax1.plot(karr, np.real(Farr), lw=0.8, label='Real')
-        ax1.plot(karr, np.imag(Farr), lw=0.8, label='Imag')
-    else:
-        if RorI:
-            ax1.plot(karr, np.real(Farr), lw=0.8, label='Real')
-        else:
-            ax1.plot(karr, np.imag(Farr), lw=0.8, label='Imag')
-
-    ax1.set_xlabel('k /$km^{-1}$')
-    ax1.set_title(Fname)
-    ax1.grid()
-    ax1.legend(loc='lower left')
-
-    if isinstance(RorI, int) and RorI==2:
-        ax2.plot(karr, np.real(FJarr), lw=0.8, label='Real')
-        ax2.plot(karr, np.imag(FJarr), lw=0.8, label='Imag')
-    else:
-        if RorI:
-            ax2.plot(karr, np.real(FJarr), lw=0.8, label='Real')
-        else:
-            ax2.plot(karr, np.imag(FJarr), lw=0.8, label='Imag')
-    ax2.set_title(FJname)
-    ax2.set_xlabel('k /$km^{-1}$')
-    ax2.grid()
-    ax2.legend(loc='lower left')
-
-    # 数值积分，不乘系数dk
-    Parr = np.cumsum(FJarr)
-
-    if isinstance(RorI, int) and RorI==2:
-        ax3.plot(karr, np.real(Parr), lw=0.8, label='Real')
-        ax3.plot(karr, np.imag(Parr), lw=0.8, label='Imag')
-    else:
-        if RorI:
-            ax3.plot(karr, np.real(Parr), lw=0.8, label='Real')
-        else:
-            ax3.plot(karr, np.imag(Parr), lw=0.8, label='Imag')
-    ax3.set_title(rf'$\sum_k$ {FJname}')
-    ax3.set_xlabel("k /$km^{-1}$")
-    ax3.grid()
-    ax3.legend(loc='lower left')
-
-    return fig, (ax1, ax2, ax3)
-
-
-def plot_statsdata_ptam(statsdata1:np.ndarray, statsdata2:np.ndarray, statsdata_ptam:np.ndarray,
-                        dist:float, srctype:str, ptype:str, RorI:Union[bool,int]=True,
-                        fig:Union[Figure,None]=None, axs:Union[Axes,None]=None):
-    r'''
-        Based on data read by the :func:`read_statsfile_ptam <pygrt.io.read_statsfile_ptam>` function,
-        simply calculate and plot the cumulative integral as well as the peak/trough positions used by PTAM.
-
-        .. note:: Not every source type corresponds to every order and every integration type, see :ref:`grn_types` for details.
-
-        :param    statsdata1:        Kernel samples before PTAM. The reader selects the matching
-                                     ``mK`` file when available and falls back to ``K``.
-        :param    statsdata2:        integral process data during PTAM
-        :param    statsdata_ptam:    peak/trough positions and amplitudes from PTAM
-        :param    dist:              epicentral distance (km)
-        :param    srctype:           abbreviation of source type, including EX, VF, HF, DD, DS, SS
-        :param    ptype:             integration type (0, 1, 2, 3)
-        :param    RorI:              whether to plot real or imaginary part, default is real part, pass 2 to plot both
-        :param    fig:               user-defined matplotlib.Figure object, default is None
-        :param    axs:               user-defined matplotlib.Axes object array (three elements), default is None
-
-        :return:
-                - **fig** -                        matplotlib.Figure object
-                - **(ax1, ax2, ax3)** -            matplotlib.Axes object array
-    '''
-
-    ptype = str(ptype)
-
-    karr1 = statsdata1['k']
-    dk1 = karr1[1] - karr1[0]
-    Fname, Farr1, FJname, FJarr1 = _get_stats_Fname(statsdata1, karr1, dist, srctype, ptype)
-    karr2 = statsdata2['k']
-    dk2 = karr2[1] - karr2[0]
-    Fname, Farr2, FJname, FJarr2 = _get_stats_Fname(statsdata2, karr2, dist, srctype, ptype)
-
-    is_evendk = np.allclose(np.diff(karr1), dk1, atol=1e-10) and np.allclose(np.diff(karr2), dk2, atol=1e-10)  # 是否为均匀dk
-    if not is_evendk:
-        raise ValueError("Sorry, this function only supports even-distributed k.")
-
-    # 将两个过程的结果拼起来
-    Farr = np.hstack((Farr1, Farr2))
-    karr = np.hstack((karr1, karr2))
-    FJarr = np.hstack((FJarr1, FJarr2))
-
-    if fig is None or axs is None:
-        fig, axs = plt.subplots(3, 1, figsize=(8, 9), gridspec_kw=dict(hspace=0.7))
-
-    # axs长度必须为三个
-    if len(axs) != 3:
-        raise ValueError("axs should have 3 elements.")
-
-    ax1, ax2, ax3 = axs
-
-    if isinstance(RorI, int) and RorI==2:
-        ax1.plot(karr, np.real(Farr), lw=0.8, label='Real')
-        ax1.plot(karr, np.imag(Farr), lw=0.8, label='Imag')
-    else:
-        if RorI:
-            ax1.plot(karr, np.real(Farr), lw=0.8, label='Real')
-        else:
-            ax1.plot(karr, np.imag(Farr), lw=0.8, label='Imag')
-
-    ax1.set_xlabel('k /$km^{-1}$')
-    ax1.set_title(Fname)
-    ax1.grid()
-    ax1.legend(loc='lower left')
-
-    if isinstance(RorI, int) and RorI==2:
-        ax2.plot(karr, np.real(FJarr), lw=0.8, label='Real')
-        ax2.plot(karr, np.imag(FJarr), lw=0.8, label='Imag')
-    else:
-        if RorI:
-            ax2.plot(karr, np.real(FJarr), lw=0.8, label='Real')
-        else:
-            ax2.plot(karr, np.imag(FJarr), lw=0.8, label='Imag')
-    ax2.set_title(FJname)
-    ax2.set_xlabel('k /$km^{-1}$')
-    ax2.grid()
-    ax2.legend(loc='lower left')
-
-    # 波峰波谷位置，用红十字标记
-    ptKarr = statsdata_ptam[f'sum_{srctype}_{ptype}_k']
-    ptFJarr = statsdata_ptam[f'sum_{srctype}_{ptype}']
-
-    # 数值积分，不乘系数dk
-    Parr1 = np.cumsum(FJarr1)
-    Parr2 = np.cumsum(FJarr2)
-    Parr = np.hstack([Parr1, Parr2*dk2/dk1+Parr1[-1]])
-
-    if isinstance(RorI, int) and RorI==2:
-        ax3.plot(karr, np.real(Parr), lw=0.8, label='Real')
-        ax3.plot(ptKarr, np.real(ptFJarr), 'r+', markersize=6)
-        ax3.plot(karr, np.imag(Parr), lw=0.8, label='Imag')
-        ax3.plot(ptKarr, np.imag(ptFJarr), 'r+', markersize=6)
-    else:
-        if RorI:
-            ax3.plot(karr, np.real(Parr), lw=0.8, label='Real')
-            ax3.plot(ptKarr, np.real(ptFJarr), 'r+', markersize=6)
-        else:
-            ax3.plot(karr, np.imag(Parr), lw=0.8, label='Imag')
-            ax3.plot(ptKarr, np.imag(ptFJarr), 'r+', markersize=6)
-
-
-    ax3.set_title(rf'$\sum_k$ {FJname}')
-    ax3.set_xlabel("k /$km^{-1}$")
-    ax3.grid()
-    ax3.legend(loc='lower left')
-
-    return fig, (ax1, ax2, ax3)
+    ax.set_xlabel("$k$ (rad/km)" if coord == "k" else "$c$ (km/s)")
+    ax.set_ylabel(kernel)
+    ax.legend()
+    return ax.figure, ax
 
 
 def _is_rayl(data: dict) -> bool:

@@ -192,10 +192,8 @@ printf("\n"
 "                 kmax = <k0> * PI / hs, where hs = max(abs(depsrc-deprcv), %.1f).\n", GRT_MIN_DEPTH_GAP_SRC_RCV); printf(
 "                 <k0>    Positive coefficient (default: %.1f).\n", GRT_GREENFN_K_K0); printf(
 "\n"
-"    -S           Save kernels by wavenumber under stgrtstats/.\n"
-"                 K   Original kernels.\n"
-"                 mK  Residual kernels after DCM subtraction\n"
-"                     (equal source and receiver depths only).\n"
+"    -S           Save kernels sampled during wavenumber integration\n"
+"                 in a file named K under stgrtstats/.\n"
 "                 With -e, save depth derivatives instead.\n"
 "                 Ignored for multiple depths.\n"
 "\n"

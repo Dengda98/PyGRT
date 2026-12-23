@@ -911,12 +911,10 @@ class PyModel1D:
                                      Required later if strain, stress or rotation will be computed.
         :param    gf_source:         Source types to calculate. Choose from ``EX``, ``VF``,
                                      ``HF`` and ``DC``. ``None`` means all available source types.
-        :param    statsidxs:         Frequency indices for kernel output under ``{grn}_grtstats/``.
+        :param    statsidxs:         Frequency indices for saving kernels sampled during wavenumber
+                                     integration as ``K_<index>_<freq>`` files under ``{grn}_grtstats/``.
                                      An empty list selects all computed frequencies (CLI ``-S``).
                                      ``None`` disables output. Ignored for multiple depths.
-                                     ``K_<index>_<freq>`` records the original kernels by wavenumber.
-                                     At equal source and receiver depths, ``mK_<index>_<freq>``
-                                     also records the residual kernels after DCM subtraction.
                                      With ``calc_upar=True``, the files record depth derivatives instead.
         :param    nthreads:          Number of OpenMP threads. ``None`` uses all cores
                                      (CLI ``-P``).
@@ -1192,10 +1190,9 @@ class PyModel1D:
         :param    calc_upar:         Whether to calculate spatial derivatives of
                                      displacement. Required later if strain,
                                      stress or rotation will be computed.
-        :param    stats:             Save kernels by wavenumber under ``stgrtstats/`` (CLI ``-S``).
-                                     ``K`` records the original kernels. At equal source and receiver
-                                     depths, ``mK`` also records the residual kernels after DCM subtraction.
-                                     With ``calc_upar=True``, the files record depth derivatives instead.
+        :param    stats:             Save kernels sampled during wavenumber integration in a file
+                                     named ``K`` under ``stgrtstats/`` (CLI ``-S``).
+                                     With ``calc_upar=True``, the file records depth derivatives instead.
                                      Ignored for multiple depths.
 
         :return: ``None``. Results are written to the configured NetCDF file.

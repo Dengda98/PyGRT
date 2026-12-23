@@ -21,9 +21,6 @@ from scipy.io import netcdf_file
 
 PathLike = Union[str, os.PathLike]
 
-_QWV_NUM = 3
-_INTEG_NUM = 4
-_SRC_M_NUM = 6
 _SRC_M_ORDERS = [0, 0, 1, 0, 1, 2]
 _SRC_M_NAME_ABBR = ["EX", "VF", "HF", "DD", "DS", "SS"]
 _qwvchs = ["q", "w", "v"]
@@ -94,44 +91,38 @@ def read_nc_variables(path: PathLike) -> dict:
     return {name: info["data"] for name, info in read_nc(path)["variables"].items()}
 
 
-def read_statsfile(statsfile:str):
-    '''
-        Read a kernel file. Filenames starting with ``K`` or ``mK`` use wavenumber ``k``.
-        Filenames starting with ``C`` use phase velocity ``c``.
+def read_statsfile(statsfile: str) -> np.ndarray:
+    """
+    Read a binary kernel file. The first field is wavenumber ``k`` for a ``K`` file or
+    phase velocity ``c`` for a ``C`` file. The remaining fields are complex kernel values.
 
-        :param    statsfile:       File path (Wildcards can be used to simplify input)
-        :raises ValueError:        If the filename has an unsupported prefix.
-
-        :return:
-            - **data** -     `numpy.ndarray <https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html>`_ custom type array
-    '''
-    Lst = glob.glob(statsfile)
-    if len(Lst) != 1:
-        raise OSError(f"{statsfile} should only match one file, but {len(Lst)} matched.")
-    statsfile = Lst[0]
+    :param    statsfile:          File path or wildcard pattern matching exactly one file.
+    :raises OSError:              If the pattern does not match exactly one file.
+    :raises ValueError:           If the filename has an unsupported prefix.
+    :return:                      Structured array with one row per sample.
+    """
+    paths = glob.glob(statsfile)
+    if len(paths) != 1:
+        raise OSError(f"{statsfile} should only match one file, but {len(paths)} matched.")
+    statsfile = paths[0]
     basename = os.path.basename(statsfile)
-    if basename.startswith(('K', 'mK')):
-        col0 = 'k'
-    elif basename.startswith('C'):
-        col0 = 'c'
+    if basename.startswith("K"):
+        col0 = "k"
+    elif basename.startswith("C"):
+        col0 = "c"
     else:
-        raise ValueError(f"Unsupported kernel file {basename!r}. Expected a filename starting with K, mK or C.")
+        raise ValueError(f"Unsupported kernel file {basename!r}. Expected a filename starting with K or C.")
 
     print(f"read in {statsfile}.")
-    # 确定自定义数据类型  EX_q, EX_w, VF_q, ...
+    # 文件中按震源顺序记录 q, w, v，零阶震源没有 v 分量
     dtype = [(col0, _NPCT_REAL_TYPE)]
-    for im in range(_SRC_M_NUM):
-        modr = _SRC_M_ORDERS[im]
-        for c in range(_QWV_NUM):
-            if modr==0 and _qwvchs[c] == 'v':
+    for source, order in zip(_SRC_M_NAME_ABBR, _SRC_M_ORDERS):
+        for component in _qwvchs:
+            if order == 0 and component == "v":
                 continue
+            dtype.append((f"{source}_{component}", _NPCT_CMPLX_TYPE))
 
-            dtype.append((f"{_SRC_M_NAME_ABBR[im]}_{_qwvchs[c]}", _NPCT_CMPLX_TYPE))
-
-
-    data = np.fromfile(statsfile, dtype=dtype)
-
-    return data
+    return np.fromfile(statsfile, dtype=dtype)
 
 
 def read_kernels_freqs(statsdir:str, vels:Union[np.ndarray,None]=None, ktypes:Union[List[str],None]=None):
@@ -225,67 +216,6 @@ def read_kernels_freqs(statsdir:str, vels:Union[np.ndarray,None]=None, ktypes:Un
         kerDct[key] = np.vstack(kerDct[key])
 
     return kerDct
-
-
-def read_statsfile_ptam(statsfile:str):
-    '''
-        Read the integration history and PTAM results. Before PTAM, use the
-        matching modified kernel file (``mK``) if present, otherwise use ``K``.
-        The PTAM stage always uses the ``K`` file in the PTAM directory.
-
-        :param    statsfile:       PTAM stats file path. The basename must start
-                                   with ``PTAM``. Wildcards can be used to
-                                   simplify input.
-
-        :return:
-            - **data1** -     Kernel samples before PTAM.
-            - **data2** -     `numpy.ndarray <https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html>`_ custom type array, during PTAM
-            - **ptam_data** -   `numpy.ndarray <https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html>`_ custom type array, record the peak/trough from PTAM
-            - **dist** -      epicentral distance from the filename (km)
-    '''
-    Lst = glob.glob(statsfile)
-    if len(Lst) != 1:
-        raise OSError(f"{statsfile} should only match one file, but {len(Lst)} matched.")
-    statsfile = Path(Lst[0])
-
-    # 必须是 PTAM 开头的统计文件，避免误读核函数文件
-    if not statsfile.name.startswith("PTAM"):
-        raise ValueError(
-            f"{statsfile} is not a PTAM stats file; the basename must start with 'PTAM'."
-        )
-
-    # 获得震中距
-    ptam_dir = statsfile.parent
-    dist = float(ptam_dir.name.rsplit("_", 1)[-1])
-
-    # 保留动态解的频率后缀，静态解无后缀
-    kernel_name = statsfile.name.replace("PTAM", "K", 1)
-    history = ptam_dir.parent / ("m" + kernel_name)
-    if not history.is_file():
-        history = ptam_dir.parent / kernel_name
-
-    # PTAM 子目录中只保存续积分实际使用的核函数
-    data1 = read_statsfile(str(history))
-    data2 = read_statsfile(str(ptam_dir / kernel_name))
-
-    # 确定自定义数据类型  sum_EX_0_k, sum_EX_0, sum_VF_0_k, ...
-    # 各格林函数数值积分的值(k上限位于不同的波峰波谷)
-    # 开头的sum表示这是波峰波谷位置处的数值积分的值(不含dk)，
-    # 末尾的k表示对应积分值的波峰波谷位置的k值
-    dtype = []
-    for im in range(_SRC_M_NUM):
-        modr = _SRC_M_ORDERS[im]
-        for v in range(_INTEG_NUM):
-            if modr==0 and v!=0 and v!=2:
-                continue
-
-            dtype.append((f"sum_{_SRC_M_NAME_ABBR[im]}_{v}_k", _NPCT_REAL_TYPE))
-            dtype.append((f"sum_{_SRC_M_NAME_ABBR[im]}_{v}", _NPCT_CMPLX_TYPE))
-
-
-    ptam_data = np.fromfile(statsfile, dtype=dtype)
-
-    return data1, data2, ptam_data, dist
 
 
 def _read_modal(path: PathLike, kind: str, required: Sequence[str], any_of: Sequence[str] = (), forbidden: Sequence[str] = ()) -> dict:
