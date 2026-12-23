@@ -36,10 +36,10 @@ Lamb 问题
 .. toctree::
    :maxdepth: 1
 
-   lamb1
-   lamb2
-   lamb3
-   lamb
+   lamb1/lamb1
+   lamb2/lamb2
+   lamb3/lamb3
+   lamb/lamb
 
 .. note::
 

@@ -21,7 +21,7 @@ lamb 模块
 
       具体用法可见 :doc:`/Module/lamb` 模块。
 
-      .. literalinclude:: run_lamb/run.sh
+      .. literalinclude:: run.sh
          :language: bash
          :start-after: BEGIN LAMB
          :end-before: END LAMB
@@ -30,14 +30,14 @@ lamb 模块
 
       具体用法可见 :func:`lamb() <pygrt.analytic.lamb>` 函数。
 
-      .. literalinclude:: run_lamb/plot_compare.py
+      .. literalinclude:: plot_compare.py
          :language: python
          :start-after: BEGIN LAMB
          :end-before: END LAMB
 
-:download:`plot_compare.py <run_lamb/plot_compare.py>`
+:download:`plot_compare.py <plot_compare.py>`
 
-.. figure:: run_lamb/lamb_compare.svg
+.. figure:: lamb_compare.svg
    :align: center
    :width: 90%
 

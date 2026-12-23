@@ -78,31 +78,31 @@ PyGRT 在 C 代码层面实现了 Okada 点源和矩形有限断层的计算函�
 
 点源命令如下：
 
-.. literalinclude:: run/run.sh
+.. literalinclude:: run.sh
     :language: bash
     :start-after: BEGIN POINT
     :end-before: END POINT
 
 有限断层命令如下：
 
-.. literalinclude:: run/run.sh
+.. literalinclude:: run.sh
     :language: bash
     :start-after: BEGIN FINITE
     :end-before: END FINITE
 
 点源和有限断层的位移结果分别为：
 
-.. figure:: run/okada_point.svg
+.. figure:: okada_point.svg
     :align: center
 
     点源 Okada 解的 Z、N、E 位移
 
-.. figure:: run/okada_finite.svg
+.. figure:: okada_finite.svg
     :align: center
 
     有限矩形断层 Okada 解的 Z、N、E 位移
 
-完整脚本见 :download:`run.sh <run/run.sh>` 和 :download:`plot.py <run/plot.py>`。
+完整脚本见 :download:`run.sh <run.sh>` 和 :download:`plot.py <plot.py>`。
 
 
 参考文献

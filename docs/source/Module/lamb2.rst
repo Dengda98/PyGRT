@@ -119,4 +119,4 @@ lamb2
 示例
 -------
 
-详见 :doc:`/Lamb_problem/lamb2` 。
+详见 :doc:`/Lamb_problem/lamb2/lamb2` 。

@@ -162,5 +162,5 @@ N、E 分别为北向、东向。
 示例
 -------
 
-+ :doc:`/Lamb_problem/lamb`
++ :doc:`/Lamb_problem/lamb/lamb`
 + :doc:`/Gallery/ex22/ex22`

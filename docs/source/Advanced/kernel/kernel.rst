@@ -10,7 +10,7 @@
 
 以薄层模型为例，
 
-.. literalinclude:: run/mod1
+.. literalinclude:: mod1
     :language: text 
 
 .. [#] 感谢席超强博士 `@xichaoqiang <https://github.com/xichaoqiang>`_ 的建议。
@@ -21,7 +21,7 @@
 
 使用 :command:`grt` 程序调用 :doc:`/Module/kernel` 模块计算核函数，
 
-.. literalinclude:: run/run.sh
+.. literalinclude:: run.sh
     :language: bash 
     :start-after: BEGIN KERNEL
     :end-before: END KERNEL
@@ -43,18 +43,18 @@
 频散特征
 ----------------------------------
 
-:download:`下载频散谱绘图脚本 <run/run.py>`
+:download:`下载频散谱绘图脚本 <run.py>`
 
 + **虚部**
 
-.. figure:: run/imag.svg
+.. figure:: imag.svg
     :align: center
 
 ----------------------------------
 
 + **实部**
 
-.. figure:: run/real.svg
+.. figure:: real.svg
     :align: center
 
 

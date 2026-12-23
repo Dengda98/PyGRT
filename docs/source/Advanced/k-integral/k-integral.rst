@@ -27,7 +27,7 @@
 
         :doc:`/Module/greenfn` 模块可通过 **-A** 设置采样容差， **-S** 导出核函数。
 
-        .. literalinclude:: run/run.sh
+        .. literalinclude:: run.sh
             :language: bash
             :start-after: BEGIN KERNEL
             :end-before: END KERNEL
@@ -37,12 +37,12 @@
         调用 :meth:`~pygrt.pymod.PyModel1D.greenfn` 时，可通过 **atol** 设置采样容差，
         **statsidxs** 导出核函数。
 
-        .. literalinclude:: run/run.py
+        .. literalinclude:: run.py
             :language: python
             :start-after: BEGIN KERNEL
             :end-before: END KERNEL
 
-.. figure:: run/sampling.svg
+.. figure:: sampling.svg
     :align: center
     :width: 95%
 
