@@ -20,9 +20,8 @@ static_greenfn
 [ |-Y|\ *y1/y2/dy* ]
 [ |-R|\ *r1/r2/dr*\|\ *r1,r2,...*\|\ *file* ]
 [ |-B|\ **f|F|r|R|h|H** ]
-[ |-L|\ *length*\ [**+l**\ *Flength*][**+a**\ *Ftol*][**+o**\ *offset*] ]
-[ |-C|\ *method*\ [**,**\ ...] ]
-[ |-K|\ [**+k**\ *k0*][**+f**] ]
+[ |-A|\ *tol* ]
+[ |-K|\ [**+k**\ *k0*] ]
 [ |-S| ]
 [ **-e** ]
 [ **-h** ]
@@ -55,7 +54,7 @@ static_greenfn
 
 震源和接收深度有两种设置方式：
 
-+ **-D**\ *depsrc/deprcv* 设置单个震源深度和接收深度，适合兼容旧命令
++ **-D**\ *depsrc/deprcv* 设置单个震源深度和接收深度
 + **-Ds**\ *source* 和 **-Dr**\ *receiver* 分别设置深度列表，二者必须同时使用，
   具体语法见下方 **-Ds/-Dr** 的说明。多深度结果可用于点源合成时的深度加权组合和有限断层合成
 
@@ -84,32 +83,31 @@ static_greenfn
 
   静态解不支持上下边界同时自由（**-BfF**）。
 
-.. include:: explain_-L.rst_
+.. _-A:
+
+**-A**\ *tol*
+    自适应采样的容差[5e-4]，容差越小，对核函数插值精度的要求越高。
 
 .. _-K:
 
-**-K**\ [**+k**\ *k0*][**+f**]
-    控制波数积分搜索区间的上界
-    :math:`k_{\text{max,ref}} = k_0 \cdot \dfrac{\pi}{\Delta h}`，其中
-    :math:`\Delta h = \max(|z_s-z_r|, 0.1)` km。
+**-K**\ [**+k**\ *k0*]
+    波数积分上限为
 
-    默认根据核函数的振幅确定实际积分上限，详见 :doc:`/Advanced/k_integ/kmax` 。
+    .. math::
+
+        k_{\max} = \frac{k_0\pi}{h_s}
+
+    其中 :math:`h_s=\max(|\mathrm{depsrc}-\mathrm{deprcv}|, 0.1)` km。
 
     + **+k**\ *k0* - 波数上限系数，须大于 0 [50.0]。
-    + **+f** - 直接使用参考上限 :math:`k_{\text{max,ref}}` ，跳过搜索。
-
-.. include:: explain_-Cconverg.rst_
 
 .. _-S:
 
 **-S**
-    将原始核函数保存为 ``stgrtstats/{model}_{depsrc}_{deprcv}/K`` 。
+    将波数积分过程中采样的核函数保存为 ``stgrtstats/{model}_{depsrc}_{deprcv}/K`` 。
+    可用 :doc:`/Module/ker2asc` 模块将文件转为文本格式。多深度计算时忽略此选项。
     
-    + 若收敛算法改造了核函数，则在同一目录下额外保存 **mK** 。
-    + 多深度计算或直接使用单层半空间解析解时，不输出核函数文件。
-    + 使用 **-e** 时输出核函数对 z 的偏导。启用 PTAM 时另存续积分的核函数和积分峰谷值。
-    
-    关于文件格式及其读取详见 :doc:`/Advanced/integ_converg/integ_converg` 。
+    使用 **-e** 时改为保存核函数对 :math:`z` 的偏导数。
 
 .. include:: explain_-egrn.rst_
 
@@ -123,4 +121,4 @@ static_greenfn
 详见教程：
 
 + :doc:`/Tutorial/static/static_gfunc/static_gfunc`
-+ :doc:`/Advanced/integ_converg/integ_converg`
++ :doc:`/Advanced/k-integral/k-integral`

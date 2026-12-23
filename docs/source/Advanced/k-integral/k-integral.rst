@@ -1,0 +1,66 @@
+:author: 朱邓达
+:date: 2026-12-22
+
+波数积分的数值计算
+========================
+
+当把理论层面的积分公式放在数值层面实现时，就会出现各种难题。
+以下简单介绍一下 **PyGRT** 对于波数积分的解决方案 (Zhu et al., in preparation)。
+
+自适应采样
+------------------------
+
+由 :doc:`/Tutorial/dynamic/gfunc/gfunc` 中的积分表达式可知，
+核函数 :math:`F_m(k,\omega)` 与震中距 :math:`r` 无关（静态解同理）。
+但震中距越大，Bessel 函数 :math:`J_m(kr)` 随波数 :math:`k` 的振荡越快。
+若直接对被积函数采样，即使核函数变化很平缓，也需要随震中距的增大而加密采样，大幅降低计算效率。
+
+为此，**PyGRT** 先对核函数作分段多项式插值，根据插值误差自适应地调整采样间隔，
+再针对不同的震中距，分别对插值多项式与 Bessel 函数的乘积积分。
+这样，同一频率下的多个震中距就可以共用一组核函数采样点。
+
+采样容差越小，通常采样越密。一般使用默认值即可。以下绘制一个自适应采样的示例。
+
+.. tabs::
+
+    .. group-tab:: CLI
+
+        :doc:`/Module/greenfn` 模块可通过 **-A** 设置采样容差， **-S** 导出核函数。
+
+        .. literalinclude:: run/run.sh
+            :language: bash
+            :start-after: BEGIN KERNEL
+            :end-before: END KERNEL
+
+    .. group-tab:: Python
+
+        调用 :meth:`~pygrt.pymod.PyModel1D.greenfn` 时，可通过 **atol** 设置采样容差，
+        **statsidxs** 导出核函数。
+
+        .. literalinclude:: run/run.py
+            :language: python
+            :start-after: BEGIN KERNEL
+            :end-before: END KERNEL
+
+.. figure:: run/sampling.svg
+    :align: center
+    :width: 95%
+
+    核函数采样点以及采样间隔。可以看到，核函数变化剧烈处采样较密，变化平缓处采样较疏。
+
+积分尾项校正
+------------------------
+
+震源和接收点的深度越接近，核函数在大波数处衰减得越慢，
+直接截断积分可能引入较大误差。
+为此，**PyGRT** 扩展了 |dcm2025p| 的直接收敛法，
+对积分尾项进行校正。
+
+大慢度近似
+------------------------
+
+当波数很大或频率很低时，水平慢度 :math:`p=k/\omega` 的模很大。
+此时 P 波和 SV 波的垂向衰减因子十分接近，两者对位移的贡献相消时容易损失有效数字。
+
+考虑到此时惯性项的影响很小，**PyGRT** 以静态解为基础，
+在大慢度下使用静态 RT 系数 + 动态时延因子，从而实现稳定计算核函数。

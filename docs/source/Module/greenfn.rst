@@ -20,9 +20,8 @@ greenfn
 |-O|\ *outdir*
 [ |-B|\ **f|F|r|R|h|H** ]
 [ |-H|\ [*f1/f2*][**+l**\ *low*][**+h**\ *high*] ]
-[ |-L|\ *length*\ [**+l**\ *Flength*][**+a**\ *Ftol*][**+o**\ *offset*] ]
-[ |-C|\ *method*\ [**,**\ ...] ]
-[ |-K|\ [**+k**\ *k0*][**+f**][**+s**\ *ampk*][**+v**\ *vmin*] ]
+[ |-A|\ *tol* ]
+[ |-K|\ [**+k**\ *k0*][**+s**\ *ampk*][**+v**\ *vmin*] ]
 [ |-E|\ [**p**]\ *t0*\ [/*v0*] ]
 [ |-P|\ *nthreads* ]
 [ |-G|\ **e|v|h|s** ]
@@ -85,27 +84,27 @@ greenfn
     + **+l**\ *low* - 低频端窗宽占所选带宽的比例 [0]。
     + **+h**\ *high* - 高频端窗宽占所选带宽的比例 [0.05]。
 
-.. include:: explain_-L.rst_
+.. _-A:
+
+**-A**\ *tol*
+    自适应采样的容差 [1e-3]，容差越小，对核函数插值精度的要求越高。
 
 .. _-K:
 
-**-K**\ [**+k**\ *k0*][**+f**][**+s**\ *ampk*][**+v**\ *vmin*]
-    控制波数积分搜索区间的上界 :math:`k_{\text{max,ref}}`
+**-K**\ [**+k**\ *k0*][**+s**\ *ampk*][**+v**\ *vmin*]
+    波数积分上限为
 
     .. math::
 
-        k_{\text{max,ref}} = \sqrt{ \left(k_0 \cdot \dfrac{\pi}{\Delta h}\right)^2 + \textit{<ampk>}^2 \cdot \left(\dfrac{\omega}{v_{\text{min}}}\right)^2 }
+        k_{\max} = \sqrt{\left(\frac{k_0\pi}{h_s}\right)^2
+                       + \left(\frac{\textit{<ampk>}\,\omega}{v_{\min}}\right)^2}
 
-    默认根据核函数的振幅确定实际积分上限，详见 :doc:`/Advanced/k_integ/kmax` 。
+    其中 :math:`h_s=\max(|\mathrm{depsrc}-\mathrm{deprcv}|, 0.1)` km，:math:`\omega=2\pi f` 为角频率。
 
-    + **+k**\ *k0* - 零频项系数 [50.0]，
-      其中深度差 :math:`\Delta h = \max(|z_s - z_r|, 0.1)` 。
-    + **+f** - 直接使用参考上限 :math:`k_{\text{max,ref}}` ，跳过搜索。
-    + **+s**\ *ampk* - 放大倍数 [2.0] 。
-    + **+v**\ *vmin* - 参考最小速度，
-      默认 :math:`\max{(\min\limits_{i} (\alpha_i \cup \beta_i), 0.1)}` 。
-
-.. include:: explain_-Cconverg.rst_
+    + **+k**\ *k0* - 零频项系数，须非负 [50.0]。
+    + **+s**\ *ampk* - 频率项的放大倍数，须非负 [2.0]。
+    + **+v**\ *vmin* - 参考最小速度 (km/s)，须大于 0。
+      默认 :math:`\max{(\min\limits_{i} (\alpha_i \cup \beta_i), 0.1)}` km/s。
 
 .. include:: explain_-E.rst_
 
@@ -116,13 +115,13 @@ greenfn
 .. _-S:
 
 **-S**\ [*i1,i2,...*]
-    将指定频点的原始核函数保存为 ``{outdir}_grtstats/{model}_{depsrc}_{deprcv}/K_{iw}_{freq}`` 。
+    保存指定频点在波数积分过程中采样的核函数，每个频点对应一个文件
+    ``{outdir}_grtstats/{model}_{depsrc}_{deprcv}/K_{iw}_{freq}`` 。
+    索引从 0 开始，不能超过 *nt* 的一半。多个索引用逗号分隔，例如 **-S1,2** 。
+    省略索引时保存所有参与计算的频点。
+    可用 :doc:`/Module/ker2asc` 模块将文件转为文本格式。多深度计算时忽略此选项。
     
-    + 若收敛算法改造了核函数，则在同一目录下额外保存 ``mK_{iw}_{freq}`` 。
-    + 多个频率索引用逗号分隔，例如 **-S1,2** 。省略索引时保存所有参与计算的频点。多深度计算时忽略此选项。
-    + 使用 **-e** 时输出核函数对 z 的偏导。启用 PTAM 时另存续积分的核函数和积分峰谷值。
-    
-    关于文件格式及其读取详见 :doc:`/Advanced/integ_converg/integ_converg` 。
+    使用 **-e** 时改为保存核函数对 :math:`z` 的偏导数。
 
 .. include:: explain_-egrn.rst_
 
@@ -137,5 +136,5 @@ greenfn
 详见教程：
 
 + :doc:`/Tutorial/dynamic/gfunc/gfunc`
-+ :doc:`/Advanced/integ_converg/integ_converg`
++ :doc:`/Advanced/k-integral/k-integral`
 + :doc:`/Advanced/kernel/kernel`
