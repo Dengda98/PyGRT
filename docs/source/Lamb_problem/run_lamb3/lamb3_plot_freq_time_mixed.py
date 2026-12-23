@@ -202,7 +202,6 @@ def calculate_greenfn() -> tuple[Stream, float]:
         dists=[EPICENTRAL_DISTANCE],
         nt=NT,
         dt=DT,
-        Length=50.0,
         calc_upar=True,
         gf_source=["EX", "DC"],
         print_log=False,

@@ -44,7 +44,7 @@ modfile = "_halfspace_mod"
 np.savetxt(modfile, modarr)
 pymod = pygrt.PyModel1D(grn="GRN", modelpath=modfile)
 # 计算格林函数（仅一个震中距，可用通配符读回）
-pymod.greenfn(depsrc=depsrc, deprcv=deprcv, dists=rs, nt=nt, dt=dt, calc_upar=True, Length=50)
+pymod.greenfn(depsrc=depsrc, deprcv=deprcv, dists=rs, nt=nt, dt=dt, calc_upar=True)
 st = read("GRN/*/*.sac")
 
 # 卷积阶跃函数
