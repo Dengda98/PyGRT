@@ -58,7 +58,7 @@ static void recordin_GRN(
 }
 
 
-void grt_integ_static_grn0(
+void grt_integ_static_grn(
     MODEL1D *mod1d, size_t nr, real_t *rs, K_INTEG_PROCESS *Kproc,
     bool calc_upar,
     realChnlGrid grn[nr],
@@ -121,7 +121,7 @@ void grt_integ_static_grn0(
         dk = Kproc->dk;
     }
 
-    cplx_t src_mu = mstat->mu[mod1d->isrc];
+    cplx_t src_mu = mstat->layers[mod1d->isrc].mu;
     cplx_t fac = dk/(4.0*PI * src_mu);
 
     // 将积分结果记录到浮点数数组中

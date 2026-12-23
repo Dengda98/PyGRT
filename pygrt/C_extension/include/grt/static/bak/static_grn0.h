@@ -35,7 +35,7 @@
  * @param[in]       statsstr           积分过程输出目录
  *
  */
-void grt_integ_static_grn0(
+void grt_integ_static_grn(
     MODEL1D *mod1d, size_t nr, real_t *rs, K_INTEG_PROCESS *Kproc,
     bool calc_upar,
     realChnlGrid grn[nr],

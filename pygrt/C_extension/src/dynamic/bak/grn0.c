@@ -60,7 +60,7 @@ static void recordin_GRN(size_t iw, size_t nr, cplx_t coef, cplxIntegGrid sumJ[n
 
 
 
-void grt_integ_grn_spec0(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, const bool print_log)
+void grt_integ_grn_spec(MODEL1D *mod1d, K_INTEG_PROCESS *Kproc, GRNSPEC *grn, const bool print_log)
 {
     // 刚性边界上只求位移时，直接返回零频谱，跳过频率循环和波数积分
     if(Kproc->applySAFIM && !grn->calc_upar && grt_is_rigid_receiver(mod1d)){

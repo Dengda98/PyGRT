@@ -180,7 +180,7 @@ static void free_Ctrl(GRT_MODULE_CTRL *Ctrl){
 /** 打印使用说明 */
 static void print_help(){
 printf("\n"
-"[grt greenfn0] %s\n\n", GRT_VERSION);printf(
+"[grt greenfn] %s\n\n", GRT_VERSION);printf(
 "    Compute the Green's Functions in Horizontally Layered\n"
 "    Halfspace Model.\n"
 "\n\n"
@@ -218,7 +218,7 @@ printf("\n"
 "\n\n"
 "Usage:\n"
 "----------------------------------------------------------------\n"
-"    grt greenfn0 -M<model> (-D<depsrc>/<deprcv> | -Ds<source> -Dr<receiver>) \n"
+"    grt greenfn -M<model> (-D<depsrc>/<deprcv> | -Ds<source> -Dr<receiver>) \n"
 "        -N<nt>/<dt>[+w<zeta>][+n<fac>][+f]\n"
 "        -R<r1>,<r2>[,...]|<r1>/<r2>/<dr>|<file>\n"
 "        -O<outdir>     [-H[<f1>/<f2>][+l<low>][+h<high>]]\n"
@@ -379,7 +379,7 @@ printf("\n"
 "\n\n"
 "Examples:\n"
 "----------------------------------------------------------------\n"
-"    grt greenfn0 -Mmilrow -N1000/0.01 -D2/0 -Ores -R2,4,6,8,10\n"
+"    grt greenfn -Mmilrow -N1000/0.01 -D2/0 -Ores -R2,4,6,8,10\n"
 "\n\n\n"
 );
 
@@ -961,7 +961,7 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
 
     //==============================================================================
     // 计算格林函数
-    grt_integ_grn_spec0(mod1d, &KPROC, grn, !Ctrl->s.active);
+    grt_integ_grn_spec(mod1d, &KPROC, grn, !Ctrl->s.active);
     grt_grnspec_taper(grn, Ctrl->H.freq1, Ctrl->H.freq2, Ctrl->H.taper_low, Ctrl->H.taper_high);
     //==============================================================================
 
@@ -1050,7 +1050,7 @@ static void compute_greenfn_one(GRT_MODULE_CTRL *Ctrl) {
 
 
 /** 子模块主函数 */
-int greenfn0_main(int argc, char **argv) {
+int greenfn_main(int argc, char **argv) {
     GRT_MODULE_CTRL *Ctrl = GRT_SAFE_CALLOC(1, sizeof(*Ctrl));
 
     getopt_from_command(Ctrl, argc, argv);

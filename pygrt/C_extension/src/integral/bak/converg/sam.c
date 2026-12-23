@@ -32,8 +32,8 @@ static void build_path(
     const MODEL1D *mod = mstat->mod1d;
     real_t hs = fabs(mod->depsrc - zi);
     real_t hr = fabs(mod->deprcv - zi);
-    cplx_t dr = mstat->delta[mod->ircv];
-    cplx_t bs = 2.0*mstat->delta[mod->isrc]*hs;
+    cplx_t dr = mstat->layers[mod->ircv].delta;
+    cplx_t bs = 2.0*mstat->layers[mod->isrc].delta*hs;
     cplx_t br = 2.0*dr*hr;
     cplx_t fac = grt_static_kernel_scale(mstat);
 
