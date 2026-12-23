@@ -91,11 +91,10 @@ typedef struct {
     EIGENFN **eigfn;  // [nf][cnum]
 } EIGENFN_INFO;
 
-/** 本征函数、能量积分和敏感核的计算选项，零初始化表示不请求额外计算 */
+/** 本征函数和敏感核的计算选项，默认计算能量积分和群速度 */
 typedef struct {
     bool eigenfunctions;         ///< 是否计算深度采样的本征函数
-    bool energy;                 ///< 是否计算能量积分和群速度
-    bool phase_kernel;           ///< 是否计算相速度核，同时计算能量积分和群速度
+    bool phase_kernel;           ///< 是否计算相速度核
     bool group_kernel;           ///< 是否计算群速度核，同时计算相速度核
     real_t group_kernel_shift;   ///< 群速度核的正频率偏移量，Hz，0 表示使用相邻频点差分
     real_t kernel_dz;            ///< 敏感核分段间距，0 表示直接使用物理层

@@ -22,268 +22,195 @@
 #include "grt/modal/secular.h"
 
 
-void grt_GRT_matrix_allLayer_Rayl(MODEL1D_STATE *mstat, const cplx_t k, RT_MATRIX *Mall_RL, RT_MATRIX *Mall_FR)
+/*
+ * 第 i 层顶面向上看有 d_i^+ = F_i u_i^+，底面向下看有 u_{i+1}^- = G_i d_{i+1}^-
+ * 先将反射矩阵移到层的另一端，再与未附加时延的局部 RT 系数合并
+ *
+ * 自上而下，j = i+1，P = D_i F_i U_i
+ *   X_j = (I - RD_j P)^(-1) TU_j,    F_j = RU_j + TD_j P X_j
+ * 自下而上，j = i+1，Q = U_j G_j D_j
+ *   Y_j = (I - RU_j Q)^(-1) TD_j,    G_i = RD_j + TU_j Q Y_j
+ *
+ * 回代时第 i 层只需保存 F_i 和 X_{i+1}，或 G_i 和 Y_{i+1}
+ * 层内的 TU, TD 只含时延 U_i, D_i，invT 为上述 X 或 Y
+ */
+
+/**
+ * 从两端递推到 Rayleigh 波参考面，固液参考面由三阶匹配单独处理
+ * @param[in,out]  mstat          已更新波数的模型状态
+ * @param[in]      iref           参考层
+ * @param[in]      match_top      是否直接匹配顶面边界条件
+ * @param[in]      path           参考面类型和可选的回代数组
+ */
+static void grt_GRT_matrix_Rayl(MODEL1D_STATE *mstat, size_t iref, bool match_top, const MODAL_PATH *path)
 {
-    grt_update_mod1d_state_k(mstat, k);
+    const MODEL1D *model = mstat->mod1d;
+    RT_MATRIX *upper = &mstat->M_FA;
+    RT_MATRIX *lower = &mstat->M_BL;
+    grt_reset_RT_matrix_PSV(upper);
+    grt_reset_RT_matrix_PSV(lower);
 
-    size_t nlay = mstat->mod1d->n;
-
-    // 顶底界面
-    RT_MATRIX *M_top = &mstat->M_top;
-    RT_MATRIX *M_bot = &mstat->M_bot;
-
-    for(size_t iy = 0; iy < nlay; ++iy){
-        grt_reset_RT_matrix_PSV(&Mall_RL[iy]);
-        grt_reset_RT_matrix_PSV(&Mall_FR[iy]);
+    // 顶面直接匹配时不构造可能有极点的自由面反射矩阵
+    if(!match_top){
+        grt_topbound_RU_PSV(mstat);
+        grt_cmat2x2_assign(mstat->M_top.RU, upper->RU);
     }
-
-    // 循环每一层
-    for(size_t iy = 1; iy < nlay-1; ++iy)
-    {
-        // 定义物理层内的反射透射系数矩阵
-        RT_MATRIX *M = &(RT_MATRIX){};
-        grt_reset_RT_matrix_PSV(M);
-
-        // 对第iy层的系数矩阵赋值
-        grt_RT_matrix_PSV(mstat, iy, M);
-        
-        // 加入时间延迟因子(第iy-1界面与第iy界面之间)
-        grt_delay_RT_matrix_PSV(mstat, iy, M);
-        
-        // FR
-        if(iy == 1){
-            memcpy(&Mall_FR[iy], M, sizeof(*M));
-        }
-        else{
-            grt_recursion_RT_matrix_PSV(&Mall_FR[iy-1], M, &Mall_FR[iy]);
-        }
-        
-        // RL
-        memcpy(&Mall_RL[iy-1], M, sizeof(*M));
-        for(size_t my = 0; my < iy-1; ++my){
-            grt_recursion_RT_matrix_PSV(&Mall_RL[my], M, &Mall_RL[my]);
-        }
-    } // END for loop 
-    //===================================================================================
-
-    // ---------- 只算到 n-1 层 --------------
-    // 递推 RU_FR
-    grt_topbound_RU_PSV(mstat);
-    for(size_t iy = 0; iy < nlay-1; ++iy){
-        grt_recursion_RU_PSV(M_top, &Mall_FR[iy], &Mall_FR[iy]);
-    }
-
-    // 递推 RD_RL
-    if(nlay > 1){
-        grt_botbound_RD_PSV(mstat);
-    }
-    for(size_t iy = 0; iy < nlay-1; ++iy){
-        grt_recursion_RD_PSV(&Mall_RL[iy], M_bot, &Mall_RL[iy]);
-    }
-    
-}
-
-
-void grt_GRT_matrix_allLayer_Love(MODEL1D_STATE *mstat, const cplx_t k, RT_MATRIX *Mall_RL, RT_MATRIX *Mall_FR)
-{
-    grt_update_mod1d_state_k(mstat, k);
-
-    size_t nlay = mstat->mod1d->n;
-
-    // 顶底界面
-    RT_MATRIX *M_top = &mstat->M_top;
-    RT_MATRIX *M_bot = &mstat->M_bot;
-
-    for(size_t iy = 0; iy < nlay; ++iy){
-        grt_reset_RT_matrix_SH(&Mall_RL[iy]);
-        grt_reset_RT_matrix_SH(&Mall_FR[iy]);
-    }
-
-    // 循环每一层
-    for(size_t iy = 1; iy < nlay-1; ++iy)
-    {
-        // 定义物理层内的反射透射系数矩阵
-        RT_MATRIX *M = &(RT_MATRIX){};
-        grt_reset_RT_matrix_SH(M);
-
-        // 对第iy层的系数矩阵赋值
-        grt_RT_matrix_SH(mstat, iy, M);
-        
-        // 加入时间延迟因子(第iy-1界面与第iy界面之间)
-        grt_delay_RT_matrix_SH(mstat, iy, M);
-        
-        // FR
-        if(iy == 1){
-            memcpy(&Mall_FR[iy], M, sizeof(*M));
-        }
-        else{
-            grt_recursion_RT_matrix_SH(&Mall_FR[iy-1], M, &Mall_FR[iy]);
-        }
-        
-        // RL
-        memcpy(&Mall_RL[iy-1], M, sizeof(*M));
-        for(size_t my = 0; my < iy-1; ++my){
-            grt_recursion_RT_matrix_SH(&Mall_RL[my], M, &Mall_RL[my]);
-        }
-    } // END for loop 
-    //===================================================================================
-
-    // ---------- 只算到 n-1 层 --------------
-    // 递推 RU_FR
-    grt_topbound_RU_SH(mstat);
-    for(size_t iy = 0; iy < nlay-1; ++iy){
-        grt_recursion_RU_SH(M_top, &Mall_FR[iy], &Mall_FR[iy]);
-    }
-
-    // 递推 RD_RL
-    if(nlay > 1){
-        grt_botbound_RD_SH(mstat);
-    }
-    for(size_t iy = 0; iy < nlay-1; ++iy){
-        grt_recursion_RD_SH(&Mall_RL[iy], M_bot, &Mall_RL[iy]);
-    }
-}
-
-void grt_GRT_matrix_Rayl(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref)
-{
-    grt_update_mod1d_state_k(mstat, k);
-    
-    size_t nlay = mstat->mod1d->n;
-
-    // 广义层的反射透射系数
-    RT_MATRIX *M_BL = &mstat->M_BL;
-    RT_MATRIX *M_RS = &mstat->M_RS;
-    RT_MATRIX *M_FA = &mstat->M_FA;
-    // 顶底界面
-    RT_MATRIX *M_top = &mstat->M_top;
-    RT_MATRIX *M_bot = &mstat->M_bot;
-
-    bool *isLiquid = mstat->mod1d->isLiquid;
-
-    grt_reset_RT_matrix_PSV(M_BL);
-    grt_reset_RT_matrix_PSV(M_RS);
-    grt_reset_RT_matrix_PSV(M_FA);
-    grt_reset_RT_matrix_PSV(M_top);
-    grt_reset_RT_matrix_PSV(M_bot);
-
-    // 从顶到底，计算RD_RL
-    for(size_t iy = 1; iy < nlay-1; ++iy)
-    {
-        // 界面两侧性质不同（固-液），计算广义矩阵时跳过该层，在组成久期函数时会单独处理该界面
-        if(iy == iref && (isLiquid[iref-1] ^ isLiquid[iref]) == 1){
-            continue;
+    for(size_t i = 0; i < iref; ++i){
+        RT_MATRIX *layer = path->layers ? &path->layers[i] : NULL;
+        cplx_t U[2][2], D[2][2];
+        grt_get_layer_delay_PSV(mstat, i, model->Thk[i], U, D);
+        if(layer){
+            grt_cmat2x2_assign(upper->RU, layer->RU);
+            grt_cmat2x2_assign(U, layer->TU);
+            grt_cmat2x2_assign(D, layer->TD);
         }
 
-        // 定义物理层内的反射透射系数矩阵
-        RT_MATRIX *M = &(RT_MATRIX){};
-        grt_reset_RT_matrix_PSV(M);
+        bool halfspace = i == 0 && model->topbound == GRT_BOUND_HALFSPACE;
+        if(!halfspace){
+            grt_cmat2x2_mul(D, upper->RU, upper->RU);
+            grt_cmat2x2_mul(upper->RU, U, upper->RU);
+        }
+        if(i + 1 == iref && path->mixed){
+            break;
+        }
+        RT_MATRIX local = {0};
+        grt_RT_matrix_PSV(mstat, i + 1, &local);
+        if(halfspace){
+            // 上半空间无返回波，X = TU
+            grt_cmat2x2_assign(local.RU, upper->RU);
+            grt_cmat2x2_assign(local.TU, upper->invT);
+        } else {
+            grt_recursion_RU_PSV(upper, &local, upper);
+        }
+        if(layer){
+            grt_cmat2x2_assign(upper->invT, layer->invT);
+        }
+    }
 
-        // 对第iy层的系数矩阵赋值
-        grt_RT_matrix_PSV(mstat, iy, M);
-
-        // 加入时间延迟因子(第iy-1界面与第iy界面之间)
-        grt_delay_RT_matrix_PSV(mstat, iy, M);
-
-        // FR
-        if(iy <= iref){
-            if(iy == 1){
-                memcpy(M_FA, M, sizeof(*M));
+    // 底面直接匹配时上部反射已知，底部半空间则从无上行入射波开始
+    if(path->bottom_reference){
+        return;
+    }
+    for(size_t i = model->n - 1; i-- > iref;){
+        if(i + 2 == model->n){
+            if(model->botbound == GRT_BOUND_HALFSPACE){
+                // 下半空间无返回波，Y = TD
+                grt_RT_matrix_PSV(mstat, i + 1, lower);
+                grt_cmat2x2_assign(lower->TD, lower->invT);
             } else {
-                grt_recursion_RT_matrix_PSV(M_FA, M, M_FA);  // 写入原地址
+                grt_get_layer_reflection_PSV(mstat, i, WAVE_DOWN, model->botbound, lower->RD);
+            }
+        } else {
+            RT_MATRIX local = {0};
+            grt_RT_matrix_PSV(mstat, i + 1, &local);
+            grt_recursion_RD_PSV(&local, lower, lower);
+        }
+
+        cplx_t U[2][2], D[2][2];
+        grt_get_layer_delay_PSV(mstat, i, model->Thk[i], U, D);
+        if(path->layers){
+            RT_MATRIX *layer = &path->layers[i];
+            grt_cmat2x2_assign(lower->RD, layer->RD);
+            grt_cmat2x2_assign(lower->invT, layer->invT);
+            grt_cmat2x2_assign(U, layer->TU);
+            grt_cmat2x2_assign(D, layer->TD);
+        }
+        grt_cmat2x2_mul(U, lower->RD, lower->RD);
+        grt_cmat2x2_mul(lower->RD, D, lower->RD);
+    }
+}
+
+
+/**
+ * 仅在参考层所在的连续固体区段内递推 Love 波，液体端面取自由边界
+ * @param[in,out]  mstat          已更新波数的模型状态
+ * @param[in]      iref           参考层
+ * @param[in,out]  path           固体区段范围和可选的回代数组
+ */
+static void grt_GRT_matrix_Love(MODEL1D_STATE *mstat, size_t iref, MODAL_PATH *path)
+{
+    const MODEL1D *model = mstat->mod1d;
+    size_t nmaterial = model->botbound == GRT_BOUND_HALFSPACE ? model->n : model->n - 1;
+    if(iref >= nmaterial || model->isLiquid[iref]){
+        GRTRaiseError("The Love-wave reference layer must be solid.");
+    }
+    size_t first = iref;
+    size_t end = iref + 1;
+    while(first > 0 && !model->isLiquid[first - 1]){
+        --first;
+    }
+    while(end < nmaterial && !model->isLiquid[end]){
+        ++end;
+    }
+    GRT_BOUND_TYPE top = first == 0 ? model->topbound : GRT_BOUND_FREE;
+    GRT_BOUND_TYPE bot = end == nmaterial ? model->botbound : GRT_BOUND_FREE;
+    path->first = first;
+    path->end = end;
+
+    RT_MATRIX *upper = &mstat->M_FA;
+    RT_MATRIX *lower = &mstat->M_BL;
+    grt_reset_RT_matrix_SH(upper);
+    grt_reset_RT_matrix_SH(lower);
+
+    // 两端自由且全段处在同一 S 波临界点时，直接恢复常位移模态
+    if(path->layers && top == GRT_BOUND_FREE && bot == GRT_BOUND_FREE){
+        path->constant = true;
+        for(size_t i = first; i < end; ++i){
+            if(fabs(creal(mstat->c_phase) - model->Vb[i]) > GRT_EIGENV_DELTA_XTOL*fmax(1.0, model->Vb[i])){
+                path->constant = false;
+                break;
             }
         }
-        // RL
-        else {
-            if(iy == iref+1){
-                memcpy(M_BL, M, sizeof(*M));
-            } else {
-                grt_recursion_RT_matrix_PSV(M_BL, M, M_BL);  // 写入原地址
-            } 
+        if(path->constant){
+            upper->RUL = lower->RDL = 1.0;
+            return;
         }
-    } // END for loop 
-    //===================================================================================
-
-    // 递推 RU_FR
-    grt_topbound_RU_PSV(mstat);
-    grt_recursion_RU_PSV(M_top, M_FA, M_FA);
-
-    // 递推 RD_RL
-    // 参考界面若直接连接底部液固半空间，局部匹配已包含该界面，下方无返回波
-    if(nlay > 1 && !(iref + 1 == nlay && isLiquid[iref] != isLiquid[iref - 1])){
-        grt_botbound_RD_PSV(mstat);
     }
-    grt_recursion_RD_PSV(M_BL, M_bot, M_BL);
-}
 
-
-void grt_GRT_matrix_Love(MODEL1D_STATE *mstat, const cplx_t k, const size_t iref)
-{
-    grt_update_mod1d_state_k(mstat, k);
-
-    size_t nlay = mstat->mod1d->n;
-
-    // 广义层的反射透射系数
-    RT_MATRIX *M_BL = &mstat->M_BL;
-    RT_MATRIX *M_RS = &mstat->M_RS;
-    RT_MATRIX *M_FA = &mstat->M_FA;
-    // 顶底界面
-    RT_MATRIX *M_top = &mstat->M_top;
-    RT_MATRIX *M_bot = &mstat->M_bot;
-
-    grt_reset_RT_matrix_SH(M_BL);
-    grt_reset_RT_matrix_SH(M_RS);
-    grt_reset_RT_matrix_SH(M_FA);
-    grt_reset_RT_matrix_SH(M_top);
-    grt_reset_RT_matrix_SH(M_bot);
-
-    // 从顶到底，计算RD_RL
-    for(size_t iy = 1; iy < nlay-1; ++iy)
-    {
-        // 定义物理层内的反射透射系数矩阵
-        RT_MATRIX *M = &(RT_MATRIX){};
-        grt_reset_RT_matrix_SH(M);
-
-        // 对第iy层的系数矩阵赋值
-        grt_RT_matrix_SH(mstat, iy, M);
-        
-        // fprintf(stderr, "RDL="GRT_CMPLX_FMT"\n", GRT_CMPLX_SPLIT(M->RDL));
-        // fprintf(stderr, "RUL="GRT_CMPLX_FMT"\n", GRT_CMPLX_SPLIT(M->RUL));
-        // fprintf(stderr, "TDL="GRT_CMPLX_FMT"\n", GRT_CMPLX_SPLIT(M->TDL));
-        // fprintf(stderr, "TUL="GRT_CMPLX_FMT"\n", GRT_CMPLX_SPLIT(M->TUL));
-
-        // 加入时间延迟因子(第iy-1界面与第iy界面之间)
-        grt_delay_RT_matrix_SH(mstat, iy, M);
-
-        // FR
-        if(iy <= iref){
-            if(iy == 1){
-                memcpy(M_FA, M, sizeof(*M));
-            } else {
-                grt_recursion_RT_matrix_SH(M_FA, M, M_FA);  // 写入原地址
-            }
-        }
-        // RL
-        else {
-            if(iy == iref+1){
-                memcpy(M_BL, M, sizeof(*M));
-            } else {
-                grt_recursion_RT_matrix_SH(M_BL, M, M_BL);  // 写入原地址
-            } 
-        }
-        
-        // fprintf(stderr, "iy=%zu, RDL=%f\n", iy, creal(mod1d->M_BL.RDL));
-    } // END for loop 
-    //===================================================================================
-
-    // 递推 RU_FR
-    grt_topbound_RU_SH(mstat);
-    grt_recursion_RU_SH(M_top, M_FA, M_FA);
-
-    // 递推 RD_RL
-    if(nlay > 1){
-        grt_botbound_RD_SH(mstat);
+    if(top != GRT_BOUND_HALFSPACE){
+        upper->RUL = grt_get_layer_reflection_SH(mstat, first, top);
     }
-    grt_recursion_RD_SH(M_BL, M_bot, M_BL);
+    for(size_t i = first; i < iref; ++i){
+        cplx_t E = grt_get_layer_delay_SH(mstat, i, model->Thk[i]);
+        cplx_t F = upper->RUL;
+        RT_MATRIX local = {0};
+        grt_RT_matrix_SH(mstat, i + 1, &local);
+        if(i == first && top == GRT_BOUND_HALFSPACE){
+            upper->RUL = local.RUL;
+            upper->invTL = local.TUL;
+        } else {
+            upper->RUL *= E*E;
+            grt_recursion_RU_SH(upper, &local, upper);
+        }
+        if(path->layers){
+            RT_MATRIX *layer = &path->layers[i];
+            layer->RUL = F;
+            layer->invTL = upper->invTL;
+            layer->TUL = layer->TDL = E;
+        }
+    }
+
+    size_t last = bot == GRT_BOUND_HALFSPACE ? end - 1 : end;
+    for(size_t i = last; i-- > iref;){
+        if(i + 1 == end){
+            lower->RDL = grt_get_layer_reflection_SH(mstat, i, bot);
+        } else if(i + 1 == last && bot == GRT_BOUND_HALFSPACE){
+            grt_RT_matrix_SH(mstat, i + 1, lower);
+            lower->invTL = lower->TDL;
+        } else {
+            RT_MATRIX local = {0};
+            grt_RT_matrix_SH(mstat, i + 1, &local);
+            grt_recursion_RD_SH(&local, lower, lower);
+        }
+        cplx_t E = grt_get_layer_delay_SH(mstat, i, model->Thk[i]);
+        if(path->layers){
+            RT_MATRIX *layer = &path->layers[i];
+            layer->RDL = lower->RDL;
+            layer->invTL = lower->invTL;
+            layer->TUL = layer->TDL = E;
+        }
+        lower->RDL *= E*E;
+    }
 }
 
 real_t grt_secular_function_cbegin(const MODEL1D_STATE *mstat, const size_t iref, DISPER_TYPE wtype)
@@ -298,7 +225,7 @@ real_t grt_secular_function_cbegin(const MODEL1D_STATE *mstat, const size_t iref
         return 0.0;
     }
     if(wtype == GRT_DISPERSION_RAYL){
-        // 逻辑应与 grt_secular_function_potential_Rayl 函数相互呼应
+        // 逻辑应与 grt_secular_state_Rayl 函数相互呼应
         // 界面两侧均为固体
         if(! isLiquid[iref] && (iref==0 || (! isLiquid[iref-1]))){
             if(iref > 0)  cbegin = Vb[iref];
@@ -315,8 +242,41 @@ real_t grt_secular_function_cbegin(const MODEL1D_STATE *mstat, const size_t iref
     return cbegin;
 }
 
-void grt_secular_function_potential_Rayl(
-    MODEL1D_STATE *mstat, const real_t cphase, size_t iref, cplx_t *psec, cplx_t ppot[GRT_RAYL_DIM], cplx_t ppotUp[GRT_RAYL_DIM])
+/** 从模最大的行求二维匹配矩阵的零空间 */
+static void null_vector(const cplx_t M[2][2], cplx_t v[2])
+{
+    real_t n0 = hypot(cabs(M[0][0]), cabs(M[0][1]));
+    real_t n1 = hypot(cabs(M[1][0]), cabs(M[1][1]));
+    size_t row = n0 >= n1 ? 0 : 1;
+    real_t norm = fmax(n0, n1);
+    v[0] = norm == 0.0 ? 1.0 : -M[row][1]/norm;
+    v[1] = norm == 0.0 ? 0.0 :  M[row][0]/norm;
+}
+
+/** 自由面匹配牵引，刚性面匹配位移 */
+static void boundary_columns(const MODEL1D_STATE *mstat, size_t iy, bool rigid, cplx_t U[2][2], cplx_t D[2][2])
+{
+    if(rigid){
+        grt_get_layer_receiver_PSV(mstat, iy, WAVE_UP, false, U);
+        grt_get_layer_receiver_PSV(mstat, iy, WAVE_DOWN, false, D);
+    } else {
+        grt_get_layer_impedance_PSV(mstat, iy, WAVE_UP, U);
+        grt_get_layer_impedance_PSV(mstat, iy, WAVE_DOWN, D);
+    }
+}
+
+/**
+ * Rayleigh 波参考面匹配，特殊边界直接使用位移或牵引条件
+ * @param[in,out]  mstat    模型状态
+ * @param[in]      cphase   相速度
+ * @param[in]      iref     参考层
+ * @param[out]     psec     久期函数值
+ * @param[out]     wave     参考面下侧振幅，可为空
+ * @param[out]     other    参考面上侧或有限层底面振幅，可为空
+ * @param[in,out]  path     参考面类型和可选的回代数组
+ */
+static void grt_secular_state_Rayl(MODEL1D_STATE *mstat, real_t cphase, size_t iref, cplx_t *psec,
+                                   cplx_t wave[GRT_RAYL_DIM], cplx_t other[GRT_RAYL_DIM], MODAL_PATH *path)
 {
     MODEL1D *mod1d = mstat->mod1d;
     bool top_free = mod1d->topbound == GRT_BOUND_FREE;
@@ -324,225 +284,126 @@ void grt_secular_function_potential_Rayl(
     bool bottom_halfspace = mod1d->botbound == GRT_BOUND_HALFSPACE;
     bool single_upper_halfspace = mod1d->n == 2 && top_halfspace;
     real_t k = creal(mstat->omega)/cphase;
-    // 没有有限夹层时，直接对半空间衰减势施加界面连续条件或有限边界条件
+    grt_update_mod1d_state_k(mstat, k, GRT_WAVE_PSV);
+
+    // 没有有限夹层时，直接对半空间衰减波施加界面连续条件或有限边界条件
     if(single_upper_halfspace && mod1d->isLiquid[0] && (!bottom_halfspace || mod1d->isLiquid[1])){
         // 单一声学半空间的有限端点，或两个声学半空间直接接触，均无离散俘获模态
-        grt_update_mod1d_state_k(mstat, k);
         if(bottom_halfspace){
-            *psec = cphase*(mstat->eta[0]/mod1d->Rho[0] + mstat->eta[1]/mod1d->Rho[1]);
+            *psec = cphase*((mstat->layers[0].a/mstat->omega)/mod1d->Rho[0] + (mstat->layers[1].a/mstat->omega)/mod1d->Rho[1]);
         } else if(mod1d->botbound == GRT_BOUND_RIGID){
-            *psec = cphase*mstat->eta[0];
+            *psec = cphase*(mstat->layers[0].a/mstat->omega);
         } else {
             *psec = 1.0;
         }
         return;
     }
     if(single_upper_halfspace && !(bottom_halfspace && (mod1d->isLiquid[0] || mod1d->isLiquid[1]))){
-        grt_update_mod1d_state_k(mstat, k);
-        cplx_t upper[4][4], lower[4][4], match[4][4] = {0};
-        grt_get_layer_D(mstat, 0, false, upper);
-        size_t dim = 2;
-        size_t row = (mod1d->botbound == GRT_BOUND_FREE) ? 2 : 0;
+        // 无有限夹层时，固固界面两侧的总位移相同
+        cplx_t match[2][2], lower[2][2];
+        bool rigid = mod1d->botbound == GRT_BOUND_RIGID;
+        boundary_columns(mstat, 0, rigid, match, lower);
         if(bottom_halfspace){
-            dim = 4;
-            row = 0;
-            grt_get_layer_D(mstat, 1, false, lower);
+            grt_get_layer_impedance_PSV(mstat, 1, WAVE_DOWN, lower);
+            grt_cmat2x2_sub(match, lower, match);
         }
-        for(size_t j = 0; j < dim; ++j){
-            for(size_t l = 0; l < 2; ++l){
-                match[j][l] = upper[row + j][l];
-                if(dim == 4){
-                    match[j][l + 2] = -lower[j][l + 2];
-                }
+        real_t scale = rigid ? 1.0 : cabs(mstat->layers[0].mu)*k;
+        *psec = (match[0][0]*match[1][1] - match[0][1]*match[1][0])/(scale*scale);
+        if(wave && other){
+            null_vector(match, other);
+            if(bottom_halfspace){
+                memcpy(wave + 2, other, 2*sizeof(cplx_t));
             }
-        }
-        // 列归一化消除位势幅值及波数的影响，再用主元消去计算行列式
-        for(size_t l = 0; l < dim; ++l){
-            real_t norm = 0.0;
-            for(size_t j = 0; j < dim; ++j){
-                norm = hypot(norm, cabs(match[j][l]));
-            }
-            if(norm > 0.0){
-                for(size_t j = 0; j < dim; ++j){
-                    match[j][l] /= norm;
-                }
-            }
-        }
-        *psec = 1.0;
-        for(size_t l = 0; l < dim; ++l){
-            size_t pivot = l;
-            for(size_t j = l + 1; j < dim; ++j){
-                if(cabs(match[j][l]) > cabs(match[pivot][l])){
-                    pivot = j;
-                }
-            }
-            if(match[pivot][l] == 0.0){
-                *psec = 0.0;
-                break;
-            }
-            if(pivot != l){
-                for(size_t j = l; j < dim; ++j){
-                    cplx_t temp = match[l][j];
-                    match[l][j] = match[pivot][j];
-                    match[pivot][j] = temp;
-                }
-                *psec = -*psec;
-            }
-            *psec *= match[l][l];
-            for(size_t j = l + 1; j < dim; ++j){
-                cplx_t factor = match[j][l]/match[l][l];
-                for(size_t m = l + 1; m < dim; ++m){
-                    match[j][m] -= factor*match[l][m];
-                }
-            }
-        }
-        // 这类退化模型的本征势由 grt_get_mod_potential_Up_Down_Rayl 直接匹配
-        if(ppot != NULL){
-            memset(ppot, 0, sizeof(cplx_t)*GRT_RAYL_DIM);
         }
         return;
     }
-    // 两个液固半空间直接接触时，匹配面为底部半空间顶面
     if(single_upper_halfspace){
         iref = 1;
     }
-    grt_GRT_matrix_Rayl(mstat, k, iref);
 
     bool *isLiquid = mod1d->isLiquid;
     real_t *Va = mod1d->Va;
     real_t *Vb = mod1d->Vb;
     real_t *Thk = mod1d->Thk;
-    real_t cref = 0.0;
+    path->mixed = iref > 0 && isLiquid[iref] != isLiquid[iref - 1];
+    bool solid = !isLiquid[iref] && !path->mixed;
+    bool last_finite_layer = iref + 2 == mod1d->n && !bottom_halfspace;
+    path->bottom_reference = solid && last_finite_layer && !(iref == 0 && top_free);
+    bool match_top = solid && iref == 0 && !top_halfspace && !path->bottom_reference && cphase < Vb[0];
+    grt_GRT_matrix_Rayl(mstat, iref, match_top, path);
 
     // 界面两侧均为固体
-    if(! isLiquid[iref] && (iref==0 || (! isLiquid[iref-1]))){
+    if(solid){
         cplx_t Det[2][2] = GRT_INIT_ZERO_2x2_MATRIX;
-        cref = Vb[0];
-        bool last_finite_layer = iref + 2 == mod1d->n && !bottom_halfspace;
-        bool bottom_reference = last_finite_layer && !(iref == 0 && top_free);
-        bool top_reference = iref == 0 && !top_halfspace;
-        if(bottom_reference){
-            // 从本层底面施加边界条件，避免底面局域模态落在反射矩阵的极点上
-            cplx_t upper[2][2], lower[2][2], delayed[2][2];
-            cplx_t factors[2] = {exp(-mstat->omega*Thk[iref]*mstat->eta[iref]), exp(-mstat->omega*Thk[iref]*mstat->etb[iref])};
-            for(size_t j = 0; j < 2; ++j){
-                for(size_t l = 0; l < 2; ++l){
-                    delayed[j][l] = factors[j]*mstat->M_FA.RU[j][l]*factors[l];
-                }
-            }
-            if(mod1d->botbound == GRT_BOUND_FREE){
-                grt_get_layer_D21(mstat, iref, upper);
-                grt_get_layer_D22(mstat, iref, lower);
-            } else {
-                grt_get_layer_D11(mstat, iref, upper);
-                grt_get_layer_D12(mstat, iref, lower);
-            }
+        real_t scale = 1.0;
+        if(path->bottom_reference){
+            // 在有限层底面匹配，避免使用底界反射矩阵的极点
+            cplx_t upper[2][2], lower[2][2], delayed[2][2], U[2][2], D[2][2];
+            grt_get_layer_delay_PSV(mstat, iref, Thk[iref], U, D);
+            grt_cmat2x2_mul(D, mstat->M_FA.RU, delayed);
+            grt_cmat2x2_mul(delayed, U, delayed);
+            bool rigid = mod1d->botbound == GRT_BOUND_RIGID;
+            boundary_columns(mstat, iref, rigid, upper, lower);
             grt_cmat2x2_mul(lower, delayed, Det);
             grt_cmat2x2_add(upper, Det, Det);
-            *psec = Det[0][0]*Det[1][1] - Det[0][1]*Det[1][0];
-            if(ppot != NULL && ppotUp != NULL){
-                real_t norm0 = hypot(cabs(Det[0][0]), cabs(Det[0][1]));
-                real_t norm1 = hypot(cabs(Det[1][0]), cabs(Det[1][1]));
-                size_t row = (norm0 >= norm1) ? 0 : 1;
-                real_t norm = GRT_MAX(norm0, norm1);
-                ppotUp[0] = -Det[row][1]/norm;
-                ppotUp[1] =  Det[row][0]/norm;
-                grt_cmat2x1_mul(delayed, ppotUp, ppotUp + 2);
-                for(size_t j = 0; j < 2; ++j){
-                    ppot[j] = factors[j]*ppotUp[j];
+            if(!rigid){
+                scale = cabs(mstat->layers[iref].mu)*k;
+            }
+            if(wave && other){
+                null_vector(Det, other);
+                grt_cmat2x1_mul(delayed, other, other + 2);
+                grt_cmat2x1_mul(U, other, wave);
+                grt_cmat2x1_mul(mstat->M_FA.RU, wave, wave + 2);
+            }
+        } else {
+            if(match_top){
+                cplx_t upper[2][2], lower[2][2];
+                boundary_columns(mstat, 0, !top_free, upper, lower);
+                grt_cmat2x2_mul(upper, mstat->M_BL.RD, Det);
+                grt_cmat2x2_add(lower, Det, Det);
+                if(top_free){
+                    scale = cabs(mstat->layers[0].mu)*k;
                 }
-                grt_cmat2x1_mul(mstat->M_FA.RU, ppot, ppot + 2);
-            }
-            return;
-        }
-        if(top_reference && (cphase < cref)){
-            // 直接施加顶面约束，避免自由表面反射矩阵在 Rayleigh 波速处出现极点
-            cplx_t D21[2][2], D22[2][2];
-            if(mod1d->topbound == GRT_BOUND_RIGID){
-                grt_get_layer_D11(mstat, 0, D21);
-                grt_get_layer_D12(mstat, 0, D22);
             } else {
-                // 自由表面保持久期函数原有的无量纲幅度
-                cplx_t gamma = 1.0 - 0.5*cphase*cphase*mstat->sb2[0];
-                cplx_t cp = cphase*mstat->eta[0];
-                cplx_t cs = cphase*mstat->etb[0];
-                D21[0][0] = gamma;    D21[0][1] =  cs;
-                D21[1][0] =  cp;      D21[1][1] = gamma;
-                D22[0][0] = gamma;    D22[0][1] = -cs;
-                D22[1][0] = -cp;      D22[1][1] = gamma;
+                grt_cmat2x2_mul(mstat->M_FA.RU, mstat->M_BL.RD, Det);
+                grt_cmat2x2_one_sub(Det);
             }
-            grt_cmat2x2_mul(D21, mstat->M_BL.RD, Det);
-            grt_cmat2x2_add(D22, Det, Det);
-            *psec = Det[0][0]*Det[1][1] - Det[0][1]*Det[1][0];
-            // 适当控制久期函数幅值
-            *psec /= 2.0;
+            if(wave){
+                null_vector(Det, wave + 2);
+                grt_cmat2x1_mul(mstat->M_BL.RD, wave + 2, wave);
+            }
         }
-        else {
-            grt_cmat2x2_mul(mstat->M_FA.RU, mstat->M_BL.RD, Det);
-            grt_cmat2x2_one_sub(Det);
-            *psec = Det[0][0]*Det[1][1] - Det[0][1]*Det[1][0];
-        }
-
-        // 返回对应的垂直波函数
-        if(ppot != NULL){
-            // 假设一个比例
-            real_t norm0 = hypot(cabs(Det[0][0]), cabs(Det[0][1]));
-            real_t norm1 = hypot(cabs(Det[1][0]), cabs(Det[1][1]));
-            size_t row = (norm0 >= norm1) ? 0 : 1;
-            real_t norm = GRT_MAX(norm0, norm1);
-            ppot[2] = -Det[row][1]/norm;
-            ppot[3] =  Det[row][0]/norm;
-            grt_cmat2x1_mul(mstat->M_BL.RD, ppot+2, ppot);
-        }
+        *psec = (Det[0][0]*Det[1][1] - Det[0][1]*Det[1][0])/(scale*scale);
     }
-    // 界面两侧均为液体
-    else if(isLiquid[iref] && (iref==0 || (isLiquid[iref-1]))){
+    else if(!path->mixed){
         *psec = 1.0 - mstat->M_FA.RU[0][0]*mstat->M_BL.RD[0][0];
-        // 返回对应的垂直波函数
-        if(ppot != NULL){
-            ppot[2] = 1.0;
-            ppot[3] = 0.0;
-            ppot[0] = mstat->M_BL.RD[0][0];
-            ppot[1] = 0.0;
+        // 返回对应的波场振幅
+        if(wave != NULL){
+            wave[2] = 1.0;
+            wave[3] = 0.0;
+            wave[0] = mstat->M_BL.RD[0][0];
+            wave[1] = 0.0;
         }
     }
     // 界面两侧为液固/固液，此时 iref >= 1
     // Qin * diag{RU, RD} - Qout
     else {
-        // TODO
-        // 这一块儿的公式有一些变体比较有意思，固体-固体界面也适用，有空放到在线文档里
         cplx_t Qin[3][3] = {0}, Qout[3][3] = {0};
         grt_Q_mat3x3_ls_PSV(mstat, iref, Qin, Qout);
         cplx_t R3[3][3] = {0};
-        cplx_t RU_FA_delay[2][2] = {0};
-        if(isLiquid[iref-1]){
-            cref = GRT_MIN(Va[iref-1], Vb[iref]);
-            cplx_t ex2a = exp( - 2.0 * mstat->omega * Thk[iref-1] * mstat->eta[iref-1]);
-            R3[0][0] = RU_FA_delay[0][0] = ex2a * mstat->M_FA.RU[0][0];
-            R3[1][1] = mstat->M_BL.RD[0][0];
-            R3[1][2] = mstat->M_BL.RD[0][1];
-            R3[2][1] = mstat->M_BL.RD[1][0];
-            R3[2][2] = mstat->M_BL.RD[1][1];
-        } else {
-            cref = GRT_MIN(Vb[iref-1], Va[iref]);
-            real_t thk = Thk[iref-1];
-            cplx_t eta1 = mstat->eta[iref-1];
-            cplx_t etb1 = mstat->etb[iref-1];
-            
-            cplx_t exa, exb, ex2a, ex2b, exab;
-            exa = exp(- mstat->omega*thk*eta1);
-            exb = exp(- mstat->omega*thk*etb1);
-            ex2a = exa * exa;
-            ex2b = exb * exb;
-            exab = exa * exb;
-
-            R3[0][0] = mstat->M_BL.RD[0][0];
-            R3[1][1] = RU_FA_delay[0][0] = ex2a * mstat->M_FA.RU[0][0];
-            R3[1][2] = RU_FA_delay[0][1] = exab * mstat->M_FA.RU[0][1];
-            R3[2][1] = RU_FA_delay[1][0] = exab * mstat->M_FA.RU[1][0];
-            R3[2][2] = RU_FA_delay[1][1] = ex2b * mstat->M_FA.RU[1][1];
+        // 上部递推已将反射矩阵移至固液参考面上侧
+        const cplx_t (*RU_FA_delay)[2] = mstat->M_FA.RU;
+        bool fluid_above = isLiquid[iref-1];
+        size_t fluid = fluid_above ? iref-1 : iref;
+        size_t solid = fluid_above ? iref : iref-1;
+        real_t cref = fmin(Va[fluid], Vb[solid]);
+        const cplx_t (*R)[2] = fluid_above ? mstat->M_BL.RD : RU_FA_delay;
+        R3[0][0] = fluid_above ? RU_FA_delay[0][0] : mstat->M_BL.RD[0][0];
+        for(int j = 0; j < 2; ++j){
+            for(int l = 0; l < 2; ++l){
+                R3[j+1][l+1] = R[j][l];
+            }
         }
-
         if(cphase < cref){
             grt_cmatmxn_mul(3, 3, 3, Qin, R3, R3);
             grt_cmatmxn_sub(3, 3, R3, Qout, R3);
@@ -569,12 +430,14 @@ void grt_secular_function_potential_Rayl(
                + R3[0][2] * (R3[1][0] * R3[2][1] - R3[1][1] * R3[2][0]);
 
         // 适当调整幅值
-        if(cphase < cref && cphase > 1.0){
-            *psec /= 4.0*cphase*cphase;
+        if(cphase < cref){
+            // 液体列含一阶波数，两行牵引各含一阶阻抗
+            real_t z = cabs(mstat->layers[solid].mu)*k;
+            *psec /= k*z*z;
         }
 
-        // 返回对应的垂直波函数
-        if(ppot != NULL && ppotUp != NULL){
+        // 返回对应的波场振幅
+        if(wave != NULL && other != NULL){
             // 选取叉积模最大的两行，避免界面处的零行和复数分量相消
             cplx_t tmp[3] = {0};
             real_t best = 0.0;
@@ -590,23 +453,26 @@ void grt_secular_function_potential_Rayl(
                     best = norm;
                 }
             }
+            if(best == 0.0){
+                GRTRaiseError("Cannot recover a nonzero mode at the fluid-solid interface.");
+            }
 
             if(isLiquid[iref-1]){
-                ppot[2] = tmp[1]; 
-                ppot[3] = tmp[2];
-                grt_cmat2x1_mul(mstat->M_BL.RD, ppot + 2, ppot);
-                ppotUp[0] = tmp[0];
-                ppotUp[1] = 0.0;
-                ppotUp[2] = RU_FA_delay[0][0] * tmp[0];
-                ppotUp[3] = 0.0;
+                wave[2] = tmp[1];
+                wave[3] = tmp[2];
+                grt_cmat2x1_mul(mstat->M_BL.RD, wave + 2, wave);
+                other[0] = tmp[0];
+                other[1] = 0.0;
+                other[2] = RU_FA_delay[0][0] * tmp[0];
+                other[3] = 0.0;
             } else {
-                ppot[2] = tmp[0];
-                ppot[3] = 0.0;
-                ppot[0] = mstat->M_BL.RD[0][0] * tmp[0];
-                ppot[1] = 0.0;
-                ppotUp[0] = tmp[1];
-                ppotUp[1] = tmp[2];
-                grt_cmat2x1_mul(RU_FA_delay, ppotUp, ppotUp + 2);
+                wave[2] = tmp[0];
+                wave[3] = 0.0;
+                wave[0] = mstat->M_BL.RD[0][0] * tmp[0];
+                wave[1] = 0.0;
+                other[0] = tmp[1];
+                other[1] = tmp[2];
+                grt_cmat2x1_mul(RU_FA_delay, other, other + 2);
             }
         }
     }
@@ -615,46 +481,27 @@ void grt_secular_function_potential_Rayl(
 }
 
 
-void grt_secular_function_potential_Love(
-    MODEL1D_STATE *mstat, const real_t cphase, const size_t iref, cplx_t *psec, cplx_t ppot[GRT_LOVE_DIM])
+void grt_secular_state(MODEL1D_STATE *mstat, real_t cphase, size_t iref, DISPER_TYPE wtype,
+                       cplx_t *psec, cplx_t *wave, cplx_t *other, MODAL_PATH *path)
 {
-    real_t k = creal(mstat->omega)/cphase;
-    grt_GRT_matrix_Love(mstat, k, iref);
-    
-    bool *isLiquid = mstat->mod1d->isLiquid;
-
-    // 1 - RUL_FR*RDL_RL
-    // 对于首层，1 - RDL_RL
-    *psec = 1.0 - mstat->M_FA.RUL*mstat->M_BL.RDL;
-
-    // TEMP!!!
-    // 这里先临时加个处理，不使用if-else调整代码
-    // 对于液体层不应该运行该函数
-    if(isLiquid[iref]){
-        GRTRaiseError("Wrong execution.\n");
+    MODAL_PATH local = {0};
+    if(!path){
+        path = &local;
+    } else {
+        *path = (MODAL_PATH){.layers = path->layers};
     }
-
-    // 返回对应的垂直波函数
-    if(ppot != NULL){
-        // 假设一个值
-        ppot[1] = 1.0;
-        ppot[0] = mstat->M_BL.RDL;
-    }
-
-    return;
-}
-
-void grt_secular_function_potential(
-    MODEL1D_STATE *mstat, const real_t cphase, const size_t iref, const DISPER_TYPE wtype, cplx_t *psec, cplx_t *ppot, cplx_t *ppotUp)
-{
     mstat->neval++;
     if(wtype == GRT_DISPERSION_RAYL){
-        grt_secular_function_potential_Rayl(mstat, cphase, iref, psec, ppot, ppotUp);
-    } 
-    else if(wtype == GRT_DISPERSION_LOVE){
-        grt_secular_function_potential_Love(mstat, cphase, iref, psec, ppot);
-    }
-    else {
+        grt_secular_state_Rayl(mstat, cphase, iref, psec, wave, other, path);
+    } else if(wtype == GRT_DISPERSION_LOVE){
+        grt_update_mod1d_state_k(mstat, creal(mstat->omega)/cphase, GRT_WAVE_SH);
+        grt_GRT_matrix_Love(mstat, iref, path);
+        *psec = 1.0 - mstat->M_FA.RUL*mstat->M_BL.RDL;
+        if(wave){
+            wave[0] = mstat->M_BL.RDL;
+            wave[1] = 1.0;
+        }
+    } else {
         GRTRaiseError("Wrong execution.");
     }
 }
@@ -662,7 +509,7 @@ void grt_secular_function_potential(
 void grt_secular_function(
     MODEL1D_STATE *mstat, const real_t cphase, const size_t iref, const DISPER_TYPE wtype, cplx_t *psec)
 {
-    grt_secular_function_potential(mstat, cphase, iref, wtype, psec, NULL, NULL);
+    grt_secular_state(mstat, cphase, iref, wtype, psec, NULL, NULL, NULL);
 }
 
 

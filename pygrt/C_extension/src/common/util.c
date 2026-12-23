@@ -500,3 +500,28 @@ ssize_t grt_getline(char **lineptr, size_t *n, FILE *stream){
     
     return len;
 }
+
+
+cplx_t grt_cexpm1(cplx_t x)
+{
+    real_t y = cimag(x);
+    if(y == 0.0){
+        return expm1(creal(x));
+    }
+    // cos(y)-1 = -2*sin(y/2)^2，实部接近零时复用 expm1 的结果
+    real_t u = expm1(creal(x));
+    real_t r = creal(x) >= -0.5 ? 1.0 + u : exp(creal(x));
+    real_t v = sin(0.5*y);
+    return CMPLX(u - r*(2.0*v*v), r*sin(y));
+}
+
+cplx_t grt_exp_integral(cplx_t x)
+{
+    if(x == 0.0){
+        return 1.0;
+    }
+    if(cimag(x) == 0.0){
+        return -expm1(-creal(x))/creal(x);
+    }
+    return -grt_cexpm1(-x)/x;
+}

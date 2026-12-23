@@ -11,6 +11,66 @@
  * 
  */
 
+/*
+ * 为提高大慢度下的计算稳定性，固体层以单向位移代替垂直波函数递推，液体层仍用 P 波势
+ * z 轴向下，上行 U 取 s = 1，下行 D 取 s = -1，a = omega*eta，b = omega*etb
+ *
+ * ======================== P-SV 波换基，公式(5.2.19-20) =======================
+ *
+ *   f_s = (P_s,SV_s)^T,    u_s = (q_s,w_s)^T = A_s f_s
+ *   (q,w,sigma,tau)^T = D (P_U,SV_U,P_D,SV_D)^T = D_u (q_U,w_U,q_D,w_D)^T
+ *
+ *       [ D11  D12 ]   [ A_U  A_D ]          [ k    s*b ]               [ Omg    s*k*b ]
+ *   D = [ D21  D22 ] = [ S_U  S_D ]    A_s = [ s*a    k ]    S_s = 2*mu [ s*k*a    Omg ]
+ *
+ *   ka2 = (omega/Vp)^2,    kb2 = (omega/Vs)^2,    Omg = k^2 - kb2/2
+ *   d = a - b = (kb2 - ka2)/(a + b),    detA = k^2 - a*b = (ka2 + kb2 + d^2)/2
+ *
+ *                                         [  1    0    1    0 ]
+ *   D_u = D diag(A_U^(-1), A_D^(-1)) =    [  0    1    0    1 ]    za = mu*a*kb2/detA
+ *                                         [ zc   zb   zc  -zb ]    zb = mu*b*kb2/detA
+ *                                         [ za   zc  -za   zc ]    zc = 2*mu*k*(Omg - a*b)/detA = mu*k*(ka2 + d^2)/detA
+ *
+ *   反射或透射矩阵    f_out = M f_in,    u_out = M_u u_in,    M_u = A_out M A_in^(-1)
+ *
+ * 单向阻抗矩阵 Z_s，牵引分量按位移方向排列
+ *
+ *                                         [ s*za    zc ]
+ *   (tau_s,sigma_s)^T = Z_s u_s,    Z_s = [   zc  s*zb ]
+ *
+ * 位移深度导数矩阵 L_s
+ *
+ *                                                                 [ s*a*kb2   -k*b*d  ]
+ *   du_s/dz = L_s u_s,    L_s = s A_s diag(a,b) A_s^(-1) = 1/detA [   k*a*d   s*b*ka2 ]
+ *
+ * 层内时延矩阵 E_s(h)
+ *
+ *   u_s(z - s*h) = E_s(h) u_s(z),    E_s(h) = A_s diag(exp(-a*h), exp(-b*h)) A_s^(-1)
+ *
+ *   ea = exp(-a*h),    eb = exp(-b*h),    C = (eb - ea)/detA
+ *
+ *            [ eb - k^2*C      s*k*b*C ]   [ ea - a*b*C      s*k*b*C ]
+ *   E_s(h) = [   -s*k*a*C   eb + a*b*C ] = [   -s*k*a*C   ea + k^2*C ]
+ *
+ * 时延矩阵中指数差商的系数矩阵 B_s
+ *
+ *   E_s(h) = exp(-b*h) I + g(h) B_s,    g(h) = (exp(-b*h) - exp(-a*h))/d,    d = 0 时 g(h) = h*exp(-b*h)
+ *
+ *                              [   -k^2    s*k*b ]
+ *   B_s = b I - s L_s = d/detA [ -s*k*a      a*b ]
+ *
+ * ======================= SH 波换基，公式(5.2.21-22) ===========================
+ *
+ *   v_s = k*SH_s,    (v,tau_L)^T = T (SH_U,SH_D)^T = T_u (v_U,v_D)^T
+ *
+ *                          [   1      1  ]
+ *   T = k T_u,       T_u = [ mu*b  -mu*b ]
+ *
+ *   单向阻抗          tau_{L,s} = Z_s v_s,             Z_s = s*mu*b
+ *   位移深度导数      dv_s/dz = L_s v_s,                L_s = s*b
+ *   层内时延          v_s(z - s*h) = E_s(h) v_s(z),    E_s(h) = exp(-b*h)
+ */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <complex.h>
@@ -19,6 +79,7 @@
 #include "grt/dynamic/layer.h"
 #include "grt/common/model.h"
 #include "grt/common/matrix.h"
+#include "grt/common/util.h"
 
 #include "grt/common/checkerror.h"
 
@@ -28,307 +89,342 @@
     T N##2 = MM->N[iy];\
 
 
-// 以 1 s/km 为分界，只在大慢度时约去反射透射系数中的公共幂次
-static inline bool large_slowness(cplx_t p)
+void grt_get_layer_impedance_PSV(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR s, cplx_t Z[2][2])
 {
-    return GRT_MAX(fabs(creal(p)), fabs(cimag(p))) > 1.0;
+    const MODEL1D_LAYER_STATE *lay = &mstat->layers[iy];
+    Z[0][0] = s*lay->za;    Z[0][1] = lay->zc;
+    Z[1][0] = lay->zc;      Z[1][1] = s*lay->zb;
 }
 
-// 利用 eta^2 = p^2 - sa2 和 etb^2 = p^2 - sb2，避免大慢度时 p^2 - eta*etb 相消
-static inline cplx_t p2_minus_eta_etb(const MODEL1D_STATE *mstat, size_t ia, size_t ib)
+cplx_t grt_get_layer_impedance_SH(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR s)
 {
-    cplx_t diff = mstat->eta[ia] - mstat->etb[ib];
-    return 0.5 * (mstat->sa2[ia] + mstat->sb2[ib] + diff*diff);
+    return mstat->layers[iy].mu*grt_get_layer_depth_derivative_SH(mstat, iy, s);
 }
 
-static inline cplx_t vertical_slowness_difference(cplx_t e1, cplx_t e2, cplx_t s1sq, cplx_t s2sq)
+void grt_get_layer_depth_derivative_PSV(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR s, cplx_t L[2][2])
 {
-    return (s1sq == s2sq) ? 0.0 : (s1sq - s2sq)/(e1 + e2);
+    const MODEL1D_LAYER_STATE *lay = &mstat->layers[iy];
+    cplx_t k = mstat->k;
+    cplx_t inv = 1.0/lay->D;
+    L[0][0] = s*lay->a*lay->kb2*inv;       L[0][1] = -k*lay->b*lay->d*inv;
+    L[1][0] = k*lay->a*lay->d*inv;         L[1][1] = s*lay->b*lay->ka2*inv;
 }
 
-static void __freeBound_R_PSV(const MODEL1D_STATE *mstat, size_t iy, real_t adsgn, cplx_t M[2][2])
+cplx_t grt_get_layer_depth_derivative_SH(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR s)
 {
-    if(!mstat->mod1d->isLiquid[iy]){
-        // 固体表面，公式(5.3.10-14)
-        cplx_t p = mstat->p;
-        cplx_t p2 = mstat->p2;
-        cplx_t sb2 = mstat->sb2[iy];
-        cplx_t eta = mstat->eta[iy];
-        cplx_t etb = mstat->etb[iy];
-        cplx_t gamma = p2 - 0.5*sb2;
-        cplx_t Delta, numer;
-        if(large_slowness(p)){
-            // 分子分母同除以 p^2
-            cplx_t cb2 = GRT_SQUARE(mstat->c_phase)*sb2;
-            Delta = sb2 - p2_minus_eta_etb(mstat, iy, iy) - 0.25*sb2*cb2;
-            numer = p2 + eta*etb - sb2 + 0.25*sb2*cb2;
-            gamma = 1.0 - 0.5*cb2;
+    return s*mstat->layers[iy].b;
+}
+
+/** 构造 P-SV 时延矩阵，同时返回 SH 共用的时延因子 */
+static cplx_t layer_delay(const MODEL1D_STATE *mstat, size_t iy, real_t h, cplx_t U[2][2], cplx_t D[2][2])
+{
+    const MODEL1D_LAYER_STATE *lay = &mstat->layers[iy];
+    cplx_t eb = 0.0;
+    cplx_t E[2][2] = {0};
+    if(mstat->mod1d->isLiquid[iy]){
+        E[0][0] = exp(-lay->a*h);
+    } else if(h == 0.0){
+        eb = 1.0;
+        E[0][0] = E[1][1] = eb;
+    } else if(mstat->k == 0.0){
+        // 正入射时两个方向分量解耦，避免用两个指数的差恢复 P 波
+        eb = exp(-lay->b*h);
+        E[0][0] = eb;
+        E[1][1] = exp(-lay->a*h);
+    } else {
+        // g B_s 中的 d 直接约去，d*h 接近零时用 expm1 保留指数差
+        eb = exp(-lay->b*h);
+        cplx_t dh = lay->d*h;
+        cplx_t ea, diff;
+        if(fabs(creal(dh)) <= 0.5 && fabs(cimag(dh)) <= 0.5){
+            diff = -eb*grt_cexpm1(-dh);
+            ea = (lay->a == 0.0) ? 1.0 : eb - diff;
         } else {
-            cplx_t sb4_4 = 0.25*sb2*sb2;
-            Delta = p2*(-p2 + eta*etb + sb2) - sb4_4;
-            numer = p2*(p2 + eta*etb - sb2) + sb4_4;
+            // 直接计算两个传播因子，避免厚层中出现增长的指数
+            ea = exp(-lay->a*h);
+            diff = eb - ea;
         }
-        Delta = 1.0 / Delta;
-        M[0][0] = numer * Delta;
-        M[0][1] = 2.0 * etb * gamma * Delta * p * adsgn;
-        M[1][0] = 2.0 * eta * gamma * Delta * p * adsgn;
-        M[1][1] = M[0][0];
+
+        cplx_t k = mstat->k;
+        cplx_t k2 = k*k;
+        cplx_t ab = lay->a*lay->b;
+        cplx_t C = diff/lay->D;
+        cplx_t kC = k*C;
+        E[0][1] =  lay->b*kC;
+        E[1][0] = -lay->a*kC;
+
+        // eb - ea = (k^2 - a*b) C，用复数的 1 范数选较小的修正项，
+        // 正入射附近用 k^2 C，临界点附近用 a*b C
+        if(fabs(creal(k2)) + fabs(cimag(k2)) <= fabs(creal(ab)) + fabs(cimag(ab))){
+            cplx_t m = k*kC;
+            E[0][0] = eb - m;
+            E[1][1] = ea + m;
+        } else {
+            cplx_t m = ab*C;
+            E[0][0] = ea - m;
+            E[1][1] = eb + m;
+        }
     }
-    else {
-        // 液体表面
-        M[0][0] = -1.0;
-        M[1][1] = M[0][1] = M[1][0] = 0.0;
+    if(U){
+        grt_cmat2x2_assign(E, U);
+    }
+    if(D){
+        D[0][0] =  E[0][0];    D[0][1] = -E[0][1];
+        D[1][0] = -E[1][0];    D[1][1] =  E[1][1];
+    }
+    return eb;
+}
+
+void grt_get_layer_delay_PSV(const MODEL1D_STATE *mstat, size_t iy, real_t h, cplx_t U[2][2], cplx_t D[2][2])
+{
+    layer_delay(mstat, iy, h, U, D);
+}
+
+cplx_t grt_get_layer_delay_SH(const MODEL1D_STATE *mstat, size_t iy, real_t h)
+{
+    return mstat->mod1d->isLiquid[iy] ? 0.0 : exp(-mstat->layers[iy].b*h);
+}
+
+void grt_get_layer_delay_coef_PSV(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR s, cplx_t B[2][2])
+{
+    const MODEL1D_LAYER_STATE *lay = &mstat->layers[iy];
+    cplx_t k = mstat->k;
+    cplx_t r = lay->d/lay->D;
+    B[0][0] = -k*k*r;           B[0][1] = s*k*lay->b*r;
+    B[1][0] = -s*k*lay->a*r;    B[1][1] = lay->a*lay->b*r;
+}
+
+void grt_get_layer_incident_PSV(const MODEL1D_STATE *mstat, size_t iy, cplx_t M[2][2])
+{
+    if(mstat->mod1d->isLiquid[iy]){
+        // 液体仅支持 P 波，振幅已经是波势
+        M[0][0] = 1.0;    M[0][1] = 0.0;
+        M[1][0] = 0.0;    M[1][1] = 0.0;
+    } else {
+        M[0][0] = mstat->k;               M[0][1] = mstat->layers[iy].b;
+        M[1][0] = mstat->layers[iy].a;    M[1][1] = mstat->k;
     }
 }
 
-static void __freeBound_R_SH(bool isLiquid, cplx_t *ML)
+void grt_get_layer_receiver_PSV(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR s, bool deriv, cplx_t M[2][2])
 {
-    if( ! isLiquid){
-        // 固体表面
-        *ML = 1.0;
-    }
-    else {
-        // 液体表面
-        *ML = 0.0;
+    const MODEL1D_LAYER_STATE *lay = &mstat->layers[iy];
+    if(mstat->mod1d->isLiquid[iy]){
+        M[0][0] = deriv ? s*lay->a*mstat->k : mstat->k;
+        M[1][0] = deriv ? lay->a*lay->a : s*lay->a;
+        M[0][1] = M[1][1] = 0.0;
+    } else if(deriv){
+        grt_get_layer_depth_derivative_PSV(mstat, iy, s, M);
+    } else {
+        M[0][0] = M[1][1] = 1.0;
+        M[0][1] = M[1][0] = 0.0;
     }
 }
 
-static void __rigidBound_R_PSV(const MODEL1D_STATE *mstat, size_t iy, real_t adsgn, cplx_t M[2][2])
+cplx_t grt_get_layer_receiver_SH(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR s, bool deriv)
 {
-    if(!mstat->mod1d->isLiquid[iy]){
-        // 固体表面
-        cplx_t p = mstat->p;
-        cplx_t eta = mstat->eta[iy];
-        cplx_t etb = mstat->etb[iy];
-        cplx_t Delta = large_slowness(p) ? -p2_minus_eta_etb(mstat, iy, iy) : eta*etb - mstat->p2;
-        Delta = 1.0 / Delta;
-        M[0][0] = (eta*etb + mstat->p2) * Delta;
-        M[0][1] = 2.0 * etb * Delta * p * adsgn;
-        M[1][0] = 2.0 * eta * Delta * p * adsgn;
-        M[1][1] = M[0][0];
+    if(mstat->mod1d->isLiquid[iy]){
+        return 0.0;
     }
-    else {
-        // 液体表面
-        M[0][0] = 1.0;
-        M[1][1] = M[0][1] = M[1][0] = 0.0;
+    return deriv ? grt_get_layer_depth_derivative_SH(mstat, iy, s) : 1.0;
+}
+
+void grt_get_layer_field_PSV(const MODEL1D_STATE *mstat, size_t iy, const cplx_t up[2], const cplx_t down[2], cplx_t state[4], cplx_t dz[2])
+{
+    const MODEL1D_LAYER_STATE *lay = &mstat->layers[iy];
+    cplx_t sum = up[0] + down[0];
+    cplx_t diff = up[0] - down[0];
+    if(mstat->mod1d->isLiquid[iy]){
+        state[0] = mstat->k*sum;
+        state[1] = lay->a*diff;
+        state[2] = lay->pressure*sum;
+        state[3] = 0.0;
+        if(dz){
+            dz[0] = mstat->k*state[1];
+            dz[1] = lay->a*lay->a*sum;
+        }
+        return;
+    }
+
+    // 本征函数的应力顺序与阻抗矩阵相反
+    state[0] = sum;
+    state[1] = up[1] + down[1];
+    state[2] = lay->zc*sum + lay->zb*(up[1] - down[1]);
+    state[3] = lay->za*diff + lay->zc*state[1];
+    if(dz){
+        cplx_t L[2][2];
+        grt_get_layer_depth_derivative_PSV(mstat, iy, WAVE_UP, L);
+        dz[0] = L[0][0]*diff + L[0][1]*state[1];
+        dz[1] = L[1][0]*sum + L[1][1]*(up[1] - down[1]);
     }
 }
 
-static void __rigidBound_R_SH(bool isLiquid, cplx_t *ML)
+void grt_get_layer_field_SH(const MODEL1D_STATE *mstat, size_t iy, cplx_t up, cplx_t down, cplx_t state[2], cplx_t *dz)
 {
-    if( ! isLiquid){
-        // 固体表面
-        *ML = - 1.0;
+    cplx_t deriv = grt_get_layer_depth_derivative_SH(mstat, iy, WAVE_UP)*(up - down);
+    state[0] = up + down;
+    state[1] = mstat->layers[iy].mu*deriv;
+    if(dz){
+        *dz = deriv;
     }
-    else {
-        // 液体表面
-        *ML = 0.0;
+}
+
+
+/** 自由面由零牵引确定反射，刚性面由零位移确定反射 */
+void grt_get_layer_reflection_PSV(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR incident, GRT_BOUND_TYPE bound, cplx_t R[2][2])
+{
+    if(bound != GRT_BOUND_FREE && bound != GRT_BOUND_RIGID){
+        GRTRaiseError("Expected a free or rigid boundary.");
     }
+
+    const MODEL1D_LAYER_STATE *lay = &mstat->layers[iy];
+    memset(R, 0, 4*sizeof(cplx_t));
+    if(mstat->mod1d->isLiquid[iy]){
+        R[0][0] = (bound == GRT_BOUND_RIGID) ? 1.0 : -1.0;
+    } else if(bound == GRT_BOUND_RIGID){
+        R[0][0] = R[1][1] = -1.0;
+    } else if(lay->a == 0.0 && lay->zc == 0.0){
+        // 同时满足 P 临界和 lambda=0 时，zc/za 的极限为 -k*b/D
+        R[0][0] = R[1][1] = 1.0;
+        R[0][1] = -2.0*incident*mstat->k*lay->b/lay->D;
+    } else {
+        cplx_t prod = lay->za*lay->zb;
+        cplx_t cross = lay->zc*lay->zc;
+        cplx_t inv = 1.0/(prod - cross);
+        R[0][0] = R[1][1] = (prod + cross)*inv;
+        R[0][1] = 2.0*incident*lay->zb*lay->zc*inv;
+        R[1][0] = 2.0*incident*lay->za*lay->zc*inv;
+    }
+}
+
+cplx_t grt_get_layer_reflection_SH(const MODEL1D_STATE *mstat, size_t iy, GRT_BOUND_TYPE bound)
+{
+    if(bound != GRT_BOUND_FREE && bound != GRT_BOUND_RIGID){
+        GRTRaiseError("Expected a free or rigid boundary.");
+    }
+
+    if(mstat->mod1d->isLiquid[iy]){
+        return 0.0;
+    }
+    return (bound == GRT_BOUND_RIGID) ? -1.0 : 1.0;
 }
 
 void grt_topbound_RU_PSV(MODEL1D_STATE *mstat)
 {
     MODEL1D *mod1d = mstat->mod1d;
-    if(mod1d->topbound == GRT_BOUND_FREE){
-        __freeBound_R_PSV(mstat, 0, 1.0, mstat->M_top.RU);
+    if(mod1d->topbound == GRT_BOUND_HALFSPACE){
+        memset(mstat->M_top.RU, 0, sizeof(mstat->M_top.RU));
+    } else {
+        grt_get_layer_reflection_PSV(mstat, 0, WAVE_UP, mod1d->topbound, mstat->M_top.RU);
     }
-    else if(mod1d->topbound == GRT_BOUND_RIGID){
-        __rigidBound_R_PSV(mstat, 0, 1.0, mstat->M_top.RU);
-    }
-    else if(mod1d->topbound == GRT_BOUND_HALFSPACE){
-        memset(mstat->M_top.RU, 0, sizeof(cplx_t)*4);
-    }
-    else{
-        GRTRaiseError("Wrong execution.");
-    }
-    // RU 不需要时延
 }
 
 void grt_topbound_RU_SH(MODEL1D_STATE *mstat)
 {
     MODEL1D *mod1d = mstat->mod1d;
-    bool isLiquid = mod1d->isLiquid[0];
-    if(mod1d->topbound == GRT_BOUND_FREE){
-        __freeBound_R_SH(isLiquid, &mstat->M_top.RUL);
-    }
-    else if(mod1d->topbound == GRT_BOUND_RIGID){
-        __rigidBound_R_SH(isLiquid, &mstat->M_top.RUL);
-    }
-    else if(mod1d->topbound == GRT_BOUND_HALFSPACE){
+    if(mod1d->topbound == GRT_BOUND_HALFSPACE){
         mstat->M_top.RUL = 0.0;
+    } else {
+        mstat->M_top.RUL = grt_get_layer_reflection_SH(mstat, 0, mod1d->topbound);
     }
-    else{
-        GRTRaiseError("Wrong execution.");
-    }
-    // RU 不需要时延
 }
 
 void grt_botbound_RD_PSV(MODEL1D_STATE *mstat)
 {
     MODEL1D *mod1d = mstat->mod1d;
     size_t nlay = mod1d->n;
-    cplx_t eta = mstat->eta[nlay-2];
-    cplx_t etb = mstat->etb[nlay-2];
-    if(mod1d->botbound == GRT_BOUND_FREE){
-        __freeBound_R_PSV(mstat, nlay-2, -1.0, mstat->M_bot.RD);
-    }
-    else if(mod1d->botbound == GRT_BOUND_RIGID){
-        __rigidBound_R_PSV(mstat, nlay-2, -1.0, mstat->M_bot.RD);
-    }
-    else if(mod1d->botbound == GRT_BOUND_HALFSPACE){
+    if(mod1d->botbound == GRT_BOUND_HALFSPACE){
         grt_RT_matrix_PSV(mstat, nlay-1, &mstat->M_bot);
+    } else {
+        grt_get_layer_reflection_PSV(mstat, nlay-2, WAVE_DOWN, mod1d->botbound, mstat->M_bot.RD);
     }
-    else{
-        GRTRaiseError("Wrong execution.");
-    }
-
-    // 时延 RD
-    cplx_t omega = mstat->omega;
-    real_t thk = mod1d->Thk[nlay-2];
-
-    cplx_t exa, exb, ex2a, ex2b, exab;
-    exa = exp(- omega*thk*eta);
-    exb = exp(- omega*thk*etb);
-    ex2a = exa * exa;
-    ex2b = exb * exb;
-    exab = exa * exb;
-
-    mstat->M_bot.RD[0][0] *= ex2a;   mstat->M_bot.RD[0][1] *= exab;
-    mstat->M_bot.RD[1][0] *= exab;   mstat->M_bot.RD[1][1] *= ex2b;
+    cplx_t U[2][2], D[2][2];
+    grt_get_layer_delay_PSV(mstat, nlay-2, mod1d->Thk[nlay-2], U, D);
+    grt_cmat2x2_mul(U, mstat->M_bot.RD, mstat->M_bot.RD);
+    grt_cmat2x2_mul(mstat->M_bot.RD, D, mstat->M_bot.RD);
 }
 
 void grt_botbound_RD_SH(MODEL1D_STATE *mstat)
 {
     MODEL1D *mod1d = mstat->mod1d;
     size_t nlay = mod1d->n;
-    cplx_t etb = mstat->etb[nlay-2];
-    bool isLiquid = mod1d->isLiquid[nlay-2];
-    if(mod1d->botbound == GRT_BOUND_FREE){
-        __freeBound_R_SH(isLiquid, &mstat->M_bot.RDL);
-    }
-    else if(mod1d->botbound == GRT_BOUND_RIGID){
-        __rigidBound_R_SH(isLiquid, &mstat->M_bot.RDL);
-    }
-    else if(mod1d->botbound == GRT_BOUND_HALFSPACE){
+    if(mod1d->botbound == GRT_BOUND_HALFSPACE){
         grt_RT_matrix_SH(mstat, nlay-1, &mstat->M_bot);
+    } else {
+        mstat->M_bot.RDL = grt_get_layer_reflection_SH(mstat, nlay-2, mod1d->botbound);
     }
-    else{
-        GRTRaiseError("Wrong execution.");
-    }
-
-    // 时延 RD
-    cplx_t omega = mstat->omega;
-    real_t thk = mod1d->Thk[nlay-2];
-
-    cplx_t exb, ex2b;
-    exb = exp(- omega*thk*etb);
-    ex2b = exb * exb;
-
-    mstat->M_bot.RDL *= ex2b;
+    cplx_t exb = grt_get_layer_delay_SH(mstat, nlay-2, mod1d->Thk[nlay-2]);
+    mstat->M_bot.RDL *= exb*exb;
 }
 
+
+/** 接收点处叠加入射波与反射波，M = M_s + M_(-s) R */
+static void receiver_PSV(const MODEL1D_STATE *mstat, bool deriv, cplx_t M[2][2])
+{
+    size_t iy = mstat->mod1d->ircv;
+    bool up = mstat->mod1d->ircvup;
+    cplx_t direct[2][2], reflected[2][2];
+    grt_get_layer_receiver_PSV(mstat, iy, up ? WAVE_UP : WAVE_DOWN, deriv, direct);
+    grt_get_layer_receiver_PSV(mstat, iy, up ? WAVE_DOWN : WAVE_UP, deriv, reflected);
+    grt_cmat2x2_mul(reflected, up ? mstat->M_FA.RU : mstat->M_BL.RD, M);
+    grt_cmat2x2_add(direct, M, M);
+}
+
+/** SH 波位移同号叠加，深度导数反号叠加，先提出公共因子再计算 1 - R */
+static cplx_t receiver_SH(const MODEL1D_STATE *mstat, bool deriv)
+{
+    size_t iy = mstat->mod1d->ircv;
+    bool up = mstat->mod1d->ircvup;
+    cplx_t direct = grt_get_layer_receiver_SH(mstat, iy, up ? WAVE_UP : WAVE_DOWN, deriv);
+    if(direct == 0.0){
+        return 0.0;
+    }
+    cplx_t R = up ? mstat->M_FA.RUL : mstat->M_BL.RDL;
+    return direct*(deriv ? 1.0 - R : 1.0 + R);
+}
 
 void grt_wave2qwv_REV_PSV(MODEL1D_STATE *mstat)
 {
-    MODEL1D *mod1d = mstat->mod1d;
-    size_t ircv = mod1d->ircv;
-    cplx_t D11[2][2], D12[2][2];
-    grt_get_layer_D11(mstat, ircv, D11);
-    grt_get_layer_D12(mstat, ircv, D12);
-
-    // 公式(5.7.7,25)
-    if(mod1d->ircvup){// 震源更深
-        grt_cmat2x2_mul(D12, mstat->M_FA.RU, mstat->R_EV);
-        grt_cmat2x2_add(D11, mstat->R_EV, mstat->R_EV);
-    } else { // 接收点更深
-        grt_cmat2x2_mul(D11, mstat->M_BL.RD, mstat->R_EV);
-        grt_cmat2x2_add(D12, mstat->R_EV, mstat->R_EV);
-    }
+    receiver_PSV(mstat, false, mstat->R_EV);
 }
-
 
 void grt_wave2qwv_REV_SH(MODEL1D_STATE *mstat)
 {
-    MODEL1D *mod1d = mstat->mod1d;
-    size_t ircv = mod1d->ircv;
-    bool   isLiquid = mod1d->isLiquid[ircv];
-
-    if( ! isLiquid){
-        // 位于固体层
-        // 公式(5.2.19)
-        if(mod1d->ircvup){// 震源更深
-            mstat->R_EVL = (1.0 + mstat->M_FA.RUL);
-        } else {
-            mstat->R_EVL = (1.0 + mstat->M_BL.RDL);
-        }
-    } else {
-        // 位于液体层
-        mstat->R_EVL = 0.0;
-    }
+    mstat->R_EVL = receiver_SH(mstat, false);
 }
-
 
 void grt_wave2qwv_z_REV_PSV(MODEL1D_STATE *mstat)
 {
-    MODEL1D *mod1d = mstat->mod1d;
-    size_t ircv = mod1d->ircv;
-    cplx_t D11[2][2], D12[2][2];
-    grt_get_layer_D11_uiz(mstat, ircv, D11);
-    grt_get_layer_D12_uiz(mstat, ircv, D12);
-
-    // 公式(5.7.7,25)
-    if(mod1d->ircvup){// 震源更深
-        grt_cmat2x2_mul(D12, mstat->M_FA.RU, mstat->uiz_R_EV);
-        grt_cmat2x2_add(D11, mstat->uiz_R_EV, mstat->uiz_R_EV);
-    } else { // 接收点更深
-        grt_cmat2x2_mul(D11, mstat->M_BL.RD, mstat->uiz_R_EV);
-        grt_cmat2x2_add(D12, mstat->uiz_R_EV, mstat->uiz_R_EV);
-    }
-}    
-
+    receiver_PSV(mstat, true, mstat->uiz_R_EV);
+}
 
 void grt_wave2qwv_z_REV_SH(MODEL1D_STATE *mstat)
 {
-    MODEL1D *mod1d = mstat->mod1d;
-    size_t ircv = mod1d->ircv;
-    cplx_t etb = mstat->etb[ircv];
-    bool   isLiquid = mod1d->isLiquid[ircv];
-    
-    // 将垂直波函数转为ui,z在(B_m, P_m, C_m)系下的分量
-    // 新推导的公式
-    cplx_t b = mstat->omega * etb;
-
-    if( ! isLiquid){
-        // 位于固体层
-        if(mod1d->ircvup){// 震源更深
-            mstat->uiz_R_EVL = (1.0 - mstat->M_FA.RUL)*b;
-        } else { // 接收点更深
-            mstat->uiz_R_EVL = (mstat->M_BL.RDL - 1.0)*b;
-        }
-    } else {
-        // 位于液体层
-        mstat->uiz_R_EVL = 0.0;
-    }
-}    
+    mstat->uiz_R_EVL = receiver_SH(mstat, true);
+}
 
 
 void grt_RT_matrix_ll_PSV(const MODEL1D_STATE *mstat, size_t iy, RT_MATRIX *M)
 {
-    MODEL_2LAYS_ATTRIB(mstat, cplx_t, eta);
+    cplx_t a1 = mstat->layers[iy-1].a;
+    cplx_t a2 = mstat->layers[iy].a;
     MODEL_2LAYS_ATTRIB(mstat->mod1d, real_t, Rho);
 
-    cplx_t A = eta1*Rho2 + eta2*Rho1;
+    if(a1 == a2){
+        a1 = a2 = 1.0;
+    }
+    cplx_t A = a1*Rho2 + a2*Rho1;
 
-    M->RD[0][0] = (eta1*Rho2 - eta2*Rho1)/A;
+    M->RD[0][0] = (a1*Rho2 - a2*Rho1)/A;
     M->RD[0][1] = M->RD[1][0] = M->RD[1][1] = 0.0;
     
-    M->RU[0][0] = (eta2*Rho1 - eta1*Rho2)/A;
+    M->RU[0][0] = (a2*Rho1 - a1*Rho2)/A;
     M->RU[0][1] = M->RU[1][0] = M->RU[1][1] = 0.0;
 
-    M->TD[0][0] = 2.0*eta1*Rho1/A;
+    M->TD[0][0] = 2.0*a1*Rho1/A;
     M->TD[0][1] = M->TD[1][0] = M->TD[1][1] = 0.0;
 
-    M->TU[0][0] = 2.0*eta2*Rho2/A;
+    M->TU[0][0] = 2.0*a2*Rho2/A;
     M->TU[0][1] = M->TU[1][0] = M->TU[1][1] = 0.0;
 
 }
@@ -343,315 +439,142 @@ void grt_RT_matrix_ll_SH(RT_MATRIX *M)
 
 
 
-void grt_RT_matrix_ls_PSV(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX *M)
+void grt_Q_mat3x3_ls_PSV(const MODEL1D_STATE *mstat, size_t iy, cplx_t Qin[3][3], cplx_t Qout[3][3])
 {
-    // 按液体和固体排列物性参数，界面方向决定反射透射矩阵的位置和转换波符号
-    size_t fluid = iy - 1;
-    size_t solid = iy;
-    int sgn = 1;
-    cplx_t (*pRD)[2], (*pRU)[2], (*pTD)[2], (*pTU)[2];
-    if(mstat->mod1d->isLiquid[fluid]){
-        pRD = M->RD;    pRU = M->RU;
-        pTD = M->TD;    pTU = M->TU;
-    } else {
-        GRT_SWAP(size_t, fluid, solid);
-        sgn = -1;
-        pRD = M->RU;    pRU = M->RD;
-        pTD = M->TU;    pTU = M->TD;
-    }
-    if(mstat->mod1d->isLiquid[solid]){
-        GRTRaiseError("fluid-fluid interface is not allowed.");
-    }
+    bool above = mstat->mod1d->isLiquid[iy-1];
+    const MODEL1D_LAYER_STATE *fluid = &mstat->layers[above ? iy-1 : iy];
+    const MODEL1D_LAYER_STATE *solid = &mstat->layers[above ? iy : iy-1];
+    real_t s = above ? 1.0 : -1.0;
 
-    real_t Rho1 = mstat->mod1d->Rho[fluid];
-    cplx_t eta1 = mstat->eta[fluid];
-    cplx_t eta2 = mstat->eta[solid];
-    cplx_t etb2 = mstat->etb[solid];
-    cplx_t sb2_2 = mstat->sb2[solid];
-    cplx_t mu2 = mstat->mu[solid];
+    // 列依次为液体 P、固体 q、w，行依次匹配 w、sigma 和固体零剪应力
+    Qin[0][0] = s*fluid->a;          Qin[0][1] = 0.0;           Qin[0][2] = 1.0;
+    Qin[1][0] = -fluid->pressure;    Qin[1][1] = solid->zc;      Qin[1][2] = s*solid->zb;
+    Qin[2][0] = 0.0;                Qin[2][1] = -s*solid->za;   Qin[2][2] = -solid->zc;
 
-    cplx_t gamma = mstat->p2 - 0.5*sb2_2;
-    cplx_t gammaT = gamma;
-    cplx_t ps = sgn * mstat->p;
-    cplx_t diff, sum, b;
-    if(large_slowness(mstat->p)){
-        // 分子分母同除以 p^3，先展开 gamma^2 - p^2*eta2*etb2 消去 p^4 项
-        cplx_t c = mstat->c_phase;
-        cplx_t cb2 = c*c*sb2_2;
-        eta1 *= c;
-        eta2 *= c;
-        etb2 *= c;
-        ps = sgn;
-        gammaT = 1.0 - 0.5*cb2;
-        diff = 4.0*mu2*eta1*(p2_minus_eta_etb(mstat, solid, solid) - sb2_2 + 0.25*sb2_2*cb2);
-        sum = 4.0*mu2*eta1*(gamma*gammaT + mstat->p2*eta2*etb2);
-        b = Rho1*cb2*eta2;
-    } else {
-        cplx_t a = 4.0*gamma*gamma*eta1*mu2;
-        cplx_t d = 4.0*mstat->p2*mu2*eta1*eta2*etb2;
-        diff = a - d;
-        sum = a + d;
-        b = Rho1*sb2_2*eta2;
-    }
-
-    // 液体在上时的系数，固液互换时只改变转换波符号
-    cplx_t inv = 1.0 / (diff + b);
-    pRD[0][0] = (diff - b)*inv;
-    pRD[0][1] = pRD[1][0] = pRD[1][1] = 0.0;
-
-    pRU[0][0] = -(sum - b)*inv;
-    pRU[0][1] = -8.0*gamma*eta1*etb2*mu2*ps*inv;
-    pRU[1][0] = -8.0*gamma*eta1*eta2*mu2*ps*inv;
-    pRU[1][1] = -(sum + b)*inv;
-
-    pTD[0][0] = -4.0*gammaT*eta1*Rho1*inv;
-    pTD[1][0] = -4.0*eta1*Rho1*eta2*ps*inv;
-    pTD[0][1] = pTD[1][1] = 0.0;
-
-    pTU[0][0] = -4.0*gammaT*eta2*mu2*sb2_2*inv;
-    pTU[0][1] = -4.0*eta2*mu2*sb2_2*etb2*ps*inv;
-    pTU[1][0] = pTU[1][1] = 0.0;
+    Qout[0][0] = s*fluid->a;         Qout[0][1] = 0.0;          Qout[0][2] = -1.0;
+    Qout[1][0] = fluid->pressure;    Qout[1][1] = -solid->zc;    Qout[1][2] = s*solid->zb;
+    Qout[2][0] = 0.0;               Qout[2][1] = -s*solid->za;  Qout[2][2] = solid->zc;
 }
 
-void grt_RT_mat3x3_ls_PSV(const MODEL1D_STATE *mstat, const size_t iy, cplx_t RT[3][3])
+void grt_RT_mat3x3_ls_PSV(const MODEL1D_STATE *mstat, size_t iy, cplx_t RT[3][3])
 {
-    RT_MATRIX M = {0};
-    grt_RT_matrix_ls_PSV(mstat, iy, &M);
-
-    // 将液体 P、固体 P 和 SV 按固定顺序排列
-    const cplx_t (*R)[2], (*Tin)[2], (*Tout)[2];
-    if(mstat->mod1d->isLiquid[iy-1]){
-        RT[0][0] = M.RD[0][0];
-        R = M.RU;
-        Tin = M.TD;
-        Tout = M.TU;
-    } else {
-        RT[0][0] = M.RU[0][0];
-        R = M.RD;
-        Tin = M.TU;
-        Tout = M.TD;
+    cplx_t rhs[3][3], Q[3][3];
+    grt_Q_mat3x3_ls_PSV(mstat, iy, rhs, Q);
+    // 利用第一行消去固体 w，保留液体临界点 a=0
+    cplx_t A[2][2] = {
+        {Q[1][0] + Q[1][2]*Q[0][0], Q[1][1]},
+        {Q[2][2]*Q[0][0],           Q[2][1]}
+    };
+    // 消元后第二行的右端为 (A10,A11,0)，两边可同时约去公共的 P 垂向波数
+    if(A[1][0] == 0.0 && A[1][1] == 0.0){
+        bool above = mstat->mod1d->isLiquid[iy-1];
+        size_t is = above ? iy : iy-1;
+        real_t s = above ? 1.0 : -1.0;
+        const MODEL1D_LAYER_STATE *solid = &mstat->layers[is];
+        cplx_t m = solid->mu*solid->kb2/solid->D;
+        A[1][0] = (Q[0][0] == 0.0) ? s*solid->zc : -Q[0][0]*m*mstat->k*solid->b/solid->D;
+        A[1][1] = -s*m;
     }
-    for(int i = 0; i < 2; ++i){
-        RT[i+1][0] = Tin[i][0];
-        RT[0][i+1] = Tout[0][i];
-        for(int j = 0; j < 2; ++j){
-            RT[i+1][j+1] = R[i][j];
+    // 将消元方程的前两列减去 A，右端只剩 2*Qin 的正应力行
+    // 直接求反射势相对单位入射的增量，避免大慢度下用两个接近的势相减求透射位移
+    grt_cmat2x2_inv(A, A);
+    for(size_t j = 0; j < 3; ++j){
+        cplx_t load = 2.0*rhs[1][j];
+        RT[0][j] = A[0][0]*load;
+        RT[1][j] = A[1][0]*load;
+        RT[2][j] = Q[0][0]*RT[0][j];
+    }
+    RT[0][0] += 1.0;
+    RT[1][1] += 1.0;
+    RT[2][2] -= 1.0;
+}
+
+void grt_RT_matrix_ls_PSV(const MODEL1D_STATE *mstat, size_t iy, RT_MATRIX *M)
+{
+    bool above = mstat->mod1d->isLiquid[iy-1];
+    cplx_t (*fluid)[2] = above ? M->RD : M->RU;
+    cplx_t (*solid)[2] = above ? M->RU : M->RD;
+    cplx_t (*into_solid)[2] = above ? M->TD : M->TU;
+    cplx_t (*into_fluid)[2] = above ? M->TU : M->TD;
+    cplx_t RT[3][3];
+    grt_RT_mat3x3_ls_PSV(mstat, iy, RT);
+    fluid[0][0] = RT[0][0];
+    fluid[1][1] = fluid[0][1] = fluid[1][0] = 0.0;
+    for(size_t i = 0; i < 2; ++i){
+        into_solid[i][0] = RT[i+1][0];
+        into_fluid[0][i] = RT[0][i+1];
+        into_solid[i][1] = into_fluid[1][i] = 0.0;
+        for(size_t j = 0; j < 2; ++j){
+            solid[i][j] = RT[i+1][j+1];
         }
     }
-}
-
-void grt_Q_mat3x3_ls_PSV(const MODEL1D_STATE *mstat, const size_t iy, cplx_t Qin[3][3], cplx_t Qout[3][3])
-{
-    size_t fluid = iy - 1;
-    size_t solid = iy;
-    int sgn = 1;
-    if(!mstat->mod1d->isLiquid[fluid]){
-        GRT_SWAP(size_t, fluid, solid);
-        sgn = -1;
-    }
-    if(mstat->mod1d->isLiquid[solid]){
-        GRTRaiseError("fluid-fluid interface is not allowed.");
-    }
-
-    real_t Rho1 = mstat->mod1d->Rho[fluid];
-    cplx_t eta1 = mstat->eta[fluid];
-    cplx_t eta2 = mstat->eta[solid];
-    cplx_t etb2 = mstat->etb[solid];
-    cplx_t mu2 = mstat->mu[solid];
-    cplx_t p = mstat->p;
-    cplx_t gam = mstat->p2 - 0.5*mstat->sb2[solid];
-
-    Qin[0][0] = - sgn * eta1;
-    Qin[0][1] = - sgn * eta2;
-    Qin[0][2] = -p;
-
-    Qin[1][0] = - Rho1/mu2;
-    Qin[1][1] = - 2.0*gam;
-    Qin[1][2] = - sgn * 2.0*p*etb2;
-
-    Qin[2][0] = 0.0;
-    Qin[2][1] = - sgn * 2.0*p*eta2;
-    Qin[2][2] = - 2.0*gam;
-
-
-    Qout[0][0] = - sgn * eta1;
-    Qout[0][1] = - sgn * eta2;
-    Qout[0][2] = p;
-
-    Qout[1][0] = Rho1/mu2;
-    Qout[1][1] = 2.0*gam;
-    Qout[1][2] = - sgn * 2.0*p*etb2;
-
-    Qout[2][0] = 0.0;
-    Qout[2][1] = - sgn * 2.0*p*eta2;
-    Qout[2][2] = 2.0*gam;
 }
 
 void grt_RT_matrix_ls_SH(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX *M)
 {
-    MODEL_2LAYS_ATTRIB(mstat->mod1d, bool, isLiquid);
-    
-    // 后缀1表示上层的液体的物理参数，后缀2表示下层的固体的物理参数
-    // 若mu2==0, 则下层为液体，参数需相互交换 
-
-    // 讨论液-固 or 固-液
-    if(isLiquid1 && isLiquid2){
+    if(mstat->mod1d->isLiquid[iy-1] && mstat->mod1d->isLiquid[iy]){
         GRTRaiseError("fluid-fluid interface is not allowed.\n");
     }
 
-    // 使用指针
-    cplx_t *pRDL, *pRUL;
-    cplx_t *pTDL, *pTUL;
-    if(isLiquid1){
-        pRDL = &M->RDL; pRUL = &M->RUL;
-        pTDL = &M->TDL; pTUL = &M->TUL;
-    } else {
-        pRDL = &M->RUL; pRUL = &M->RDL;
-        pTDL = &M->TUL; pTUL = &M->TDL;
-    }
-
-    *pRDL = 0.0;
-    *pRUL = 1.0;
-    *pTDL = 0.0;
-    *pTUL = 0.0;
+    // 固体侧相当于自由面，液体侧无 SH 波
+    M->RDL = grt_get_layer_reflection_SH(mstat, iy-1, GRT_BOUND_FREE);
+    M->RUL = grt_get_layer_reflection_SH(mstat, iy,   GRT_BOUND_FREE);
+    M->TDL = M->TUL = 0.0;
 }
 
-
-
-void grt_RT_matrix_ss_PSV(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX *M)
+void grt_RT_matrix_ss_PSV(const MODEL1D_STATE *mstat, size_t iy, RT_MATRIX *M)
 {
-    MODEL_2LAYS_ATTRIB(mstat, cplx_t, eta);
-    MODEL_2LAYS_ATTRIB(mstat, cplx_t, etb);
-    MODEL_2LAYS_ATTRIB(mstat, cplx_t, mu);
-    cplx_t sb2_1 = mstat->sb2[iy-1];
-    cplx_t sb2_2 = mstat->sb2[iy];
-    MODEL_2LAYS_ATTRIB(mstat->mod1d, real_t, Rho);
+    const MODEL1D_LAYER_STATE *lay1 = &mstat->layers[iy-1];
+    const MODEL1D_LAYER_STATE *lay2 = &mstat->layers[iy];
+    cplx_t za1 = lay1->za;
+    cplx_t za2 = lay2->za;
+    cplx_t zb1 = lay1->zb;
+    cplx_t zb2 = lay2->zb;
 
-    // 密度和剪切模量相同时，P 和 SV 解耦，约去公共的 etb 以避免共同 S 波临界点的 0/0
-    if((Rho1 == Rho2) && (mu1 == mu2)){
-        memset(M->RD, 0, sizeof(M->RD));
-        memset(M->RU, 0, sizeof(M->RU));
-        memset(M->TD, 0, sizeof(M->TD));
-        memset(M->TU, 0, sizeof(M->TU));
-        M->TD[1][1] = M->TU[1][1] = 1.0;
-
-        // 完全相同的介质在共同 P 波临界点也全透射
-        cplx_t sa2_1 = mstat->sa2[iy-1];
-        cplx_t sa2_2 = mstat->sa2[iy];
-        if(sa2_1 == sa2_2){
-            M->TD[0][0] = M->TU[0][0] = 1.0;
-            return;
+    // 两侧总位移相等，(Z1U-Z2D) T = 2 diag(za,zb)
+    cplx_t a = za1 + za2;
+    cplx_t b = zb1 + zb2;
+    cplx_t c = lay1->zc - lay2->zc;
+    cplx_t c01 = c, c10 = c;
+    if(c == 0.0 && (a == 0.0 || b == 0.0)){
+        // 两侧同为临界且对应匹配行消失时，整行约去公共垂向波数
+        // zc = mu*k*(2-kb2/D)，非对角元之差也要保留一阶项
+        cplx_t m1 = lay1->mu*lay1->kb2/lay1->D;
+        cplx_t m2 = lay2->mu*lay2->kb2/lay2->D;
+        if(a == 0.0){
+            za1 = m1;
+            za2 = m2;
+            a = m1 + m2;
+            c01 = mstat->k*(m2*lay2->b/lay2->D - m1*lay1->b/lay1->D);
         }
-
-        // 用平方差计算 (eta1 - eta2)/(eta1 + eta2)，避免大慢度下相消
-        cplx_t inv = 1.0 / (eta1 + eta2);
-        M->RD[0][0] = (sa2_2 - sa2_1)*inv*inv;
-        M->RU[0][0] = -M->RD[0][0];
-        M->TD[0][0] = 2.0*eta1*inv;
-        M->TU[0][0] = 2.0*eta2*inv;
-        return;
+        if(b == 0.0){
+            zb1 = m1;
+            zb2 = m2;
+            b = m1 + m2;
+            c10 = mstat->k*(m2*lay2->a/lay2->D - m1*lay1->a/lay1->D);
+        }
     }
+    cplx_t inv = 1.0/(a*b - c*c);
+    M->TD[0][0] =  2.0*b*za1*inv;    M->TD[0][1] = -2.0*c01*zb1*inv;
+    M->TD[1][0] = -2.0*c10*za1*inv;    M->TD[1][1] =  2.0*a*zb1*inv;
+    M->TU[0][0] =  2.0*b*za2*inv;    M->TU[0][1] = -2.0*c01*zb2*inv;
+    M->TU[1][0] = -2.0*c10*za2*inv;    M->TU[1][1] =  2.0*a*zb2*inv;
 
-    // 定义一些中间变量来简化运算和书写
-    cplx_t p = mstat->p;
-    cplx_t p2 = mstat->p2;
-    // 先相减再相除，保证相同复剪切模量时 q 严格为零
-    cplx_t invmu2 = 1.0/mu2;
-    cplx_t q = (mu1 - mu2)*invmu2;
-    cplx_t g = sb2_2;
-    cplx_t h = Rho1*invmu2;
-
-    real_t rho12 = Rho1 / Rho2;
-    real_t rho21 = Rho2 / Rho1;
-
-    cplx_t gammaP0 = eta1*etb2 + eta2*etb1;
-    cplx_t gammaP1 = p2 + eta1*etb1;
-    cplx_t gammaP2 = p2 + eta2*etb2;
-    cplx_t gammaS1, gammaS2, gammaS12, gammaS21;
-    cplx_t deta, detb, pq, hs;
-    if(large_slowness(p)){
-        // 分子分母同除以 p^2，将 p^2*q 和 h 分别替换为 q 和 h/p^2
-        pq = q;
-        hs = h * GRT_SQUARE(mstat->c_phase);
-        gammaS1  = p2_minus_eta_etb(mstat, iy-1, iy-1);
-        gammaS2  = p2_minus_eta_etb(mstat, iy,   iy);
-        gammaS12 = p2_minus_eta_etb(mstat, iy-1, iy);
-        gammaS21 = p2_minus_eta_etb(mstat, iy,   iy-1);
-        // 利用平方差计算相邻层垂向慢度之差，共同临界点的差为零
-        deta = vertical_slowness_difference(eta1, eta2, mstat->sa2[iy-1], mstat->sa2[iy]);
-        detb = vertical_slowness_difference(etb1, etb2, sb2_1, sb2_2);
-    } else {
-        pq = p2*q;
-        hs = h;
-        gammaS1  = p2 - eta1*etb1;
-        gammaS2  = p2 - eta2*etb2;
-        gammaS12 = p2 - eta1*etb2;
-        gammaS21 = p2 - eta2*etb1;
-        deta = eta2 - eta1;
-        detb = etb2 - etb1;
-    }
-
-    cplx_t gammaS0 = gammaS21 - gammaS12;
-    cplx_t pq2 = pq*q;
-    cplx_t pqh = pq*h;
-    cplx_t gh4 = 0.25*g*hs;
-    cplx_t Delta = pq2*gammaS1*gammaS2 + pqh*(rho21*gammaS1 - gammaS2)
-                 + gh4*(rho12*gammaS2 + rho21*gammaS1 - 2.0*p2 - gammaP0);
-    Delta = 1.0 / Delta;
-
-    cplx_t tmp;
-
-    // REFELCTION
-    //------------------ RD -----------------------------------
-    // rpp+
-    M->RD[0][0] = ( - pq2*gammaP1*gammaS2 - pqh*(rho21*gammaP1 - gammaS2)
-                    - gh4*(rho12*gammaS2 + rho21*gammaP1 - 2.0*p2 + gammaS0)) * Delta;
-    // rsp+
-    tmp = ( - pq2*gammaS2 + 0.5*q*hs*(gammaS2 - 2.0*p2*rho21)
-                    + gh4*(1.0-rho21)) * Delta * (-2.0);
-    M->RD[0][1] = etb1*p*tmp;
-    // rps+
-    M->RD[1][0] = eta1*p*tmp;
-    // rss+
-    M->RD[1][1] = ( - pq2*gammaP1*gammaS2 - pqh*(rho21*gammaP1 - gammaS2)
-                    - gh4*(rho12*gammaS2 + rho21*gammaP1 - 2.0*p2 - gammaS0)) * Delta;
-    //------------------ RU -----------------------------------
-    // rpp-
-    M->RU[0][0] = ( - pq2*gammaS1*gammaP2 - pqh*(rho21*gammaS1 - gammaP2)
-                    - gh4*(rho12*gammaP2 + rho21*gammaS1 - 2.0*p2 - gammaS0)) * Delta;
-    // rsp-
-    tmp = ( - pq2*gammaS1 - 0.5*q*hs*(rho21*gammaS1 - 2.0*p2)
-                    + gh4*(1.0-rho12)) * Delta * (2.0);
-    M->RU[0][1] = etb2*p*tmp;
-    // rps-
-    M->RU[1][0] = eta2*p*tmp;
-    // rss-
-    M->RU[1][1] = ( - pq2*gammaS1*gammaP2 - pqh*(rho21*gammaS1 - gammaP2)
-                    - gh4*(rho12*gammaP2 + rho21*gammaS1 - 2.0*p2 + gammaS0)) * Delta;
-
-    // REFRACTION
-    tmp = h*(pq*detb - 0.5*hs*(rho21*etb1+etb2)) * Delta;
-    M->TD[0][0] = eta1*tmp;      M->TU[0][0] = (rho21*eta2) * tmp;
-    tmp = hs*(q*gammaS12 - 0.5*h*(1.0-rho21)) * Delta;
-    M->TD[0][1] = etb1*p*tmp;    M->TU[1][0] = (rho21*eta2) * p * tmp;
-    tmp = hs*(q*gammaS21 - 0.5*h*(1.0-rho21)) * Delta;
-    M->TD[1][0] = eta1*p*tmp;    M->TU[0][1] = (rho21*etb2) * p * tmp;
-    tmp = h*(pq*deta - 0.5*hs*(rho21*eta1+eta2)) * Delta;
-    M->TD[1][1] = etb1*tmp;      M->TU[1][1] = (rho21*etb2) * tmp;
+    // 对角反射直接用阻抗差，弱反射时避免从透射中减去 1
+    M->RD[0][0] = ((za1-za2)*b + c*c)*inv;    M->RD[0][1] = M->TD[0][1];
+    M->RD[1][1] = ((zb1-zb2)*a + c*c)*inv;    M->RD[1][0] = M->TD[1][0];
+    M->RU[0][0] = ((za2-za1)*b + c*c)*inv;    M->RU[0][1] = M->TU[0][1];
+    M->RU[1][1] = ((zb2-zb1)*a + c*c)*inv;    M->RU[1][0] = M->TU[1][0];
 }
-
 
 void grt_RT_matrix_ss_SH(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX *M)
 {
-    MODEL_2LAYS_ATTRIB(mstat, cplx_t, etb);
-    MODEL_2LAYS_ATTRIB(mstat, cplx_t, mu);
-
-    // 两侧垂向慢度相同时约去公共因子，包括共同临界慢度下的 0/0
-    cplx_t z1 = mu1;
-    cplx_t z2 = mu2;
-    if(etb1 != etb2){
-        z1 *= etb1;
-        z2 *= etb2;
+    // 同一垂向波数先约去公共因子，保留共同临界点的极限
+    cplx_t z1 = mstat->layers[iy-1].mu;
+    cplx_t z2 = mstat->layers[iy].mu;
+    if(mstat->layers[iy-1].b != mstat->layers[iy].b){
+        z1 = grt_get_layer_impedance_SH(mstat, iy-1, WAVE_UP);
+        z2 = grt_get_layer_impedance_SH(mstat, iy,   WAVE_UP);
     }
 
     cplx_t inv = 1.0 / (z1 + z2);
@@ -697,274 +620,84 @@ void grt_RT_matrix_SH(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX *M)
 }
 
 
-void grt_delay_RT_matrix(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX *M)
+/** 固固界面有 TD = I + RD，逐行共用 RD*D 和 TD*D 的乘积 */
+static void delay_down_ss_PSV(RT_MATRIX *M, const cplx_t D[2][2])
 {
-    MODEL1D *mod1d = mstat->mod1d;
-    real_t thk = mod1d->Thk[iy-1];
-    cplx_t eta1 = mstat->eta[iy-1];
-    cplx_t etb1 = mstat->etb[iy-1];
-    cplx_t omega = mstat->omega;
-
-    cplx_t exa, exb, ex2a, ex2b, exab;
-    exa = exp(- omega*thk*eta1);
-    exb = exp(- omega*thk*etb1);
-    ex2a = exa * exa;
-    ex2b = exb * exb;
-    exab = exa * exb;
-
-    M->RD[0][0] *= ex2a;   M->RD[0][1] *= exab;
-    M->RD[1][0] *= exab;   M->RD[1][1] *= ex2b;
-
-    M->TD[0][0] *= exa;    M->TD[0][1] *= exb;
-    M->TD[1][0] *= exa;    M->TD[1][1] *= exb;
-
-    M->TU[0][0] *= exa;    M->TU[0][1] *= exa;
-    M->TU[1][0] *= exb;    M->TU[1][1] *= exb;
-
-    M->RDL *= ex2b;
-    M->TDL *= exb;
-    M->TUL *= exb;
+    // |1+r|^2 - |r|^2 = 1 + 2 Re(r)，直接计算对角元模较小的一行，避免相消
+    for(int i = 0; i < 2; ++i){
+        bool use_TD = creal(M->RD[i][i]) < -0.5;
+        const cplx_t *row = use_TD ? M->TD[i] : M->RD[i];
+        cplx_t x = row[0]*D[0][0] + row[1]*D[1][0];
+        cplx_t y = row[0]*D[0][1] + row[1]*D[1][1];
+        if(use_TD){
+            M->TD[i][0] = x;              M->TD[i][1] = y;
+            M->RD[i][0] = x - D[i][0];    M->RD[i][1] = y - D[i][1];
+        } else {
+            M->RD[i][0] = x;              M->RD[i][1] = y;
+            M->TD[i][0] = x + D[i][0];    M->TD[i][1] = y + D[i][1];
+        }
+    }
 }
 
-void grt_delay_RT_matrix_PSV(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX *M)
+/** 物理界面在上端附加一层，返回本层的 SH 时延因子 */
+static cplx_t delay_RT_PSV(const MODEL1D_STATE *mstat, size_t iy, RT_MATRIX *M)
 {
-    MODEL1D *mod1d = mstat->mod1d;
-    real_t thk = mod1d->Thk[iy-1];
-    cplx_t eta1 = mstat->eta[iy-1];
-    cplx_t etb1 = mstat->etb[iy-1];
-    cplx_t omega = mstat->omega;
+    cplx_t U[2][2], D[2][2];
+    const MODEL1D *mod1d = mstat->mod1d;
+    if(mod1d->Thk[iy-1] == 0.0 && !mod1d->isLiquid[iy-1]){
+        return 1.0;
+    }
+    cplx_t eb = layer_delay(mstat, iy-1, mod1d->Thk[iy-1], U, D);
+    // 高精度模式保留原有的长双精度矩阵乘法
+    if(!GRT_USE_HIGH_PRECISION && !mod1d->isLiquid[iy-1] && !mod1d->isLiquid[iy]){
+        delay_down_ss_PSV(M, D);
+        grt_cmat2x2_mul(U, M->RD, M->RD);
+    } else {
+        grt_cmat2x2_mul(U, M->RD, M->RD);
+        grt_cmat2x2_mul(M->RD, D, M->RD);
+        grt_cmat2x2_mul(M->TD, D, M->TD);
+    }
+    grt_cmat2x2_mul(U, M->TU, M->TU);
+    return eb;
+}
 
-    cplx_t exa, exb, ex2a, ex2b, exab;
-    exa = exp(- omega*thk*eta1);
-    exb = exp(- omega*thk*etb1);
-    ex2a = exa * exa;
-    ex2b = exb * exb;
-    exab = exa * exb;
+/** 将 SH 时延因子附加到物理界面 */
+static void delay_RT_SH(RT_MATRIX *M, cplx_t eb)
+{
+    M->RDL *= eb*eb;
+    M->TDL *= eb;
+    M->TUL *= eb;
+}
 
-    M->RD[0][0] *= ex2a;   M->RD[0][1] *= exab;
-    M->RD[1][0] *= exab;   M->RD[1][1] *= ex2b;
+void grt_delay_RT_matrix(const MODEL1D_STATE *mstat, size_t iy, RT_MATRIX *M)
+{
+    cplx_t eb = delay_RT_PSV(mstat, iy, M);
+    delay_RT_SH(M, eb);
+}
 
-    M->TD[0][0] *= exa;    M->TD[0][1] *= exb;
-    M->TD[1][0] *= exa;    M->TD[1][1] *= exb;
-
-    M->TU[0][0] *= exa;    M->TU[0][1] *= exa;
-    M->TU[1][0] *= exb;    M->TU[1][1] *= exb;
+void grt_delay_RT_matrix_PSV(const MODEL1D_STATE *mstat, size_t iy, RT_MATRIX *M)
+{
+    delay_RT_PSV(mstat, iy, M);
 }
 
 void grt_delay_RT_matrix_SH(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX *M)
 {
-    MODEL1D *mod1d = mstat->mod1d;
-    real_t thk = mod1d->Thk[iy-1];
-    cplx_t etb1 = mstat->etb[iy-1];
-    cplx_t omega = mstat->omega;
+    cplx_t eb = grt_get_layer_delay_SH(mstat, iy-1, mstat->mod1d->Thk[iy-1]);
+    delay_RT_SH(M, eb);
+}
 
-    cplx_t exb, ex2b;
-    exb = exp(- omega*thk*etb1);
-    ex2b = exb * exb;
+void grt_delay_GRT_matrix(const MODEL1D_STATE *mstat, size_t iy, RT_MATRIX *M)
+{
+    // 虚拟界面在广义层的下端附加传播
+    real_t h = mstat->mod1d->Thk[iy-1];
+    cplx_t U[2][2], D[2][2];
+    cplx_t exb = layer_delay(mstat, iy-1, h, U, D);
+    grt_cmat2x2_mul(D, M->RU, M->RU);
+    grt_cmat2x2_mul(M->RU, U, M->RU);
+    grt_cmat2x2_mul(D, M->TD, M->TD);
+    grt_cmat2x2_mul(M->TU, U, M->TU);
 
-    M->RDL *= ex2b;
+    M->RUL *= exb*exb;
     M->TDL *= exb;
     M->TUL *= exb;
-}
-
-
-
-void grt_delay_GRT_matrix(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX *M)
-{
-    MODEL1D *mod1d = mstat->mod1d;
-    real_t thk = mod1d->Thk[iy-1];
-    cplx_t eta1 = mstat->eta[iy-1];
-    cplx_t etb1 = mstat->etb[iy-1];
-    cplx_t omega = mstat->omega;
-    
-    cplx_t exa, exb, ex2a, ex2b, exab;
-    exa = exp(- omega*thk*eta1);
-    exb = exp(- omega*thk*etb1);
-    ex2a = exa * exa;
-    ex2b = exb * exb;
-    exab = exa * exb;
-
-    M->RU[0][0] *= ex2a;    M->RU[0][1] *= exab;  
-    M->RU[1][0] *= exab;    M->RU[1][1] *= ex2b;  
-    
-    M->TD[0][0] *= exa;     M->TD[0][1] *= exa; 
-    M->TD[1][0] *= exb;     M->TD[1][1] *= exb;
-
-    M->TU[0][0] *= exa;     M->TU[0][1] *= exb; 
-    M->TU[1][0] *= exa;     M->TU[1][1] *= exb;
-
-    M->RUL *= ex2b;
-    M->TDL *= exb;
-    M->TUL *= exb;
-}
-
-
-void grt_get_layer_D(const MODEL1D_STATE *mstat, const size_t iy, bool inverse, cplx_t D[4][4])
-{
-    // 第iy层物理量
-    cplx_t k = mstat->k;
-    cplx_t kk = k*k;
-    cplx_t a = mstat->omega * mstat->eta[iy];
-    cplx_t b = mstat->omega * mstat->etb[iy];
-    cplx_t mu = mstat->mu[iy];
-    cplx_t kb2 = GRT_SQUARE(mstat->omega) * mstat->sb2[iy];
-    real_t rho = mstat->mod1d->Rho[iy];
-    cplx_t Omg;
-    if(! mstat->mod1d->isLiquid[iy]){
-        Omg = kk - 0.5*kb2;
-        if( ! inverse ){
-            D[0][0] = k;           D[0][1] = b;           D[0][2] = k;            D[0][3] = -b;
-            D[1][0] = a;           D[1][1] = k;           D[1][2] = -a;           D[1][3] = k;
-            D[2][0] = 2*mu*Omg;    D[2][1] = 2*k*mu*b;    D[2][2] = 2*mu*Omg;     D[2][3] = -2*k*mu*b;
-            D[3][0] = 2*k*mu*a;    D[3][1] = 2*mu*Omg;    D[3][2] = -2*k*mu*a;    D[3][3] = 2*mu*Omg;
-        } else {
-            D[0][0] = -2*k*mu*a*b;    D[0][1] =  2*mu*Omg*b;    D[0][2] =  a*b;    D[0][3] = -k*b;
-            D[1][0] =  2*mu*Omg*a;    D[1][1] = -2*k*mu*a*b;    D[1][2] = -k*a;    D[1][3] =  a*b;
-            D[2][0] = -2*k*mu*a*b;    D[2][1] = -2*mu*Omg*b;    D[2][2] =  a*b;    D[2][3] =  k*b;
-            D[3][0] = -2*mu*Omg*a;    D[3][1] = -2*k*mu*a*b;    D[3][2] =  k*a;    D[3][3] =  a*b;
-            for(int i=0; i<4; ++i){
-                for(int j=0; j<4; ++j){
-                    D[i][j] /= - 2*mu*kb2*a*b;
-                }
-            }
-        }
-    } else {
-        Omg = rho * GRT_SQUARE(mstat->omega);
-        memset(D, 0, sizeof(cplx_t)*16);
-        if(!inverse){
-            D[0][0] = k;       D[0][2] = k;
-            D[1][0] = a;       D[1][2] = -a;
-            D[2][0] = -Omg;    D[2][2] = -Omg;
-        } else {
-            // 液体层只用法向位移和法向应力恢复上下行 P 波
-            D[0][1] =  0.5/a;    D[0][2] = -0.5/Omg;
-            D[2][1] = -0.5/a;    D[2][2] = -0.5/Omg;
-        }
-    }
-}
-
-void grt_get_layer_D11(const MODEL1D_STATE *mstat, const size_t iy, cplx_t D[2][2])
-{
-    cplx_t k = mstat->k;
-    cplx_t a = mstat->omega * mstat->eta[iy];
-    cplx_t b = mstat->omega * mstat->etb[iy];
-    if(! mstat->mod1d->isLiquid[iy]){
-        D[0][0] = k;    D[0][1] = b;
-        D[1][0] = a;    D[1][1] = k;
-    } else {
-        D[0][0] = k;    D[0][1] = 0.0;
-        D[1][0] = a;    D[1][1] = 0.0;
-    }
-    
-}
-
-void grt_get_layer_D12(const MODEL1D_STATE *mstat, const size_t iy, cplx_t D[2][2])
-{
-    cplx_t k = mstat->k;
-    cplx_t a = mstat->omega * mstat->eta[iy];
-    cplx_t b = mstat->omega * mstat->etb[iy];
-    if(! mstat->mod1d->isLiquid[iy]){
-        D[0][0] = k;     D[0][1] = -b;
-        D[1][0] = -a;    D[1][1] = k;
-    } else {
-        D[0][0] = k;     D[0][1] = 0.0;
-        D[1][0] = -a;    D[1][1] = 0.0;
-    }
-}
-
-void grt_get_layer_D11_uiz(const MODEL1D_STATE *mstat, const size_t iy, cplx_t D[2][2])
-{
-    cplx_t k = mstat->k;
-    cplx_t a = mstat->omega * mstat->eta[iy];
-    cplx_t b = mstat->omega * mstat->etb[iy];
-
-    if(! mstat->mod1d->isLiquid[iy]){
-        D[0][0] = a*k;    D[0][1] = b*b;
-        D[1][0] = a*a;    D[1][1] = b*k;
-    } else {
-        D[0][0] = a*k;    D[0][1] = 0.0;
-        D[1][0] = a*a;    D[1][1] = 0.0;
-    }
-}
-
-void grt_get_layer_D12_uiz(const MODEL1D_STATE *mstat, const size_t iy, cplx_t D[2][2])
-{
-    cplx_t k = mstat->k;
-    cplx_t a = mstat->omega * mstat->eta[iy];
-    cplx_t b = mstat->omega * mstat->etb[iy];
-
-    if(! mstat->mod1d->isLiquid[iy]){
-        D[0][0] = - a*k;    D[0][1] = b*b;
-        D[1][0] = a*a;      D[1][1] = - b*k;
-    } else {
-        D[0][0] = - a*k;    D[0][1] = 0.0;
-        D[1][0] = a*a;      D[1][1] = 0.0;
-    }
-}
-
-void grt_get_layer_D21(const MODEL1D_STATE *mstat, const size_t iy, cplx_t D[2][2])
-{
-    cplx_t k = mstat->k;
-    cplx_t a = mstat->omega * mstat->eta[iy];
-    cplx_t b = mstat->omega * mstat->etb[iy];
-    cplx_t mu = mstat->mu[iy];
-    cplx_t kb2 = GRT_SQUARE(mstat->omega) * mstat->sb2[iy];
-    real_t rho = mstat->mod1d->Rho[iy];
-    cplx_t Omg;
-    if(! mstat->mod1d->isLiquid[iy]){
-        Omg = k*k - 0.5*kb2;
-        D[0][0] = 2*mu*Omg;    D[0][1] = 2*k*mu*b;
-        D[1][0] = 2*k*mu*a;    D[1][1] = 2*mu*Omg;
-    } else {
-        D[0][0] = - rho * GRT_SQUARE(mstat->omega);    D[0][1] = 0.0;
-        D[1][0] = 0.0;                                 D[1][1] = 0.0;
-    }
-    
-}
-
-void grt_get_layer_D22(const MODEL1D_STATE *mstat, const size_t iy, cplx_t D[2][2])
-{
-    cplx_t k = mstat->k;
-    cplx_t a = mstat->omega * mstat->eta[iy];
-    cplx_t b = mstat->omega * mstat->etb[iy];
-    cplx_t mu = mstat->mu[iy];
-    cplx_t kb2 = GRT_SQUARE(mstat->omega) * mstat->sb2[iy];
-    real_t rho = mstat->mod1d->Rho[iy];
-    cplx_t Omg;
-    if(! mstat->mod1d->isLiquid[iy]){
-        Omg = k*k - 0.5*kb2;
-        D[0][0] = 2*mu*Omg;     D[0][1] = -2*k*mu*b;
-        D[1][0] = -2*k*mu*a;    D[1][1] = 2*mu*Omg;
-    } else {
-        D[0][0] = - rho * GRT_SQUARE(mstat->omega);    D[0][1] = 0.0;
-        D[1][0] = 0.0;                                 D[1][1] = 0.0;
-    }
-}
-
-void grt_get_layer_T(const MODEL1D_STATE *mstat, const size_t iy, bool inverse, cplx_t T[2][2])
-{
-    // 液体层不应该使用该函数
-    if(mstat->mod1d->isLiquid[iy]){
-        GRTRaiseError("Wrong execution.");
-    }
-
-    cplx_t k = mstat->k;
-    if(k == 0.0){
-        GRTRaiseError("The SH layer matrix requires a nonzero horizontal wavenumber.");
-    }
-    cplx_t b = mstat->omega * mstat->etb[iy];
-    cplx_t mu = mstat->mu[iy];
-
-    if( ! inverse ){
-        T[0][0] = k;         T[0][1] = k;
-        T[1][0] = mu*k*b;    T[1][1] = - mu*k*b;
-    } else{
-        T[0][0] = mu*b;    T[0][1] = 1;
-        T[1][0] = mu*b;    T[1][1] = - 1;
-        for(int i=0; i<2; ++i){
-            for(int j=0; j<2; ++j){
-                T[i][j] *= 1/(2*mu*k*b);
-            }
-        }
-    }
 }

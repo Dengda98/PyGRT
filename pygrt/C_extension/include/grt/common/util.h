@@ -172,3 +172,19 @@ void grt_run_command(const char *command);
  * 所以这里需要使用自定义的 getline 函数，参数与 POSIX 定义相同
  */
 ssize_t grt_getline(char **lineptr, size_t *n, FILE *stream);
+
+/**
+ * 计算复数指数与 1 的差，避免 x 接近零时相消
+ 
+ * @param[in]  x  复数参数
+ * @return     exp(x)-1
+ */
+cplx_t grt_cexpm1(cplx_t x);
+
+/**
+ * 计算 exp(-x*t) 在区间 [0, 1] 上对 t 的积分
+ *
+ * @param[in]  x  复数参数
+ * @return     (1-exp(-x))/x，x=0 时取连续极限 1
+ */
+cplx_t grt_exp_integral(cplx_t x);

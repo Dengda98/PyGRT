@@ -51,24 +51,45 @@ typedef struct {
 } MODEL1D;
 
 
+/** 动态传播所需的波型，P-SV 和 SH 共用固体 S 波垂向根 */
+typedef enum { GRT_WAVE_PSV, GRT_WAVE_SH, GRT_WAVE_ALL } GRT_WAVE_TYPE;
+
+/** 单层的介质和传播参数，层厚和密度等原始参数仍由 MODEL1D 保存 */
 typedef struct {
-    MODEL1D *mod1d;
+    /* 频率更新 */
+    cplx_t atna;      ///< P 波衰减因子
+    cplx_t atnb;      ///< S 波衰减因子
+    cplx_t mu;        ///< 剪切模量
+    cplx_t lambda;    ///< 第一拉梅参数
+    cplx_t delta;     ///< (lambda+mu)/(lambda+3*mu)
+    cplx_t sa2;       ///< P 波慢度平方
+    cplx_t sb2;       ///< S 波慢度平方，液体中置零
+    cplx_t ka2;       ///< P 波波数平方，ka2 = omega^2*sa2
+    cplx_t kb2;       ///< S 波波数平方，kb2 = omega^2*sb2
+    cplx_t pressure;  ///< 液体单位声学势的正应力，pressure = -rho*omega^2，固体中置零
+
+    /* 水平波数更新 */
+    cplx_t eta;       ///< P 波垂向慢度，a = omega*eta
+    cplx_t etb;       ///< S 波垂向慢度，固体中 b = omega*etb，液体中取 p
+    cplx_t a;         ///< P 波垂向衰减系数
+    cplx_t b;         ///< S 波垂向衰减系数
+    cplx_t d;         ///< d = a - b = (kb2 - ka2)/(a + b)
+    cplx_t D;         ///< D = k^2 - a*b = (ka2 + kb2 + d^2)/2
+    cplx_t za;        ///< 固体上行阻抗 Z11，za = mu*a*kb2/D
+    cplx_t zb;        ///< 固体上行阻抗 Z22，zb = mu*b*kb2/D
+    cplx_t zc;        ///< 固体上下行阻抗 Z12 = Z21，zc = mu*k*(ka2 + d^2)/D
+} MODEL1D_LAYER_STATE;
+
+
+typedef struct {
+    MODEL1D *mod1d;                ///< 共用的原始模型
+    MODEL1D_LAYER_STATE *layers;    ///< 当前状态独立持有的 n 个单层参数
 
     cplx_t omega;     ///< 圆频率
     cplx_t k;         ///< 水平波数
     cplx_t c_phase;   ///< 相速度 omega/k，k=0 时无定义，置零占位
     cplx_t p;         ///< 水平慢度 k/omega
     cplx_t p2;        ///< 水平慢度平方
-
-    cplx_t *mu;       ///< mu[n] \f$ V_b^2 * \rho \f$
-    cplx_t *lambda;   ///< lambda[n] \f$ V_a^2 * \rho - 2*\mu \f$
-    cplx_t *delta;    ///< delta[n] \f$ (\lambda+\mu)/(\lambda+3*\mu) \f$
-    cplx_t *atna;
-    cplx_t *atnb;
-    cplx_t *eta;      ///< P 波垂向衰减因子除以 omega，eta^2 = p^2 - sa2
-    cplx_t *etb;      ///< S 波垂向衰减因子除以 omega，etb^2 = p^2 - sb2
-    cplx_t *sa2;      ///< 复 P 波慢度平方
-    cplx_t *sb2;      ///< 复 S 波慢度平方，液体中置零
 
     /* 根据震源和台站划分的广义 R/T 系数 */
     RT_MATRIX M_AL;
@@ -260,12 +281,14 @@ MODEL1D_STATE * grt_copy_mod1d_state(const MODEL1D_STATE *mstat1);
 void grt_update_mod1d_state_omega(MODEL1D_STATE *mstat, const cplx_t omega, const bool isElastic);
 
 /**
- * 根据记录好的圆频率，给定波数，计算水平慢度和各层垂向慢度，动态圆频率须非零
- * 
- * @param[in,out]      mstat     `MODEL1D_STATE` 结构体指针
- * @param[in]          k        复数波数
+ * 根据非零圆频率和水平波数更新层内传播参数
+ * 仅求 SH 时跳过 P 波根和 P-SV 阻抗，切换波型后需重新更新
+ *
+ * @param[in,out] mstat  已更新频率的模型状态
+ * @param[in]     k      复数水平波数
+ * @param[in]     waves  需要计算的波型
  */
-void grt_update_mod1d_state_k(MODEL1D_STATE *mstat, const cplx_t k);
+void grt_update_mod1d_state_k(MODEL1D_STATE *mstat, cplx_t k, GRT_WAVE_TYPE waves);
 
 
 /**

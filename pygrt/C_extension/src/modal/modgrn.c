@@ -14,10 +14,11 @@
 #include "grt/dynamic/source.h"
 #include "grt/modal/secular.h"
 #include "grt/modal/energy.h"
+#include "grt/modal/modal_util.h"
 
 
 void grt_modsum_grn_Rayl(
-    const MODEL1D_STATE *mstat, const cplx_t (*mod_potRaylLove_Down)[GRT_RAYL_DIM], const cplx_t (*mod_potRaylLove_Up)[GRT_RAYL_DIM],
+    const MODEL1D_STATE *mstat, const cplx_t (*wave_below)[GRT_RAYL_DIM], const cplx_t (*wave_above)[GRT_RAYL_DIM],
     const cplx_t *egyint, const size_t iw, GRNSPEC *grn)
 {
     // 注意模型中并未插入震源层和接收层
@@ -27,32 +28,14 @@ void grt_modsum_grn_Rayl(
     real_t eigenK = creal(mstat->k);
 
     // 震源层物性参数
-    cplx_t src_mu = mstat->mu[isrc];
     real_t src_rho = mstat->mod1d->Rho[isrc];
     // 构造所需的震源系数
     cplx_t fcoef[GRT_SRC_M_NUM][GRT_RAYL_DIM] = {0};
-    if(mstat->mod1d->isLiquid[isrc]){
-        // 液体中仅爆炸源有效，合并上下行系数后约去 eta，以覆盖 c = Vp 的声学模态
-        fcoef[GRT_SRC_M_EX_INDEX][1] = -2.0*GRT_SQUARE(mstat->omega)*mstat->sa2[isrc];
-    } else {
-        cplx_t src_a = mstat->omega * mstat->eta[isrc];
-        cplx_t src_b = mstat->omega * mstat->etb[isrc];
-        cplx_t src_Omg = eigenK*eigenK - 0.5*GRT_SQUARE(mstat->omega)*mstat->sb2[isrc];
-        cplxChnlGrid src_coefD = {0};
-        cplxChnlGrid src_coefU = {0};
-        grt_source_coef_PSV(mstat, src_coefD, src_coefU);
-        for(int i = 0; i < GRT_SRC_M_NUM; ++i){
-            fcoef[i][0] =   eigenK*(src_coefD[i][0] - src_coefU[i][0]) - src_b*(src_coefD[i][1] + src_coefU[i][1]);
-            fcoef[i][1] = - src_a *(src_coefD[i][0] + src_coefU[i][0]) + eigenK*(src_coefD[i][1] - src_coefU[i][1]);
-            fcoef[i][2] =  2.0*src_mu*(src_Omg*(src_coefD[i][0] - src_coefU[i][0]) - eigenK*src_b*(src_coefD[i][1] + src_coefU[i][1]));
-            fcoef[i][3] =  2.0*src_mu*(- eigenK*src_a*(src_coefD[i][0] + src_coefU[i][0]) + src_Omg*(src_coefD[i][1] - src_coefU[i][1]));
-        }
-    }
+    grt_source_jump_PSV(mstat, isrc, fcoef);
 
     // 计算震源处的本征函数
-    cplx_t T0[GRT_RAYL_DIM][GRT_RAYL_DIM] = {0};
     cplx_t src_eigenfn[4] = {0};
-    grt_get_eigenfn_single_depth_Rayl(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, T0, false, mstat->mod1d->depsrc, isrc, src_eigenfn);
+    grt_get_eigenfn_single_depth_Rayl(mstat, wave_below, wave_above, mstat->mod1d->depsrc, isrc, src_eigenfn, NULL);
 
     // 构造公式中的 Fm^R 项
     cplx_t F_item[GRT_SRC_M_NUM] = {0};
@@ -61,36 +44,15 @@ void grt_modsum_grn_Rayl(
                     - fcoef[i][2]*src_eigenfn[1] - fcoef[i][3]*src_eigenfn[0];
     }
 
-    // grt_source_coef_PSV 已将波数积分测度 k 并入单力源系数
-    // Rayleigh 波模态叠加不含该测度，在合并上下行系数后统一除去
-    F_item[GRT_SRC_M_VF_INDEX] /= eigenK;
-    F_item[GRT_SRC_M_HF_INDEX] /= eigenK;
-
     // 计算接收处的本征函数
     cplx_t rcv_eigenfn[4] = {0};
     cplx_t rcv_eigenfn_z[4] = {0};
-    grt_get_eigenfn_single_depth_Rayl(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, T0, false, mstat->mod1d->deprcv, ircv, rcv_eigenfn);
-    if(grn->calc_upar){
-        cplx_t a = mstat->omega * mstat->eta[ircv];
-        cplx_t ak = eigenK*a;
-        cplx_t aa = a*a;
-        cplx_t bk = 0.0, bb = 0.0;
-        if(!mstat->mod1d->isLiquid[ircv]){
-            cplx_t b = mstat->omega * mstat->etb[ircv];
-            bk = eigenK*b;
-            bb = b*b;
-        }
-        cplx_t T0_z[GRT_RAYL_DIM][GRT_RAYL_DIM] = {
-            {ak, bb, -ak, bb},
-            {aa, bk, aa, -bk}
-        };
-
-        grt_get_eigenfn_single_depth_Rayl(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, T0_z, true, mstat->mod1d->deprcv, ircv, rcv_eigenfn_z);
-    }
+    grt_get_eigenfn_single_depth_Rayl(mstat, wave_below, wave_above, mstat->mod1d->deprcv, ircv,
+                                      rcv_eigenfn, grn->calc_upar ? rcv_eigenfn_z : NULL);
 
     // 计算该频点、该本征值下的频谱
     cplx_t i_m[GRT_MORDER_MAX+1] = {1.0, I, -1.0};
-    cplx_t dom = 4.0*egyint[1] - 2.0*egyint[2]/eigenK;
+    cplx_t dom = grt_modal_denominator(GRT_DISPERSION_RAYL, eigenK, egyint);
     cplx_t wcoef, qcoef;
     cplx_t wcoefz, qcoefz;
     for(int im = 0; im < GRT_SRC_M_NUM; ++im){
@@ -128,7 +90,7 @@ void grt_modsum_grn_Rayl(
 
 
 void grt_modsum_grn_Love(
-    const MODEL1D_STATE *mstat, const cplx_t (*mod_potRaylLove_Down)[GRT_LOVE_DIM], const cplx_t (*mod_potRaylLove_Up)[GRT_LOVE_DIM],
+    const MODEL1D_STATE *mstat, const cplx_t (*wave_below)[GRT_LOVE_DIM], const cplx_t (*wave_above)[GRT_LOVE_DIM],
     const cplx_t *egyint, const size_t iw, GRNSPEC *grn)
 {
     // 注意模型中并未插入震源层和接收层
@@ -141,20 +103,13 @@ void grt_modsum_grn_Love(
     real_t eigenK = creal(mstat->k);
 
     // 震源层物性参数
-    cplx_t src_mu = mstat->mu[isrc];
     real_t src_rho = mstat->mod1d->Rho[isrc];
-
-    // 合并上下行震源系数并约去 etb，保留自由板基阶在 c = Vs 时的有限极限
-    cplx_t shear_factor = -2.0*GRT_SQUARE(mstat->omega)*mstat->sb2[isrc];
-    cplx_t fcoef[GRT_SRC_M_NUM][GRT_LOVE_DIM] = {0};
-    fcoef[GRT_SRC_M_HF_INDEX][1] = src_mu*shear_factor;
-    fcoef[GRT_SRC_M_DS_INDEX][0] = shear_factor;
-    fcoef[GRT_SRC_M_SS_INDEX][1] = src_mu*eigenK*shear_factor;
+    cplx_t fcoef[GRT_SRC_M_NUM][GRT_LOVE_DIM];
+    grt_source_jump_SH(mstat, isrc, fcoef);
 
     // 计算震源处的本征函数
-    cplx_t T0[GRT_LOVE_DIM][GRT_LOVE_DIM] = {0};
-    cplx_t src_eigenfn[4] = {0};
-    grt_get_eigenfn_single_depth_Love(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, T0, false, mstat->mod1d->depsrc, isrc, src_eigenfn);
+    cplx_t src_eigenfn[4];
+    grt_get_eigenfn_single_depth_Love(mstat, wave_below, wave_above, mstat->mod1d->depsrc, isrc, src_eigenfn, NULL);
 
     // 构造公式中的 Fm^L 项
     cplx_t F_item[GRT_SRC_M_NUM] = {0};
@@ -165,18 +120,12 @@ void grt_modsum_grn_Love(
     // 计算接收处的本征函数
     cplx_t rcv_eigenfn[4] = {0};
     cplx_t rcv_eigenfn_z[4] = {0};
-    grt_get_eigenfn_single_depth_Love(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, T0, false, mstat->mod1d->deprcv, ircv, rcv_eigenfn);
-    if(grn->calc_upar){
-        cplx_t b = mstat->omega * mstat->etb[ircv];
-        cplx_t bk = eigenK*b;
-        cplx_t T0_z[GRT_LOVE_DIM][GRT_LOVE_DIM] = {{bk, -bk}};
-
-        grt_get_eigenfn_single_depth_Love(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, T0_z, true, mstat->mod1d->deprcv, ircv, rcv_eigenfn_z);
-    }
+    grt_get_eigenfn_single_depth_Love(mstat, wave_below, wave_above, mstat->mod1d->deprcv, ircv,
+                                      rcv_eigenfn, grn->calc_upar ? rcv_eigenfn_z : NULL);
 
     // 计算该频点、该本征值下的频谱
     cplx_t i_m[GRT_MORDER_MAX+1] = {1.0, I, -1.0};
-    cplx_t dom = 4.0*egyint[1];
+    cplx_t dom = grt_modal_denominator(GRT_DISPERSION_LOVE, eigenK, egyint);
     cplx_t vcoef;
     cplx_t vcoefz;
     for(int im = 0; im < GRT_SRC_M_NUM; ++im){
@@ -207,14 +156,14 @@ void grt_modsum_grn_Love(
 
 void grt_modsum_grn(
     const MODEL1D_STATE *mstat, const DISPER_TYPE wtype, const size_t ncols, 
-    const cplx_t (*mod_potRaylLove_Down)[ncols], const cplx_t (*mod_potRaylLove_Up)[ncols],
+    const cplx_t (*wave_below)[ncols], const cplx_t (*wave_above)[ncols],
     const cplx_t *egyint, const size_t iw, GRNSPEC *grn)
 {
     if(wtype == GRT_DISPERSION_RAYL && ncols == GRT_RAYL_DIM){
-        grt_modsum_grn_Rayl(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, egyint, iw, grn);
+        grt_modsum_grn_Rayl(mstat, wave_below, wave_above, egyint, iw, grn);
     } 
     else if(wtype == GRT_DISPERSION_LOVE && ncols == GRT_LOVE_DIM) {
-        grt_modsum_grn_Love(mstat, mod_potRaylLove_Down, mod_potRaylLove_Up, egyint, iw, grn);
+        grt_modsum_grn_Love(mstat, wave_below, wave_above, egyint, iw, grn);
     }
     else {
         GRTRaiseError("Wrong execution.");
@@ -257,42 +206,30 @@ void grt_modsum_grn_spec(MODEL1D *mod1d, const DISPER_TYPE wtype, EIGENFN_INFO *
         
         grt_update_mod1d_state_omega(local_mstat, omega, true);
         
-        // 假设这些本征值都是从 iref 层的久期函数算出来的，
-        // 1. 先根据 iref（z_i+）的垂直波函数，计算出每个物理分界面上侧（z_j-）和下侧（z_j+）的垂直波函数
-        // 2. 循环每个深度采样点，使用上侧（z_{j+1}-）和下侧（z_j+）的垂直波函数推导采样点上的垂直波函数以及本征函数
+        // 同一频率的各阶模态复用界面振幅数组，末行是半空间的零占位
+        cplx_t (*wave_below)[ncols] = GRT_SAFE_CALLOC(nlay, sizeof(*wave_below));
+        cplx_t (*wave_above)[ncols] = GRT_SAFE_CALLOC(nlay+1, sizeof(*wave_above));
         for(size_t ic = 0; ic < eigv->n; ++ic){
             real_t cphase = eigv->c_roots[ic];
 
             size_t iref = eigv->c_roots_iref[ic];
 
-            // 模型每个物理层介质下方 z_j+ 的垂直波函数
-            cplx_t (*mod_potRaylLove_Down)[ncols] = GRT_SAFE_CALLOC(nlay, sizeof(cplx_t)*ncols);
-            // 模型每个物理层介质上方 z_j- 的垂直波函数，申请 n+1 的内存，方便后续不必讨论“半空间中的上行波场”
-            cplx_t (*mod_potRaylLove_Up)[ncols] = GRT_SAFE_CALLOC(nlay + 1, sizeof(cplx_t)*ncols);
-
-            cplx_t potRaylLove[ncols];  memset(potRaylLove, 0, sizeof(cplx_t)*ncols);
-            cplx_t potRaylLoveUp[ncols];  memset(potRaylLoveUp, 0, sizeof(cplx_t)*ncols);
-            cplx_t secRaylLove = 0.0;
-            grt_secular_function_potential(local_mstat, cphase, iref, eigfnmet->wtype, &secRaylLove, potRaylLove, potRaylLoveUp);
- 
-            // 计算出每个物理分界面上侧（z_{j+1}-）和 下侧（z_j+）的垂直波函数
-            grt_get_mod_potential_Up_Down(local_mstat, eigfnmet->wtype, ncols, iref, potRaylLove, potRaylLoveUp, mod_potRaylLove_Down, mod_potRaylLove_Up);
+            grt_recover_mode(local_mstat, wtype, ncols, cphase, iref, wave_below, wave_above);
 
             // 计算能量积分
             grt_energy_integrals(
                 local_mstat, eigfnmet->wtype, ncols, 
-                mod_potRaylLove_Down, mod_potRaylLove_Up, eigfnmet, &eigfnmet->eigfn[iw][ic]);
+                wave_below, wave_above, eigfnmet, &eigfnmet->eigfn[iw][ic]);
 
             // 计算面波格林函数
             grt_modsum_grn(
                 local_mstat, eigfnmet->wtype, ncols, 
-                mod_potRaylLove_Down, mod_potRaylLove_Up, eigfnmet->eigfn[iw][ic].egyint,
+                wave_below, wave_above, eigfnmet->eigfn[iw][ic].egyint,
                 fft_iw, grn);
-            
-            GRT_SAFE_FREE_PTR(mod_potRaylLove_Down);
-            GRT_SAFE_FREE_PTR(mod_potRaylLove_Up);
         }
 
+        GRT_SAFE_FREE_PTR(wave_below);
+        GRT_SAFE_FREE_PTR(wave_above);
         grt_free_mod1d_state(local_mstat);
     }
 }

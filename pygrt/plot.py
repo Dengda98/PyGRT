@@ -187,7 +187,8 @@ def plot_eigenfunction(
                                   :func:`read_eigenfunction <pygrt.io.read_eigenfunction>`,
                                   or a mapping from panel title to such dictionaries
                                   (drawn side by side).
-    :param    scale:              Amplitude scale of the plotted eigenfunctions.
+    :param    scale:              Positive multiplier applied to the real displacement
+                                  of all modes and components across all panels.
     :param    ifreq:              Index among frequencies that have at least one mode.
                                   Default is the first frequency.
     :param    title:              Panel title when ``data`` is a single dictionary.
@@ -209,7 +210,6 @@ def plot_eigenfunction(
         target = float(all_f[ifreq_i])
 
         is_rayl = _is_rayl(data)
-        idx_vert, idx_horz = 2, 0
         solidkwargs = dict(c="k", ls="-", lw=0.5)
         dashkwargs = dict(c="k", ls="--", lw=0.5)
 
@@ -217,24 +217,13 @@ def plot_eigenfunction(
             loc = np.flatnonzero(np.isclose(np.asarray(freq[im], dtype=float), target))
             if loc.size == 0:
                 continue
+            # 取位移实部，以阶次为零位移位置
             fn = np.asarray(eigfn[im][loc[0]])
             if is_rayl:
-                trace = np.array(fn[:, idx_vert], dtype=float, copy=True)
-                norm = np.max(np.abs(trace))
-                if norm == 0.0:
-                    norm = 1.0
-                trace /= norm * scale
-                ax.plot(im + trace, zarr, **solidkwargs)
-                trace = np.array(fn[:, idx_horz], dtype=float, copy=True)
-                trace /= norm
-                ax.plot(im + trace, zarr, **dashkwargs)
+                ax.plot(im + scale*fn[:, 2], zarr, **solidkwargs)
+                ax.plot(im + scale*fn[:, 0], zarr, **dashkwargs)
             else:
-                trace = np.array(fn[:, idx_horz], dtype=float, copy=True)
-                norm = np.max(np.abs(trace))
-                if norm == 0.0:
-                    norm = 1.0
-                trace /= norm * scale
-                ax.plot(im + trace, zarr, **solidkwargs)
+                ax.plot(im + scale*fn[:, 0], zarr, **solidkwargs)
 
         ax.yaxis.set_inverted(True)
         ax.grid()

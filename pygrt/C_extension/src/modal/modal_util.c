@@ -179,6 +179,43 @@ void grt_output_cdisp(
 }
 
 
+cplx_t grt_modal_denominator(DISPER_TYPE wtype, real_t k, const cplx_t *egyint)
+{
+    if(wtype == GRT_DISPERSION_RAYL){
+        return 4.0*egyint[1] - 2.0*egyint[2]/k;
+    }
+    return 4.0*egyint[1];
+}
+
+
+void grt_normalize_eigenfn(EIGENFN_INFO *result, size_t iw, size_t ic)
+{
+    EIGENFN *mode = &result->eigfn[iw][ic];
+    real_t k = PI2*result->freqs[iw] / mode->eigenC;
+    cplx_t dom = grt_modal_denominator(result->wtype, k, mode->egyint);
+    if(dom == 0.0){
+        GRTRaiseError("Zero modal denominator at %g Hz, mode %zu.", result->freqs[iw], result->modes[ic]);
+    }
+
+    // D = 4*c*U*I1，先用原始积分计算群速度
+    result->eigv[iw].u_roots[ic] = creal(0.25*dom / (mode->eigenC*mode->egyint[0]));
+
+    // 本征函数乘 1/sqrt(D)，能量积分为普通双线性积，除以 D 后合成分母为 1
+    if(mode->fn != NULL){
+        cplx_t scale = 1.0 / csqrt(dom);
+        int ncols = result->wtype == GRT_DISPERSION_RAYL ? GRT_RAYL_DIM : GRT_LOVE_DIM;
+        for(size_t iz = 0; iz < result->nz; ++iz){
+            for(int j = 0; j < ncols; ++j){
+                mode->fn[iz][j] *= scale;
+            }
+        }
+    }
+    for(int j = 0; j < GRT_EGYINTS_MAX; ++j){
+        mode->egyint[j] /= dom;
+    }
+}
+
+
 void grt_group_sensitivity_difference(EIGENFN_INFO *eigfnmet, const EIGENFN_INFO *shifted)
 {
     // 循环每个频率
