@@ -78,7 +78,7 @@ void grt_integ_static_grn(
     K_INTEG *Kint = grt_adaptive_integ(mstat, uniq_nr, uniq_rs, kmax, tol, calc_upar, statsstr, "");
     GRTRaiseInfo("kmax=%.3e, neval=%zu", kmax, mstat->neval);
 
-    cplx_t src_mu = mstat->mu[mod1d->isrc];
+    cplx_t src_mu = mstat->layers[mod1d->isrc].mu;
     cplx_t fac = 1.0 / (4.0*PI*src_mu);
 
     // 将积分结果记录到浮点数数组中

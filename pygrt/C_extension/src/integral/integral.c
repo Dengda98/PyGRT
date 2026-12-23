@@ -110,12 +110,11 @@ static real_t vertical_phase(real_t k, cplx_t body2)
 static bool has_phase_jump(const MODEL1D_STATE *state, const GRT_KERNEL_SAMPLE s[9])
 {
     const MODEL1D *mod = state->mod1d;
-    cplx_t w2 = state->omega * state->omega;
     for(size_t j = 0; j+1 < mod->n; ++j){
         real_t h = mod->Thk[j];
         int nwaves = mod->isLiquid[j] ? 1 : 2;
         for(int wave = 0; wave < nwaves; ++wave){
-            cplx_t z = w2 * (wave ? state->sb2[j] : state->sa2[j]);
+            cplx_t z = wave ? state->layers[j].kb2 : state->layers[j].ka2;
             real_t left = vertical_phase(s[0].k, z);
             real_t right = vertical_phase(s[8].k, z);
             if(2*h*(left-right) <= PI){
@@ -290,7 +289,7 @@ K_INTEG *grt_adaptive_integ(
     const MODEL1D *mod = mstat->mod1d;
     bool same_depth = GRT_SAME_DEPTH(mod->depsrc, mod->deprcv);
     bool is_static = (mstat->omega == 0.0);
-    GRT_KernelFunc kerfunc = is_static ? grt_static_kernel : grt_stable_kernel;
+    GRT_KernelFunc kerfunc = is_static ? grt_static_kernel : grt_kernel;
 
     // 确定初始区间的分界波数和接收层的参考波数
     real_t k_split, k_rcv = 0.0;
