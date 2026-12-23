@@ -3,7 +3,6 @@
 set -euo pipefail
 
 # 2×2 库仅包含四个角点，目标位置的精确格林函数单独计算
-# 两次计算使用相同的 dk = 2π/240 km，避免积分采样差异影响比较
 grt greenfn -Mmilrow -Ds4.5,5.5 -Dr0 -R9,11 -N1000/0.02 -OGRN -s
 grt greenfn -Mmilrow -D5/0 -R10 -N1000/0.02 -OGRN_EXACT -s
 
