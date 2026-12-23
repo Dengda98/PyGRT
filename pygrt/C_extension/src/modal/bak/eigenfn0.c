@@ -640,11 +640,10 @@ void grt_get_eigenfn_depths(
  * @param[in,out]  result               本征函数结果
  * @param[in]      iw                   频率索引
  * @param[in]      ncols                垂直波函数维数
- * @param[in]      energy               是否计算能量积分和群速度
  * @param[in,out]  potential_down       各物理层下行波工作缓冲区
  * @param[in,out]  potential_up         各物理层上行波工作缓冲区
  */
-static void compute_eigenfn_frequency(MODEL1D_STATE *state, EIGENFN_INFO *result, size_t iw, int ncols, bool energy,
+static void compute_eigenfn_frequency(MODEL1D_STATE *state, EIGENFN_INFO *result, size_t iw, int ncols,
     cplx_t (*potential_down)[ncols], cplx_t (*potential_up)[ncols])
 {
     real_t omega = PI2 * result->freqs[iw];
@@ -657,14 +656,8 @@ static void compute_eigenfn_frequency(MODEL1D_STATE *state, EIGENFN_INFO *result
         if(mode->fn != NULL){
             grt_get_eigenfn_depths(state, result->wtype, ncols, potential_down, potential_up, result, mode);
         }
-        if(energy){
-            grt_energy_integrals(state, result->wtype, ncols, potential_down, potential_up, result, mode);
-            cplx_t numerator = mode->egyint[1];
-            if(result->wtype == GRT_DISPERSION_RAYL){
-                numerator -= mode->egyint[2] / (2.0 * creal(state->k));
-            }
-            roots->u_roots[ic] = creal(numerator / (phase * mode->egyint[0]));
-        }
+        grt_energy_integrals(state, result->wtype, ncols, potential_down, potential_up, result, mode);
+        grt_normalize_eigenfn(result, iw, ic);
     }
 }
 
@@ -754,10 +747,6 @@ void grt_compute_eigenfn(MODEL1D *mod1d, EIGENFN_INFO *result, const EIGENFN_OPT
         GRTRaiseError("Group-kernel frequency shift must be nonnegative.");
     }
     bool phase_kernel = options->phase_kernel || options->group_kernel;
-    bool energy = options->energy || phase_kernel;
-    if(!options->eigenfunctions && !energy){
-        return;
-    }
     grt_prepare_eigenfn_iref(mod1d, result, true);
     const size_t NLAY = mod1d->n;
 
@@ -788,33 +777,31 @@ void grt_compute_eigenfn(MODEL1D *mod1d, EIGENFN_INFO *result, const EIGENFN_OPT
     }
 
     // 能量积分的默认分段为原物理层，指定 dz 时仅细分有限层
-    if(energy){
-        if(options->kernel_dz == 0.0){
-            result->cpar_nz = NLAY;
-            result->cpar_zs = GRT_SAFE_CALLOC(NLAY, sizeof(real_t));
-            result->cpar_z_irefs = GRT_SAFE_CALLOC(NLAY, sizeof(size_t));
-            memcpy(result->cpar_zs, mod1d->Dep, sizeof(real_t) * NLAY);
-            for(size_t iz = 0; iz < NLAY; ++iz){
-                result->cpar_z_irefs[iz] = iz;
-            }
+    if(options->kernel_dz == 0.0){
+        result->cpar_nz = NLAY;
+        result->cpar_zs = GRT_SAFE_CALLOC(NLAY, sizeof(real_t));
+        result->cpar_z_irefs = GRT_SAFE_CALLOC(NLAY, sizeof(size_t));
+        memcpy(result->cpar_zs, mod1d->Dep, sizeof(real_t) * NLAY);
+        for(size_t iz = 0; iz < NLAY; ++iz){
+            result->cpar_z_irefs[iz] = iz;
         }
-        else {
-            for(size_t iy = 0; iy < NLAY; ++iy){
-                real_t thk = mod1d->Thk[iy];
-                real_t dz = options->kernel_dz;
-                for(real_t h = 0.0; h < thk; h += dz){
-                    if(fabs(thk - h) < dz * 1e-5){
-                        break;
-                    }
-                    size_t iz = result->cpar_nz++;
-                    result->cpar_zs = GRT_SAFE_REALLOC(result->cpar_zs, sizeof(real_t) * result->cpar_nz);
-                    result->cpar_z_irefs = GRT_SAFE_REALLOC(result->cpar_z_irefs, sizeof(size_t) * result->cpar_nz);
-                    result->cpar_zs[iz] = mod1d->Dep[iy] + h;
-                    result->cpar_z_irefs[iz] = iy;
-                    bool halfspace_layer = iy == NLAY - 1 || (iy == 0 && top_halfspace);
-                    if(halfspace_layer){
-                        break;
-                    }
+    }
+    else {
+        for(size_t iy = 0; iy < NLAY; ++iy){
+            real_t thk = mod1d->Thk[iy];
+            real_t dz = options->kernel_dz;
+            for(real_t h = 0.0; h < thk; h += dz){
+                if(fabs(thk - h) < dz * 1e-5){
+                    break;
+                }
+                size_t iz = result->cpar_nz++;
+                result->cpar_zs = GRT_SAFE_REALLOC(result->cpar_zs, sizeof(real_t) * result->cpar_nz);
+                result->cpar_z_irefs = GRT_SAFE_REALLOC(result->cpar_z_irefs, sizeof(size_t) * result->cpar_nz);
+                result->cpar_zs[iz] = mod1d->Dep[iy] + h;
+                result->cpar_z_irefs[iz] = iy;
+                bool halfspace_layer = iy == NLAY - 1 || (iy == 0 && top_halfspace);
+                if(halfspace_layer){
+                    break;
                 }
             }
         }
@@ -848,7 +835,7 @@ void grt_compute_eigenfn(MODEL1D *mod1d, EIGENFN_INFO *result, const EIGENFN_OPT
         cplx_t (*potential_up)[ncols] = GRT_SAFE_CALLOC(NLAY + 1, sizeof(*potential_up));
         #pragma omp for schedule(guided)
         for(size_t iw = 0; iw < result->nf; ++iw){
-            compute_eigenfn_frequency(state, result, iw, ncols, energy, potential_down, potential_up);
+            compute_eigenfn_frequency(state, result, iw, ncols, potential_down, potential_up);
         }
         GRT_SAFE_FREE_PTR(potential_down);
         GRT_SAFE_FREE_PTR(potential_up);
