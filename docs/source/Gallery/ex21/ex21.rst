@@ -34,9 +34,6 @@
 .. literalinclude:: halfspace
     :language: text
 
-启用半解析法后，:doc:`/Module/static_greenfn` 模块对单层均匀半空间直接求解析解。
-为了示例展示，这里用介质参数相同的两层表示均匀半空间，使静态格林函数仍通过波数积分计算。
-
 保持震源和台站参数不变，重复动态、静态数值计算，
 并叠加 :doc:`/Module/lamb` 模块的动态闭合解与 :doc:`/Module/okada` 模块的静态解析解。
 两种动态解使用相同的震源时间函数和时间积分，静态解使用相同的最终地震矩。
