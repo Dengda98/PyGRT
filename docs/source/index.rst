@@ -24,10 +24,7 @@
 
    .. grid-item-card::  PyGRT 进阶
 
-      - :doc:`Advanced/k_integ/index`
-      - :doc:`Advanced/integ_converg/index`
-      - :doc:`Advanced/kernel/kernel`
-      - :doc:`Advanced/boundary/boundary`
+      - :doc:`Advanced/index`
       - :doc:`Formula/index`
       - :doc:`Module/index`
    
@@ -71,10 +68,7 @@
    :hidden:
    :maxdepth: 1
 
-   Advanced/k_integ/index
-   Advanced/integ_converg/index
-   Advanced/kernel/kernel
-   Advanced/boundary/boundary
+   Advanced/index
    Formula/index
    Module/index
 
