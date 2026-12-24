@@ -1,7 +1,7 @@
 :author: 朱邓达
 :date: 2025-04-17
 
-计算静态应变、旋转、应力张量
+计算静态位移梯度及其衍生量
 =================================
 
 .. admonition:: 本页文档示例下载
@@ -10,19 +10,21 @@
     :download:`static_strain_stress.tar.gz <static_strain_stress.tar.gz>` |
     解压后进入示例目录，运行 ``bash run.sh`` 即可复现本页示例。
 
-除了使用不同的程序名和输出文件之外，流程基本和 :doc:`/Tutorial/dynamic/strain_stress/strain_stress` 类似。
-计算结果直接写回输入的静态合成 NetCDF 文件。
+静态位移梯度的计算方法与 :doc:`动态解 </Tutorial/dynamic/strain_stress/strain_stress>` 相同。
+需在 :doc:`/Tutorial/static/static_gfunc/static_gfunc` 和 :doc:`/Tutorial/static/static_syn/static_syn`
+两个阶段都开启空间导数计算。命令行添加 **-e**，Python 中设置 **calc_upar=True**。
 
-**注意要在计算格林函数以及合成阶段的命令中加上计算位移偏导数的参数。**
+得到位移梯度后，即可分别计算应变张量、体应变、旋转张量和应力张量。
+结果以新增变量的形式写回原静态位移 NetCDF 文件。
 
-以下示例中仅展示指定二维接收网格的用法，对任意接收点的用法也完全支持。
+以下以二维接收网格为例，同样的方法也适用于任意接收点。
 
 
 .. tabs:: 
 
     .. group-tab:: CLI
 
-        计算结果会以新增变量的形式直接写入 nc 网格，可使用 ``ncdump -h`` 查看。
+        可使用 ``ncdump -h`` 查看新增的变量。
         
         .. literalinclude:: run.sh
             :language: bash
