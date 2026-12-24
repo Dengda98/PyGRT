@@ -498,7 +498,8 @@ static void add_point_source(const GRT_MODULE_CTRL *Ctrl, const OKADA_MEDIUM_PAR
         pot1 = scalar * cos(Ctrl->M.rake * DEG1);
         pot2 = scalar * sin(Ctrl->M.rake * DEG1);
     } else {
-        pot3 = (Ctrl->S.mult_src_mu) ? Ctrl->S.value * medium->mu / medium->lambda : Ctrl->S.value / medium->lambda;
+        // 张裂源的 POT3 为面积乘以张开距离，PyGRT 的 -S 源强为 mu * POT3
+        pot3 = scalar;
     }
 
     real_t cs = cos(strike * DEG1), ss = sin(strike * DEG1);
