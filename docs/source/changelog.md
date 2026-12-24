@@ -1,6 +1,53 @@
 Changelog
 ====================
 
+## PyGRT v0.21.0
+
+ This release introduces a **new adaptive wavenumber integration method** and brings substantial improvements to **numerical stability and computational efficiency** across dynamic, static, and surface-wave calculations.
+
+ **We strongly recommend that all users upgrade to this version!** Existing scripts may require minor updates due to changes in the integration options.
+
+
+```bash
+pip install --upgrade pygrt-kit
+```
+
+
+###  New Features and Improvements
+
+- **Adaptive wavenumber integration:** A unified adaptive integration method is now used for both dynamic and static Green’s functions. It efficiently handles large epicentral distances and improves convergence when sources and receivers are at similar or identical depths. Multiple epicentral distances can share the same kernel samples, further improving computational efficiency. **In most cases, the default settings are sufficient without additional tuning.**
+- **Numerical stability:** The dynamic reflection and transmission matrices have been reformulated using a displacement-based representation. This substantially improves numerical stability at large horizontal slownesses and near critical angles, particularly for models containing thin layers.
+- **Surface waves:** Optimized the computation of eigenfunctions, energy integrals, and modal summation for better performance. Rayleigh and Love wave eigenfunctions are now consistently normalized, allowing direct amplitude comparisons across different modes and frequencies.
+
+Additionally, two new modules, `dilatation` and `static_dilatation`, are available for computing dynamic and static volumetric strain, respectively.
+
+###  Bug Fixes and Breaking Changes
+
+- **Static synthesis:** Fixed incorrect ZRT displacement derivatives when interpolating static Green’s functions between sampled epicentral distances.
+- **Okada solution:** Fixed the source strength scaling for tensile point sources.
+- **Integration options:** The previous integration and convergence methods have been replaced by the new adaptive scheme. Manual selection of integration and convergence methods is no longer necessary.
+
+   **The following options have been removed from `greenfn` and `static_greenfn`:**
+  - **CLI:** `-L`, `-C`, and the `+f` modifier of `-K`.
+  - **Python:** `Length`, `filonLength`, `safilonTol`, `filonCut`, `converg_method`, and `use_kmax_ref`.
+
+  The new `-A` option (`atol` in Python) controls the adaptive sampling tolerance. We recommend starting with the default values.
+
+See the updated [documentation](https://pygrt.readthedocs.io/zh-cn/latest/) for details.
+
+### Pull requests
+* FEAT: introduce adaptive wavenumber integration and displacement-based RT matrix recursion by [@Dengda98](https://github.com/Dengda98) in [#461](https://github.com/Dengda98/PyGRT/pull/461)
+* REFAC: simplify grid loops, unify FFT upsampling and improve plot layouts by [@Dengda98](https://github.com/Dengda98) in [#462](https://github.com/Dengda98/PyGRT/pull/462)
+* FIX: correct ZRT displacement derivatives during static Green's function interpolation by [@Dengda98](https://github.com/Dengda98) in [#464](https://github.com/Dengda98/PyGRT/pull/464)
+* FEAT: add dynamic and static dilatation and share tensor calculations by [@Dengda98](https://github.com/Dengda98) in [#463](https://github.com/Dengda98/PyGRT/pull/463)
+* DOC: show creation and last update dates beside page titles by [@Dengda98](https://github.com/Dengda98) in [#465](https://github.com/Dengda98/PyGRT/pull/465)
+* REFAC: normalize solid source coefficients and stabilize displacement-based RT propagation by [@Dengda98](https://github.com/Dengda98) in [#466](https://github.com/Dengda98/PyGRT/pull/466)
+* FIX: correct tensile point-source potency in the Okada module by [@Dengda98](https://github.com/Dengda98) in [#468](https://github.com/Dengda98/PyGRT/pull/468)
+* DOC: simplify the displacement derivative comparison in gallery example 2 by [@Dengda98](https://github.com/Dengda98) in [#467](https://github.com/Dengda98/PyGRT/pull/467)
+
+
+**Full Changelog**: [v0.20.0...v0.21.0](https://github.com/Dengda98/PyGRT/compare/v0.20.0...v0.21.0)
+
 ## PyGRT v0.20.0
 
 This release introduces a **semi-analytical convergence method for wavenumber integration** and extends **surface-wave calculations to more general layered models**.
