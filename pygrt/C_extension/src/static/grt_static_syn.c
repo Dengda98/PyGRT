@@ -629,7 +629,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
  *
  * @param[in]   azrad        接收点方位角 (rad)
  * @param[in]   ir_pick      震中距采样点索引
- * @param[in]   dist0        震中距采样值 (km)
+ * @param[in]   dist         库节点震中距 (km)
  * @param[in]   u            位移格林函数
  * @param[in]   uiz          位移对深度的偏导格林函数
  * @param[in]   uir          位移对震中距的偏导格林函数
@@ -643,7 +643,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
  * @param[out]  syn_upar     位移偏导结果
  */
 static void static_syn_from_gf_one(
-    real_t azrad, size_t ir_pick, real_t dist0,
+    real_t azrad, size_t ir_pick, real_t dist,
     const realChnlGrid *u, const realChnlGrid *uiz, const realChnlGrid *uir,
     GRT_SYN_TYPE source_type, real_t scale, real_t VpVs_ratio, const real_t mchn[GRT_MECHANISM_NUM],
     bool rot2ZNE, bool calc_upar,
@@ -656,18 +656,16 @@ static void static_syn_from_gf_one(
     for(int ityp = 0; ityp < calcUTypes; ++ityp){
         real_t upar_scale = 1.0;
 
-        // 求位移空间导数时，需调整比例系数（1e-5: km→cm）
-        // ZRT 协变导数拆两步：此处合成 (1/r)∂_θ u，后处理再补 ±u/r。
-        // r=0 时协变组合仍有限，两项分别换成有限极限（见下方 up 与后处理）。
+        // 在库节点合成位移偏导，1e-5 将每 km 换算为每 cm
         if(ityp > 0){
             switch (GRT_ZRT_CODES[ityp-1]){
                 case 'Z': case 'R':
                     upar_scale = 1e-5;
                     break;
 
-                // (1/r)∂_θ：r≠0 时 scale∝1/r；r=0 时改用 ∂_r GF，scale 仅留 km→cm
+                // 方位偏导除以库节点震中距，轴线上改用径向导数
                 case 'T':
-                    upar_scale = GRT_IS_ZERO(dist0) ? 1e-5 : (1e-5 / dist0);
+                    upar_scale = GRT_IS_ZERO(dist) ? 1e-5 : (1e-5 / dist);
                     break;
                 default:
                     break;
@@ -679,10 +677,8 @@ static void static_syn_from_gf_one(
             up = uiz;
         } else if(ityp == 2){
             up = uir;
-        } else if(ityp == 3 && GRT_IS_ZERO(dist0)){
-            // r=0: 用 ∂_r GF（par_θ 辐射因子）合成 (1/r)∂_θ 的有限部分；
-            // 后处理中 u/r 联络项改用 ∂_r u，二者合并得有限直角/柱坐标导数。
-            // 对 u_z：m≥1 ⇒ u_z(0)=0，lim u_z/r=∂_r u_z；m=0 无 ∂_θ；无 ±u_z/r 联络项。
+        } else if(ityp == 3 && GRT_IS_ZERO(dist)){
+            // r=0 时用径向导数格林函数合成方位偏导的有限部分，联络项 u/r 也取径向导数
             up = uir;
         }
 
@@ -704,8 +700,7 @@ static void static_syn_from_gf_one(
 
     if(rot2ZNE){
         if(calc_upar){
-            // dist0: km→cm；r=0 时 coord 内 u/r 联络项改用 ∂_r u
-            grt_rot_zrt2zxy_upar(azrad, syn, syn_upar, dist0 * 1e5);
+            grt_rot_zrt2zxy_upar(azrad, syn, syn_upar, dist * 1e5);
         } else {
             grt_rot_zxy2zrt_vec(-azrad, syn);
         }
@@ -753,27 +748,28 @@ static void static_syn_from_gf(
         real_t north = norths[ir];
         real_t east = easts[ir];
 
-        real_t dist = hypot(north, east);
+        real_t target_dist = hypot(north, east);
 
         // 方位角；r=0 时 atan2(0,0) 无定义，约定 e_r→N、e_θ→E ⇒ az=0
-        real_t azrad = GRT_IS_ZERO(dist) ? 0.0 : atan2(east, north);
+        real_t azrad = GRT_IS_ZERO(target_dist) ? 0.0 : atan2(east, north);
 
         // syn/syn_upar 不在此处清零，以便多次调用（有限断层子源）时对 syn 做累加
         // 调用方需保证首次调用前 syn/syn_upar 已清零（如 calloc）
 
         // 检查是否越界（允许查询点为精确的零震中距）
-        bool r_OutofBound = (dist < sort_rs0[0] - 1e-8 || dist > sort_rs0[nr0-1] + 1e-8);
+        bool r_OutofBound = (target_dist < sort_rs0[0] - 1e-8 || target_dist > sort_rs0[nr0-1] + 1e-8);
         if(r_OutofBound){
             GRTRaiseError("(north, east)=(%.9g, %.9g) is outside the distance library.", north, east);
         }
 
         size_t sort_ir_pick, sort_ir_pick1;
         real_t drs;
-        if(!grt_locateLinearInterp(sort_rs0, nr0, dist, &sort_ir_pick, &sort_ir_pick1, &drs)){
-            GRTRaiseError("Distance %.9g km is outside the library range.", dist);
+        if(!grt_locateLinearInterp(sort_rs0, nr0, target_dist, &sort_ir_pick, &sort_ir_pick1, &drs)){
+            GRTRaiseError("Distance %.9g km is outside the library range.", target_dist);
         }
 
         real_t r0 = sort_rs0[sort_ir_pick], r1 = sort_rs0[sort_ir_pick1];
+        bool interp_zrt_upar = calc_upar && !rot2ZNE && r0 < target_dist && target_dist < r1;
 
         real_t syn2[GRT_CHANNEL_NUM] = {0.0}, syn2_upar[GRT_CHANNEL_NUM][GRT_CHANNEL_NUM] = {{0.0}};
 
@@ -783,8 +779,14 @@ static void static_syn_from_gf(
             if(j==1 && (sort_ir_pick == sort_ir_pick1 || fabs(r1 - r0) < 1e-15))  continue;
 
             size_t ir_pick = sort_rs0_idx[iir[j]];
-            real_t dist0 = sort_rs0[iir[j]];
-            static_syn_from_gf_one(azrad, ir_pick, dist0, u, uiz, uir, source_type, scale, VpVs_ratio, mchn, rot2ZNE, calc_upar, syn2, syn2_upar);
+            real_t dist = sort_rs0[iir[j]];
+            static_syn_from_gf_one(azrad, ir_pick, dist, u, uiz, uir, source_type, scale, VpVs_ratio, mchn, rot2ZNE, calc_upar, syn2, syn2_upar);
+
+            // 插值前按库节点距离转为 ZNE 偏导，再按实际源台距离转回 ZRT 偏导
+            if(interp_zrt_upar){
+                grt_rot_zrt2zxy_upar(azrad, syn2, syn2_upar, dist * 1e5);
+                grt_rot_zxy2zrt_upar(azrad, syn2, syn2_upar, target_dist * 1e5);
+            }
 
             for(int c = 0; c < GRT_CHANNEL_NUM; ++c){
                 syn[ir][c] += facr[j] * syn2[c];
@@ -1104,9 +1106,9 @@ static void check_syn_geometry(const GRT_MODULE_CTRL *Ctrl, const STGRNLIB *lib,
             }
         }
         for(size_t ir = 0; ir < nrcv; ++ir) {
-            real_t dist = hypot(rcvs[ir].north - srcs[is].north, rcvs[ir].east - srcs[is].east);
+            real_t target_dist = hypot(rcvs[ir].north - srcs[is].north, rcvs[ir].east - srcs[is].east);
             if(!grt_locateLinearInterp(lib->deprcvs, lib->ndeprcv, rcvs[ir].depth, &i0, &i1, &w) ||
-               !grt_locateLinearInterp(lib->sort_rs, lib->nr, dist, &i0, &i1, &w)) {
+               !grt_locateLinearInterp(lib->sort_rs, lib->nr, target_dist, &i0, &i1, &w)) {
                 GRTRaiseError("Source %zu (parent %zu), receiver %zu is outside the library range.",
                               is, (size_t)(srcs[is].fault - Ctrl->C.faults), ir);
             }
