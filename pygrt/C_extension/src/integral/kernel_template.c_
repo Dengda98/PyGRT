@@ -131,8 +131,8 @@ void CONCAT_PREFIX(GRT_matrix)(MODEL1D_STATE *mstat, const cplx_t k)
 }
 
 
-/** 从广义矩阵计算核函数，k0_deriv 仅用于动态解的零波数导数 */
-static void CONCAT_PREFIX(build_QWV)(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz, bool k0_deriv)
+/** 由广义矩阵和上下行震源系数构造位移核及其深度导数 */
+void CONCAT_PREFIX(GRT_build_QWV)(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz)
 {
     memset(QWV, 0, sizeof(cplxChnlGrid));
     if(calc_uiz){
@@ -148,14 +148,11 @@ static void CONCAT_PREFIX(build_QWV)(MODEL1D_STATE *mstat, cplxChnlGrid QWV, boo
         grt_recursion_RD(&mstat->M_RS, &mstat->M_BL, M);
     }
 
-    // 公式(5.7.12-13,26-27)，位移和深度导数共用震源处的多次反射和透射项
+    // 递推对震源系数是线性的，动态固体源提出的 kb2 对位移核和深度导数核相同
     cplxChnlGrid coefD, coefU;
-    if(k0_deriv){
-        grt_source_coef_k0(mstat, coefD, coefU);
-    } else {
-        CONCAT_PREFIX(source_coef)(mstat, coefD, coefU);
-    }
+    CONCAT_PREFIX(source_coef)(mstat, coefD, coefU);
 
+    // 公式(5.7.12-13,26-27)，位移和深度导数共用震源处的多次反射和透射项
     {
         const cplx_t (*R)[2], (*R_rcv)[2];
         if(ircvup){
@@ -211,11 +208,6 @@ static void CONCAT_PREFIX(build_QWV)(MODEL1D_STATE *mstat, cplxChnlGrid QWV, boo
 }
 
 
-void CONCAT_PREFIX(GRT_build_QWV)(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz)
-{
-    CONCAT_PREFIX(build_QWV)(mstat, QWV, calc_uiz, QWV_uiz, false);
-}
-
 void CONCAT_PREFIX(kernel)(MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz)
 {
     #ifdef __STATIC_KERNEL__
@@ -224,12 +216,9 @@ void CONCAT_PREFIX(kernel)(MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QW
         if(mod->topbound == GRT_BOUND_FREE && mod->botbound == GRT_BOUND_FREE){
             GRTRaiseError("The static force response is singular at k=0 with two free boundaries.");
         }
-        // 双刚性边界的零波数递推矩阵奇异，单力源乘 k 后的极限为零
         if(mod->topbound == GRT_BOUND_RIGID && mod->botbound == GRT_BOUND_RIGID){
-            memset(QWV, 0, sizeof(cplxChnlGrid));
-            if(calc_uiz){
-                memset(QWV_uiz, 0, sizeof(cplxChnlGrid));
-            }
+            mstat->k = k;
+            static_rigid_kernel_k0(mstat, QWV, calc_uiz, QWV_uiz);
             return;
         }
     }

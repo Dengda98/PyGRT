@@ -97,16 +97,40 @@ typedef struct {
 void grt_kernel(MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz);
 
 /**
- * 提出测度 k，用一次零波数传播计算动态核的一阶展开，深度导数核的常数项为零
- *
- * @param[in,out]  mstat     当前频率的模型状态
- * @param[out]     QWV0      含测度的位移核在 k=0 处的值
- * @param[out]     QWV1      含测度的位移核在 k=0 处的波数导数
- * @param[in]      calc_uiz  是否计算深度导数
- * @param[out]     QWVz1     含测度的深度导数核在 k=0 处的波数导数
+ * 动态积分核到理论核的系数，固体源 kb2/(rho*omega^2) = 1/mu
+ * @param[in]  mstat  当前频率的模型状态
+ * @return            用于格林函数频谱和理论核，积分采样文件不含此系数
  */
-void grt_kernel_k0(MODEL1D_STATE *mstat, cplxChnlGrid QWV0, cplxChnlGrid QWV1, bool calc_uiz, cplxChnlGrid QWVz1);
+static inline cplx_t grt_kernel_spectrum_coef(const MODEL1D_STATE *mstat)
+{
+    size_t isrc = mstat->mod1d->isrc;
+#ifdef WITH_BAK
+    const bool use_potential = true;
+#else
+    const bool use_potential = mstat->mod1d->isLiquid[isrc];
+#endif
+    if(use_potential){
+        return -1.0/(4.0*PI*mstat->mod1d->Rho[isrc])/GRT_SQUARE(mstat->omega);
+    }
+    return -1.0/(4.0*PI*mstat->layers[isrc].mu);
+}
 
+/** 构建广义反射透射系数矩阵。作为 kernel 函数中的第一部分 */
+void grt_GRT_matrix(MODEL1D_STATE *mstat, const cplx_t k);
+
+/** 从广义 R/T 矩阵出发，计算每个震源对应的核函数 QWV。 作为 kernel 函数中的第二部分 */
+void grt_GRT_build_QWV(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz);
+
+/** 静态解核函数，单力源及其深度导数均已包含测度 k，k=0 时不支持双自由边界 */
+void grt_static_kernel(MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz);
+
+/** 静态广义反射透射系数矩阵 */
+void grt_static_GRT_matrix(MODEL1D_STATE *mstat, const cplx_t k);
+
+/** 静态 QWV */
+void grt_static_GRT_build_QWV(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz);
+
+#ifdef WITH_BAK
 /**
  * 由层内状态传播矩阵的一阶展开计算全固体弹性模型的静态核，深度导数核的常数项为零
  *
@@ -117,6 +141,17 @@ void grt_kernel_k0(MODEL1D_STATE *mstat, cplxChnlGrid QWV0, cplxChnlGrid QWV1, b
  * @param[out]  QWVz1     含测度的深度导数核在 k=0 处的波数导数
  */
 void grt_static_kernel_k0(const MODEL1D_STATE *mstat, cplxChnlGrid QWV0, cplxChnlGrid QWV1, bool calc_uiz, cplxChnlGrid QWVz1);
+
+/**
+ * 提出测度 k，用一次零波数传播计算动态核的一阶展开，深度导数核的常数项为零
+ *
+ * @param[in,out]  mstat     当前频率的模型状态
+ * @param[out]     QWV0      含测度的位移核在 k=0 处的值
+ * @param[out]     QWV1      含测度的位移核在 k=0 处的波数导数
+ * @param[in]      calc_uiz  是否计算深度导数
+ * @param[out]     QWVz1     含测度的深度导数核在 k=0 处的波数导数
+ */
+void grt_kernel_k0(MODEL1D_STATE *mstat, cplxChnlGrid QWV0, cplxChnlGrid QWV1, bool calc_uiz, cplxChnlGrid QWVz1);
 
 /**
  * 静态核与原始动态核之间的转换系数，固体震源使用 S 波慢度，液体爆炸源使用 P 波慢度
@@ -135,22 +170,6 @@ static inline cplx_t grt_static_kernel_scale(const MODEL1D_STATE *mstat)
     return -GRT_SQUARE(mstat->omega)*s2;
 }
 
-/** 构建广义反射透射系数矩阵。作为 kernel 函数中的第一部分 */
-void grt_GRT_matrix(MODEL1D_STATE *mstat, const cplx_t k);
-
-/** 从广义 R/T 矩阵出发，计算每个震源对应的核函数 QWV。 作为 kernel 函数中的第二部分 */
-void grt_GRT_build_QWV(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz);
-
-/** 静态解核函数，单力源及其深度导数均已包含测度 k */
-void grt_static_kernel(MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz);
-
-/** 静态广义反射透射系数矩阵 */
-void grt_static_GRT_matrix(MODEL1D_STATE *mstat, const cplx_t k);
-
-/** 静态 QWV */
-void grt_static_GRT_build_QWV(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz);
-
-#ifdef WITH_BAK
 /** 当前模型及边界条件是否支持大慢度近似 */
 static inline bool grt_supports_large_p(const MODEL1D *mod1d)
 {

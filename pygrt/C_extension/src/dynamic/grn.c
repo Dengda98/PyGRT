@@ -13,6 +13,7 @@
 #include "grt/common/search.h"
 #include "grt/dynamic/grn.h"
 #include "grt/integral/integral.h"
+#include "grt/integral/kernel.h"
 
 
 /**
@@ -58,9 +59,6 @@ void grt_integ_grn_spec(MODEL1D *mod1d, GRNSPEC *grn, real_t k0, real_t ampk, re
     struct timeval begin_t;
     gettimeofday(&begin_t, NULL);
 
-    const real_t rho = mod1d->Rho[mod1d->isrc]; // 震源区密度
-    const real_t fac = 1.0/(4.0*PI*rho);
-
     // 进度条变量
     int progress = 0;
 
@@ -88,7 +86,8 @@ void grt_integ_grn_spec(MODEL1D *mod1d, GRNSPEC *grn, real_t k0, real_t ampk, re
         grt_update_mod1d_state_omega(mstat, omega, false);
 
         real_t kmax = hypot(kbase, ampk * w / vmin);
-        cplx_t coef = -fac / GRT_SQUARE(omega);
+        // 固体震源的 kb2 已移到积分外，频谱系数化为 -1/(4*pi*mu)，液体源仍用 -1/(4*pi*rho*omega^2)
+        cplx_t coef = grt_kernel_spectrum_coef(mstat);
         char *suffix = NULL;
         if(grn->statsstr != NULL && grt_findElement_size_t(grn->statsidxs, grn->nstatsidxs, iw) >= 0){
             GRT_SAFE_ASPRINTF(&suffix, "_%04zu_%.5e", iw, grn->freqs[iw]);

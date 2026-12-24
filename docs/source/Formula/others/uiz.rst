@@ -27,7 +27,8 @@
     w_m &= \dfrac{d \phi_m}{d z} + k \psi_m \\
     v_m &= k \chi_m \\
 
-上式两边对 :math:`z` 求偏导，并根据垂直波函数的性质，同样引入 :math:`\epsilon` 这个符号变量（:math:`z` 正则正，:math:`z` 负则负）
+取 :math:`z` 轴向下为正，用 :math:`\epsilon` 表示波的传播方向，上行波取 :math:`-1`，下行波取 :math:`+1`。
+对上式两边关于 :math:`z` 求偏导，利用垂直波函数的性质可得
 
 .. math::
     :label:

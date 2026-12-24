@@ -22,12 +22,12 @@
 #define MAX_KERNEL_EVALS       2000000  ///< 区间未通过误差检查时的核函数求值次数上限
 
 /**
- * 采样正波数处的原始核，零点展开不计入 neval
+ * 采样积分核并统计求值次数
  *
  * @param[in,out]  mstat      当前频率的模型状态
  * @param[in]      kerfunc    动态或静态核函数
  * @param[in]      calc_upar  是否计算空间导数
- * @param[in]      k          正波数
+ * @param[in]      k          采样波数
  * @param[out]     sample     核函数样点
  */
 static void sample_kernel(MODEL1D_STATE *mstat, GRT_KernelFunc kerfunc, bool calc_upar, real_t k, GRT_KERNEL_SAMPLE *sample)
@@ -35,34 +35,6 @@ static void sample_kernel(MODEL1D_STATE *mstat, GRT_KernelFunc kerfunc, bool cal
     sample->k = k;
     ++mstat->neval;
     kerfunc(mstat, k, sample->QWV, calc_upar, sample->QWVz);
-}
-
-/**
- * 由含测度核在零点的展开恢复积分所用的核
- *
- * @param[in,out]  mstat      当前频率的模型状态
- * @param[in]      calc_upar  是否计算空间导数
- * @param[out]     sample     零波数样点
- */
-static void sample_origin(MODEL1D_STATE *mstat, bool calc_upar, GRT_KERNEL_SAMPLE *sample)
-{
-    sample->k = 0.0;
-
-    // 矩源的测度 k 在积分时乘入，零点取含测度核的一次项系数
-    cplxChnlGrid u0;
-    if(mstat->omega == 0.0){
-        grt_static_kernel_k0(mstat, u0, sample->QWV, calc_upar, sample->QWVz);
-    } else {
-        grt_kernel_k0(mstat, u0, sample->QWV, calc_upar, sample->QWVz);
-    }
-
-    // 单力源已含测度，取常数项，深度导数核在零点为零
-    GRT_LOOP_ChnlGrid(im, c){
-        if(GRT_SRC_M_INDEX_IS_FORCE(im)){
-            sample->QWV[im][c] = u0[im][c];
-            sample->QWVz[im][c] = 0.0;
-        }
-    }
 }
 
 /**
@@ -153,7 +125,7 @@ static void quartic_coefficients(const cplx_t *f, int step, cplx_t a[5])
 /**
  * 以偶数节点的四次插值检验奇数节点，各分量独立归一化
  *
- * @param[in]  s          九个等距的原始核样点
+ * @param[in]  s          九个等距的积分核样点
  * @param[in]  depth      是否检查深度导数核
  * @param[in]  weight     深度导数的归一化权重，位移取 1
  * @param[in]  floor_amp  各分量的振幅下限
@@ -271,9 +243,6 @@ static void integrate_half(const GRT_KERNEL_SAMPLE s[5], size_t nr, const real_t
     }
 }
 
-// =======================================================================================================
-// =======================================================================================================
-// =======================================================================================================
 
 K_INTEG *grt_adaptive_integ(
     MODEL1D_STATE *mstat, size_t nr, const real_t *rs, real_t kmax, real_t tol, bool calc_upar,
@@ -315,7 +284,9 @@ K_INTEG *grt_adaptive_integ(
 
     // 检查插值误差时，深度导数核按区间右端波数和接收层参考波数的较大者归一化
     realChnlGrid floor_QWV, floor_QWVz = {0};
-    real_t scale_src = cabs(grt_static_kernel_scale(mstat));
+    // 固体震源已提出 kb2，弱分量的参考振幅也由 |kb2| 变为 1
+    // 静态解取 1，动态液体源保留 P 波势的尺度 |ka2|
+    real_t scale_src = (!is_static && mod->isLiquid[mod->isrc]) ? cabs(mstat->layers[mod->isrc].ka2) : 1.0;
     real_t wz_cut = calc_upar ? 1.0/fmax(kmax, k_rcv) : 1.0;
     GRT_LOOP_ChnlGrid(im, c){
         floor_QWV[im][c] = WEAK_RATIO * fmax(scale_src, cabs(cutoff->QWV[im][c]));
@@ -335,7 +306,7 @@ K_INTEG *grt_adaptive_integ(
     // 先等分 [0, k_split]，之后波数逐次加倍，boundary 保存相邻初始区间共用的端点
     GRT_KERNEL_SAMPLE (*pending)[5] = GRT_SAFE_MALLOC(MAX_PENDING_INTERVALS * sizeof(*pending));
     GRT_KERNEL_SAMPLE boundary = {0};
-    sample_origin(mstat, calc_upar, &boundary);
+    sample_kernel(mstat, kerfunc, calc_upar, 0.0, &boundary);
     real_t max_step = 0.0;
     for(size_t i = 1; boundary.k < kmax; ++i){
         real_t left_k = boundary.k;
@@ -389,7 +360,8 @@ K_INTEG *grt_adaptive_integ(
                 max_step = fmax(max_step, (s[8].k-s[0].k)/8);
             }
 
-            // 统计时跳过与前段共用的左端点，等深扣除只修改当前积分副本
+            // K 文件沿用积分核的尺度，固体源不乘回 kb2，单力源写出时仍去掉测度 k
+            // 跳过与前段共用的左端点，等深扣除只修改当前积分副本
             if(fp_raw != NULL){
                 for(int j = 1; j <= 8; ++j){
                     grt_write_stats(fp_raw, s[j].k, calc_upar ? s[j].QWVz : s[j].QWV);
@@ -411,7 +383,7 @@ K_INTEG *grt_adaptive_integ(
     }
     GRT_SAFE_FREE_PTR(pending);
 
-    // 从截止点向外逐次加倍采样间距，保留原始核用于 DCM 尾项拟合
+    // 从截止点向外逐次加倍采样间距，保留同尺度的积分核用于 DCM 尾项拟合
     real_t step = (max_step > 0.0) ? max_step : kmax/(4*MAIN_INTERVALS);
     for(int i = 1; i <= GRT_DCM_EXTRA_SAMPLES; ++i){
         sample_kernel(mstat, kerfunc, calc_upar, tail[i-1].k+step, &tail[i]);

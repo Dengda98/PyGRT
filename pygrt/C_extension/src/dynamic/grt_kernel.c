@@ -408,9 +408,6 @@ int kernel_main(int argc, char **argv)
         Ctrl->O.s_output_dir, mod1d->modelname, Ctrl->D.s_depsrc, Ctrl->D.s_deprcv);
     GRTCheckMakeDir(s_output_dir);
 
-    const real_t Rho = mod1d->Rho[mod1d->isrc]; // 震源区密度
-    const real_t fac = 1.0/(4.0*PI*Rho);
-
     mod1d->omgref = PI2*Ctrl->F.freqs[Ctrl->F.nf-1];
 
     // 频率循环
@@ -423,10 +420,8 @@ int kernel_main(int argc, char **argv)
 
         MODEL1D_STATE *local_mstat = grt_init_mod1d_state(mod1d);
 
-        // 将 omega 计入模型结构体
-        local_mstat->omega = omega;
-
         grt_update_mod1d_state_omega(local_mstat, omega, false);
+        cplx_t coef = grt_kernel_spectrum_coef(local_mstat);
 
         // 为当前频率创建波数积分记录文件
         FILE *fstats = NULL;
@@ -446,17 +441,12 @@ int kernel_main(int argc, char **argv)
             real_t k = w/cc;
             GRT_DYNAMIC_KERNEL(local_mstat, k, QWV, Ctrl->e.active, QWV_uiz);
 
-            // 系数
+            // C 文件输出理论核，使用与格林函数频谱相同的系数，单力源写出时去掉测度 k
+            cplx_t (*out)[GRT_CHANNEL_NUM] = Ctrl->e.active ? QWV_uiz : QWV;
             GRT_LOOP_ChnlGrid(im, c){
-                cplx_t tmp = - fac/(omega*omega);
-                QWV[im][c] *= tmp;
-                if(Ctrl->e.active){
-                    QWV_uiz[im][c] *= tmp;
-                }
+                out[im][c] *= coef;
             }
-
-            // 首列记录相速度，核函数仍按实际波数还原
-            grt_write_stats_at(fstats, cc, k, Ctrl->e.active ? QWV_uiz : QWV);
+            grt_write_stats_at(fstats, cc, k, out);
         }
 
         fclose(fstats);

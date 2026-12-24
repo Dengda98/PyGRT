@@ -512,6 +512,7 @@ void grt_update_mod1d_state_omega(MODEL1D_STATE *mstat, const cplx_t omega, cons
         lay->delta = (lay->lambda + lay->mu)/(lay->lambda + 3.0*lay->mu);
         lay->sa2 = 1.0/va2;
         lay->sb2 = mod1d->isLiquid[i] ? 0.0 : 1.0/vb2;
+        lay->xi2 = vb2/va2;
         lay->ka2 = omega2*lay->sa2;
         lay->kb2 = omega2*lay->sb2;
         lay->pressure = mod1d->isLiquid[i] ? -mod1d->Rho[i]*omega2 : 0.0;
@@ -522,18 +523,45 @@ void grt_update_mod1d_state_omega(MODEL1D_STATE *mstat, const cplx_t omega, cons
 /** 固体 P-SV 单向阻抗，近重根时避免直接计算 a-b 和 k^2-a*b */
 static void update_solid_impedance(MODEL1D_LAYER_STATE *lay, cplx_t k)
 {
-    lay->d = (lay->kb2 == lay->ka2) ? 0.0 : (lay->kb2 - lay->ka2)/(lay->a + lay->b);
-    lay->D = 0.5*(lay->ka2 + lay->kb2 + lay->d*lay->d);
-    cplx_t factor = lay->mu/lay->D;
-    lay->za = factor*lay->a*lay->kb2;
-    lay->zb = factor*lay->b*lay->kb2;
+    cplx_t a = lay->a;
+    cplx_t b = lay->b;
+    cplx_t xi2 = lay->xi2;
 
-    // P 临界点附近改写 ka2+d^2，保留 lambda=0 时的一阶项
-    cplx_t cross = lay->ka2 + lay->d*lay->d;
-    if(cabs(lay->a) < 0.5*cabs(lay->b)){
-        cross = 2.0*lay->ka2 - lay->kb2 + 2.0*lay->a*lay->d;
+    // (k^2-a*b)(a+b) = kb2*(a+xi2*b)，同速且共同临界时取 chi=0 的极限
+    lay->chi = (xi2 == 1.0) ? 0.0 : (1.0-xi2)/(a+b);
+    lay->d = lay->kb2*lay->chi;
+
+    /*
+     * (a+b)*chi = 1-xi2,    d = a-b = kb2*chi
+     * G = (k^2-a*b)/kb2 = xi2 + a*chi = 1 - b*chi
+     * H = 2*G-1 = (2*xi2-1) + 2*a*chi = 1 - 2*b*chi = xi2 + d*chi
+     *
+     * H 的三种修正项共用 chi，按 min(2*|a|, 2*|b|, |d|) 选择等价式
+     *
+     *   典型情形           最小项      G               H
+     *   P 临界附近         2*|a|       xi2 + a*chi     (2*xi2-1) + 2*a*chi
+     *   S 临界附近         2*|b|       1 - b*chi       1 - 2*b*chi
+     *   近重根 a ~ b       |d|         xi2 + a*chi     xi2 + d*chi
+     *
+     * P 临界附近若 lambda = 0，G = 1/2 + a*chi，先求 G 再算 2*G-1 可能丢失一阶项 2*a*chi
+     * S 临界时 b = 0，直接得到 G = H = 1，避免 xi2 + a*chi 的舍入误差使 zc 偏离 mu*k
+     * 大慢度下 a ~ b ~ k，直接求 a-b 和 k^2-a*b 均易相消，故用 d = kb2*chi 和 G = xi2 + a*chi
+     */
+    real_t abs2a = 2.0*cabs(a);
+    real_t abs2b = 2.0*cabs(b);
+    real_t absd  = cabs(lay->d);
+    if(abs2b < abs2a && abs2b <= absd){
+        lay->G = 1.0 - b*lay->chi;
+        lay->H = 1.0 - 2.0*b*lay->chi;
+    } else {
+        lay->G = xi2 + a*lay->chi;
+        lay->H = (abs2a <= absd) ? (2.0*xi2 - 1.0) + 2.0*a*lay->chi : xi2 + lay->d*lay->chi;
     }
-    lay->zc = factor*k*cross;
+
+    cplx_t m = lay->mu/lay->G;
+    lay->za = m*a;
+    lay->zb = m*b;
+    lay->zc = m*k*lay->H;
 }
 
 

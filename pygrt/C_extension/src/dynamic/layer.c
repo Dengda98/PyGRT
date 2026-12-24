@@ -3,7 +3,7 @@
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2024-07-24
  * 
- * 以下代码实现的是 P-SV 波和 SH 波的反射透射系数矩阵 ，参考：
+ * P-SV 波和 SH 波的反射透射系数矩阵，参考：
  * 
  *         1. 姚振兴, 谢小碧. 2022/03. 理论地震图及其应用（初稿）.  
  *         2. Yao Z. X. and D. G. Harkrider. 1983. A generalized refelection-transmission coefficient 
@@ -12,52 +12,69 @@
  */
 
 /*
- * 为提高大慢度下的计算稳定性，固体层以单向位移代替垂直波函数递推，液体层仍用 P 波势
- * z 轴向下，上行 U 取 s = 1，下行 D 取 s = -1，a = omega*eta，b = omega*etb
+ * 固体层中，将上、下行波分别由垂直波函数换基为单向位移，液体层仍用 P 波势
+ * z 轴向下为正，传播方向 s 取上行 U 为 -1，下行 D 为 +1
+ * 沿传播方向前进 h 时，深度由 z 变为 z+s*h，P 波和 S 波的指数因子分别为 exp(-a*h) 和 exp(-b*h)
+ * 因此沿 z 求导时，两个指数因子分别乘以 -s*a 和 -s*b
  *
  * ======================== P-SV 波换基，公式(5.2.19-20) =======================
  *
  *   f_s = (P_s,SV_s)^T,    u_s = (q_s,w_s)^T = A_s f_s
  *   (q,w,sigma,tau)^T = D (P_U,SV_U,P_D,SV_D)^T = D_u (q_U,w_U,q_D,w_D)^T
  *
- *       [ D11  D12 ]   [ A_U  A_D ]          [ k    s*b ]               [ Omg    s*k*b ]
- *   D = [ D21  D22 ] = [ S_U  S_D ]    A_s = [ s*a    k ]    S_s = 2*mu [ s*k*a    Omg ]
+ *       [ D11  D12 ]   [ A_U  A_D ]          [    k  -s*b ]               [    Omg  -s*k*b ]
+ *   D = [ D21  D22 ] = [ S_U  S_D ]    A_s = [ -s*a     k ]    S_s = 2*mu [ -s*k*a     Omg ]
  *
- *   ka2 = (omega/Vp)^2,    kb2 = (omega/Vs)^2,    Omg = k^2 - kb2/2
- *   d = a - b = (kb2 - ka2)/(a + b),    detA = k^2 - a*b = (ka2 + kb2 + d^2)/2
+ *   ka2 = (omega/Vp)^2,    kb2 = (omega/Vs)^2,    xi2 = Vs^2/Vp^2
+ *   a^2 = k^2 - ka2,       b^2 = k^2 - kb2,       Omg = k^2 - kb2/2
+ *
+ * 大慢度下 a 和 b 均接近 k，直接求 a-b 和 k^2-a*b 会发生相消
+ * 将两式分别乘以 a+b，利用 a^2 和 b^2 的关系提出公共因子 kb2，得到
+ *
+ *   d = a-b = kb2*chi,           chi = (1-xi2)/(a+b)
+ *   detA = k^2 - a*b = kb2*G,    G = (a+xi2*b)/(a+b) = xi2 + a*chi = 1 - b*chi
+ *   H = 2*G-1 = xi2 + d*chi = (2*xi2-1) + 2*a*chi = 1 - 2*b*chi
+ *
+ * 将 f_s = A_s^(-1) u_s 代入位移和应力的表达式，约去分子与 detA 中的 kb2
  *
  *                                         [  1    0    1    0 ]
- *   D_u = D diag(A_U^(-1), A_D^(-1)) =    [  0    1    0    1 ]    za = mu*a*kb2/detA
- *                                         [ zc   zb   zc  -zb ]    zb = mu*b*kb2/detA
- *                                         [ za   zc  -za   zc ]    zc = 2*mu*k*(Omg - a*b)/detA = mu*k*(ka2 + d^2)/detA
+ *   D_u = D diag(A_U^(-1), A_D^(-1)) =    [  0    1    0    1 ]    za = mu*a/G
+ *                                         [ zc   zb   zc  -zb ]    zb = mu*b/G
+ *                                         [ za   zc  -za   zc ]    zc = mu*k*H/G
  *
  *   反射或透射矩阵    f_out = M f_in,    u_out = M_u u_in,    M_u = A_out M A_in^(-1)
  *
  * 单向阻抗矩阵 Z_s，牵引分量按位移方向排列
  *
- *                                         [ s*za    zc ]
- *   (tau_s,sigma_s)^T = Z_s u_s,    Z_s = [   zc  s*zb ]
+ *                                         [ -s*za     zc ]
+ *   (tau_s,sigma_s)^T = Z_s u_s,    Z_s = [    zc  -s*zb ]
  *
  * 位移深度导数矩阵 L_s
  *
- *                                                                 [ s*a*kb2   -k*b*d  ]
- *   du_s/dz = L_s u_s,    L_s = s A_s diag(a,b) A_s^(-1) = 1/detA [   k*a*d   s*b*ka2 ]
+ *                                                               [    -s*a  -k*b*chi ]
+ *   du_s/dz = L_s u_s,    L_s = -s A_s diag(a,b) A_s^(-1) = 1/G [ k*a*chi  -s*b*xi2 ]
  *
  * 层内时延矩阵 E_s(h)
  *
- *   u_s(z - s*h) = E_s(h) u_s(z),    E_s(h) = A_s diag(exp(-a*h), exp(-b*h)) A_s^(-1)
+ *   u_s(z + s*h) = E_s(h) u_s(z),    E_s(h) = A_s diag(exp(-a*h), exp(-b*h)) A_s^(-1)
  *
- *   ea = exp(-a*h),    eb = exp(-b*h),    C = (eb - ea)/detA
+ *   ea = exp(-a*h),    eb = exp(-b*h),    g(h) = (eb - ea)/d，d = 0 时 g(h) = h*eb
  *
- *            [ eb - k^2*C      s*k*b*C ]   [ ea - a*b*C      s*k*b*C ]
- *   E_s(h) = [   -s*k*a*C   eb + a*b*C ] = [   -s*k*a*C   ea + k^2*C ]
+ * 指数差 eb - ea = d*g(h) 与 detA 约去公共因子 kb2，得 C = (eb - ea)/detA = g(h)*chi/G
  *
- * 时延矩阵中指数差商的系数矩阵 B_s
+ *            [ eb - k^2*C     -s*k*b*C ]   [ ea - a*b*C     -s*k*b*C ]
+ *   E_s(h) = [    s*k*a*C   eb + a*b*C ] = [    s*k*a*C   ea + k^2*C ]
  *
- *   E_s(h) = exp(-b*h) I + g(h) B_s,    g(h) = (exp(-b*h) - exp(-a*h))/d,    d = 0 时 g(h) = h*exp(-b*h)
+ * 令 x = d*h，phi(x) = (1 - exp(-x))/x，phi(0) = 1
+ * 将 g(h) 分解为 t*w，波数与 t 相乘后无量纲，例如 k*b*C = (k*chi/G)*(b*t)*w
  *
- *                              [   -k^2    s*k*b ]
- *   B_s = b I - s L_s = d/detA [ -s*k*a      a*b ]
+ *   t = h,      w = eb*phi(x)
+ *   t = 1/d,    w = eb - ea      (d != 0)
+ *
+ * 提出指数差商得 E_s(h) = eb I + g(h) B_s，其中
+ *
+ *                             [  -k^2  -s*k*b ]
+ *   B_s = b I + s L_s = chi/G [ s*k*a     a*b ]
  *
  * ======================= SH 波换基，公式(5.2.21-22) ===========================
  *
@@ -66,9 +83,9 @@
  *                          [   1      1  ]
  *   T = k T_u,       T_u = [ mu*b  -mu*b ]
  *
- *   单向阻抗          tau_{L,s} = Z_s v_s,             Z_s = s*mu*b
- *   位移深度导数      dv_s/dz = L_s v_s,                L_s = s*b
- *   层内时延          v_s(z - s*h) = E_s(h) v_s(z),    E_s(h) = exp(-b*h)
+ *   单向阻抗          tau_{L,s} = Z_s v_s,             Z_s = -s*mu*b
+ *   位移深度导数      dv_s/dz = L_s v_s,                L_s = -s*b
+ *   层内时延          v_s(z + s*h) = E_s(h) v_s(z),    E_s(h) = exp(-b*h)
  */
 
 #include <stdio.h>
@@ -92,8 +109,8 @@
 void grt_get_layer_impedance_PSV(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR s, cplx_t Z[2][2])
 {
     const MODEL1D_LAYER_STATE *lay = &mstat->layers[iy];
-    Z[0][0] = s*lay->za;    Z[0][1] = lay->zc;
-    Z[1][0] = lay->zc;      Z[1][1] = s*lay->zb;
+    Z[0][0] = -s*lay->za;    Z[0][1] = lay->zc;
+    Z[1][0] = lay->zc;       Z[1][1] = -s*lay->zb;
 }
 
 cplx_t grt_get_layer_impedance_SH(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR s)
@@ -104,15 +121,15 @@ cplx_t grt_get_layer_impedance_SH(const MODEL1D_STATE *mstat, size_t iy, WAVE_DI
 void grt_get_layer_depth_derivative_PSV(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR s, cplx_t L[2][2])
 {
     const MODEL1D_LAYER_STATE *lay = &mstat->layers[iy];
-    cplx_t k = mstat->k;
-    cplx_t inv = 1.0/lay->D;
-    L[0][0] = s*lay->a*lay->kb2*inv;       L[0][1] = -k*lay->b*lay->d*inv;
-    L[1][0] = k*lay->a*lay->d*inv;         L[1][1] = s*lay->b*lay->ka2*inv;
+    cplx_t invG = 1.0/lay->G;
+    cplx_t kchi = mstat->k*lay->chi;
+    L[0][0] = -s*lay->a*invG;     L[0][1] = -kchi*lay->b*invG;
+    L[1][0] = kchi*lay->a*invG;   L[1][1] = -s*lay->b*lay->xi2*invG;
 }
 
 cplx_t grt_get_layer_depth_derivative_SH(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR s)
 {
-    return s*mstat->layers[iy].b;
+    return -s*mstat->layers[iy].b;
 }
 
 /** 构造 P-SV 时延矩阵，同时返回 SH 共用的时延因子 */
@@ -132,35 +149,41 @@ static cplx_t layer_delay(const MODEL1D_STATE *mstat, size_t iy, real_t h, cplx_
         E[0][0] = eb;
         E[1][1] = exp(-lay->a*h);
     } else {
-        // g B_s 中的 d 直接约去，d*h 接近零时用 expm1 保留指数差
-        eb = exp(-lay->b*h);
+        cplx_t k = mstat->k, a = lay->a, b = lay->b;
         cplx_t dh = lay->d*h;
-        cplx_t ea, diff;
+        eb = exp(-b*h);
+
+        // g = t*w，先将 t 与波数相乘，避免单独计算指数差商时下溢
+        cplx_t ea, t, w;
         if(fabs(creal(dh)) <= 0.5 && fabs(cimag(dh)) <= 0.5){
-            diff = -eb*grt_cexpm1(-dh);
-            ea = (lay->a == 0.0) ? 1.0 : eb - diff;
+            // dh 接近零时用 expm1 保留指数差，dh = 0 时取 phi(0) = 1
+            cplx_t y = -grt_cexpm1(-dh);
+            ea = (a == 0.0) ? 1.0 : eb - eb*y;
+            t = h;
+            w = eb*((dh == 0.0) ? 1.0 : y/dh);
         } else {
             // 直接计算两个传播因子，避免厚层中出现增长的指数
-            ea = exp(-lay->a*h);
-            diff = eb - ea;
+            ea = exp(-a*h);
+            t = 1.0/lay->d;
+            w = eb - ea;
         }
 
-        cplx_t k = mstat->k;
-        cplx_t k2 = k*k;
-        cplx_t ab = lay->a*lay->b;
-        cplx_t C = diff/lay->D;
-        cplx_t kC = k*C;
-        E[0][1] =  lay->b*kC;
-        E[1][0] = -lay->a*kC;
+        cplx_t factor = lay->chi/lay->G;
+        cplx_t kfactor = k*factor;
+        cplx_t bg = (b*t)*w;
+        E[0][1] =  kfactor*bg;
+        E[1][0] = -kfactor*((a*t)*w);
 
         // eb - ea = (k^2 - a*b) C，用复数的 1 范数选较小的修正项，
         // 正入射附近用 k^2 C，临界点附近用 a*b C
+        cplx_t k2 = k*k;
+        cplx_t ab = a*b;
         if(fabs(creal(k2)) + fabs(cimag(k2)) <= fabs(creal(ab)) + fabs(cimag(ab))){
-            cplx_t m = k*kC;
+            cplx_t m = kfactor*((k*t)*w);
             E[0][0] = eb - m;
             E[1][1] = ea + m;
         } else {
-            cplx_t m = ab*C;
+            cplx_t m = (a*factor)*bg;
             E[0][0] = ea - m;
             E[1][1] = eb + m;
         }
@@ -189,9 +212,9 @@ void grt_get_layer_delay_coef_PSV(const MODEL1D_STATE *mstat, size_t iy, WAVE_DI
 {
     const MODEL1D_LAYER_STATE *lay = &mstat->layers[iy];
     cplx_t k = mstat->k;
-    cplx_t r = lay->d/lay->D;
-    B[0][0] = -k*k*r;           B[0][1] = s*k*lay->b*r;
-    B[1][0] = -s*k*lay->a*r;    B[1][1] = lay->a*lay->b*r;
+    cplx_t factor = lay->chi/lay->G;
+    B[0][0] = -k*k*factor;          B[0][1] = -s*k*lay->b*factor;
+    B[1][0] = s*k*lay->a*factor;    B[1][1] = lay->a*lay->b*factor;
 }
 
 void grt_get_layer_incident_PSV(const MODEL1D_STATE *mstat, size_t iy, cplx_t M[2][2])
@@ -210,8 +233,8 @@ void grt_get_layer_receiver_PSV(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR 
 {
     const MODEL1D_LAYER_STATE *lay = &mstat->layers[iy];
     if(mstat->mod1d->isLiquid[iy]){
-        M[0][0] = deriv ? s*lay->a*mstat->k : mstat->k;
-        M[1][0] = deriv ? lay->a*lay->a : s*lay->a;
+        M[0][0] = deriv ? -s*lay->a*mstat->k : mstat->k;
+        M[1][0] = deriv ? lay->a*lay->a : -s*lay->a;
         M[0][1] = M[1][1] = 0.0;
     } else if(deriv){
         grt_get_layer_depth_derivative_PSV(mstat, iy, s, M);
@@ -284,16 +307,16 @@ void grt_get_layer_reflection_PSV(const MODEL1D_STATE *mstat, size_t iy, WAVE_DI
     } else if(bound == GRT_BOUND_RIGID){
         R[0][0] = R[1][1] = -1.0;
     } else if(lay->a == 0.0 && lay->zc == 0.0){
-        // 同时满足 P 临界和 lambda=0 时，zc/za 的极限为 -k*b/D
+        // lambda=0 时 zc/za = k/(a+b)，P 临界时取 k/b
         R[0][0] = R[1][1] = 1.0;
-        R[0][1] = -2.0*incident*mstat->k*lay->b/lay->D;
+        R[0][1] = -2.0*incident*mstat->k/lay->b;
     } else {
         cplx_t prod = lay->za*lay->zb;
         cplx_t cross = lay->zc*lay->zc;
         cplx_t inv = 1.0/(prod - cross);
         R[0][0] = R[1][1] = (prod + cross)*inv;
-        R[0][1] = 2.0*incident*lay->zb*lay->zc*inv;
-        R[1][0] = 2.0*incident*lay->za*lay->zc*inv;
+        R[0][1] = -2.0*incident*lay->zb*lay->zc*inv;
+        R[1][0] = -2.0*incident*lay->za*lay->zc*inv;
     }
 }
 
@@ -444,8 +467,9 @@ void grt_Q_mat3x3_ls_PSV(const MODEL1D_STATE *mstat, size_t iy, cplx_t Qin[3][3]
     bool above = mstat->mod1d->isLiquid[iy-1];
     const MODEL1D_LAYER_STATE *fluid = &mstat->layers[above ? iy-1 : iy];
     const MODEL1D_LAYER_STATE *solid = &mstat->layers[above ? iy : iy-1];
-    real_t s = above ? 1.0 : -1.0;
+    WAVE_DIR s = above ? WAVE_DOWN : WAVE_UP;
 
+    // s 为液体侧入射方向，固体侧入射方向为 -s
     // 列依次为液体 P、固体 q、w，行依次匹配 w、sigma 和固体零剪应力
     Qin[0][0] = s*fluid->a;          Qin[0][1] = 0.0;           Qin[0][2] = 1.0;
     Qin[1][0] = -fluid->pressure;    Qin[1][1] = solid->zc;      Qin[1][2] = s*solid->zb;
@@ -469,10 +493,11 @@ void grt_RT_mat3x3_ls_PSV(const MODEL1D_STATE *mstat, size_t iy, cplx_t RT[3][3]
     if(A[1][0] == 0.0 && A[1][1] == 0.0){
         bool above = mstat->mod1d->isLiquid[iy-1];
         size_t is = above ? iy : iy-1;
-        real_t s = above ? 1.0 : -1.0;
+        WAVE_DIR s = above ? WAVE_DOWN : WAVE_UP;
         const MODEL1D_LAYER_STATE *solid = &mstat->layers[is];
-        cplx_t m = solid->mu*solid->kb2/solid->D;
-        A[1][0] = (Q[0][0] == 0.0) ? s*solid->zc : -Q[0][0]*m*mstat->k*solid->b/solid->D;
+        cplx_t m = solid->mu/solid->G;
+        // 液固共同 P 临界时约去 a，否则固体满足 lambda=0，取 zc/a 的极限 m*k/b
+        A[1][0] = (Q[0][0] == 0.0) ? s*solid->zc : Q[0][0]*m*mstat->k/solid->b;
         A[1][1] = -s*m;
     }
     // 将消元方程的前两列减去 A，右端只剩 2*Qin 的正应力行
@@ -532,39 +557,40 @@ void grt_RT_matrix_ss_PSV(const MODEL1D_STATE *mstat, size_t iy, RT_MATRIX *M)
     cplx_t zb2 = lay2->zb;
 
     // 两侧总位移相等，(Z1U-Z2D) T = 2 diag(za,zb)
+    cplx_t c01 = lay1->zc - lay2->zc;
+    cplx_t c10 = c01;
+
+    // 共同 P 临界附近，zc = k*(-lambda + za*chi/xi2)
+    // 两侧 lambda 相同时，第一行及其右端同时约去 a，临界点直接沿用该式
+    if(lay1->a == lay2->a && lay1->lambda == lay2->lambda && cabs(lay1->a) <= 0.5*cabs(lay1->b)){
+        za1 = lay1->mu/lay1->G;
+        za2 = lay2->mu/lay2->G;
+        c01 = mstat->k*(za1*lay1->chi/lay1->xi2 - za2*lay2->chi/lay2->xi2);
+        c10 = lay1->a*c01;
+    }
+
+    // 共同 S 临界附近，zc = k*(mu - zb*chi)，两侧 mu 相同时第二行及其右端同时约去 b
+    if(lay1->b == lay2->b && lay1->mu == lay2->mu && cabs(lay1->b) <= 0.5*cabs(lay1->a)){
+        zb1 = lay1->mu/lay1->G;
+        zb2 = lay2->mu/lay2->G;
+        c10 = mstat->k*(zb2*lay2->chi - zb1*lay1->chi);
+        c01 = lay1->b*c10;
+    }
+
     cplx_t a = za1 + za2;
     cplx_t b = zb1 + zb2;
-    cplx_t c = lay1->zc - lay2->zc;
-    cplx_t c01 = c, c10 = c;
-    if(c == 0.0 && (a == 0.0 || b == 0.0)){
-        // 两侧同为临界且对应匹配行消失时，整行约去公共垂向波数
-        // zc = mu*k*(2-kb2/D)，非对角元之差也要保留一阶项
-        cplx_t m1 = lay1->mu*lay1->kb2/lay1->D;
-        cplx_t m2 = lay2->mu*lay2->kb2/lay2->D;
-        if(a == 0.0){
-            za1 = m1;
-            za2 = m2;
-            a = m1 + m2;
-            c01 = mstat->k*(m2*lay2->b/lay2->D - m1*lay1->b/lay1->D);
-        }
-        if(b == 0.0){
-            zb1 = m1;
-            zb2 = m2;
-            b = m1 + m2;
-            c10 = mstat->k*(m2*lay2->a/lay2->D - m1*lay1->a/lay1->D);
-        }
-    }
-    cplx_t inv = 1.0/(a*b - c*c);
+    cplx_t cross = c01*c10;
+    cplx_t inv = 1.0/(a*b - cross);
     M->TD[0][0] =  2.0*b*za1*inv;    M->TD[0][1] = -2.0*c01*zb1*inv;
     M->TD[1][0] = -2.0*c10*za1*inv;    M->TD[1][1] =  2.0*a*zb1*inv;
     M->TU[0][0] =  2.0*b*za2*inv;    M->TU[0][1] = -2.0*c01*zb2*inv;
     M->TU[1][0] = -2.0*c10*za2*inv;    M->TU[1][1] =  2.0*a*zb2*inv;
 
     // 对角反射直接用阻抗差，弱反射时避免从透射中减去 1
-    M->RD[0][0] = ((za1-za2)*b + c*c)*inv;    M->RD[0][1] = M->TD[0][1];
-    M->RD[1][1] = ((zb1-zb2)*a + c*c)*inv;    M->RD[1][0] = M->TD[1][0];
-    M->RU[0][0] = ((za2-za1)*b + c*c)*inv;    M->RU[0][1] = M->TU[0][1];
-    M->RU[1][1] = ((zb2-zb1)*a + c*c)*inv;    M->RU[1][0] = M->TU[1][0];
+    M->RD[0][0] = ((za1-za2)*b + cross)*inv;    M->RD[0][1] = M->TD[0][1];
+    M->RD[1][1] = ((zb1-zb2)*a + cross)*inv;    M->RD[1][0] = M->TD[1][0];
+    M->RU[0][0] = ((za2-za1)*b + cross)*inv;    M->RU[0][1] = M->TU[0][1];
+    M->RU[1][1] = ((zb2-zb1)*a + cross)*inv;    M->RU[1][0] = M->TU[1][0];
 }
 
 void grt_RT_matrix_ss_SH(const MODEL1D_STATE *mstat, const size_t iy, RT_MATRIX *M)
