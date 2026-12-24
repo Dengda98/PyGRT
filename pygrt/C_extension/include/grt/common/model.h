@@ -54,6 +54,9 @@ typedef struct {
 /** 动态传播所需的波型，P-SV 和 SH 共用固体 S 波垂向根 */
 typedef enum { GRT_WAVE_PSV, GRT_WAVE_SH, GRT_WAVE_ALL } GRT_WAVE_TYPE;
 
+/** 传播方向沿 z 轴向下为正，上行取 -1，下行取 +1 */
+typedef enum { WAVE_UP = -1, WAVE_DOWN = 1 } WAVE_DIR;
+
 /** 单层的介质和传播参数，层厚和密度等原始参数仍由 MODEL1D 保存 */
 typedef struct {
     /* 频率更新 */
@@ -64,6 +67,7 @@ typedef struct {
     cplx_t delta;     ///< (lambda+mu)/(lambda+3*mu)
     cplx_t sa2;       ///< P 波慢度平方
     cplx_t sb2;       ///< S 波慢度平方，液体中置零
+    cplx_t xi2;       ///< 固体复速度比的平方 xi2 = (Vs/Vp)^2，液体中置零
     cplx_t ka2;       ///< P 波波数平方，ka2 = omega^2*sa2
     cplx_t kb2;       ///< S 波波数平方，kb2 = omega^2*sb2
     cplx_t pressure;  ///< 液体单位声学势的正应力，pressure = -rho*omega^2，固体中置零
@@ -73,11 +77,13 @@ typedef struct {
     cplx_t etb;       ///< S 波垂向慢度，固体中 b = omega*etb，液体中取 p
     cplx_t a;         ///< P 波垂向衰减系数
     cplx_t b;         ///< S 波垂向衰减系数
-    cplx_t d;         ///< d = a - b = (kb2 - ka2)/(a + b)
-    cplx_t D;         ///< D = k^2 - a*b = (ka2 + kb2 + d^2)/2
-    cplx_t za;        ///< 固体上行阻抗 Z11，za = mu*a*kb2/D
-    cplx_t zb;        ///< 固体上行阻抗 Z22，zb = mu*b*kb2/D
-    cplx_t zc;        ///< 固体上下行阻抗 Z12 = Z21，zc = mu*k*(ka2 + d^2)/D
+    cplx_t chi;       ///< 固体 chi = (a-b)/kb2 = (1-xi2)/(a+b)
+    cplx_t d;         ///< d = a - b = kb2*chi
+    cplx_t G;         ///< G = (k^2-a*b)/kb2 = xi2 + a*chi = 1 - b*chi
+    cplx_t H;         ///< H = 2*G-1 = xi2 + d*chi，阻抗和 DS 震源共用
+    cplx_t za;        ///< 固体上行阻抗 Z11 = mu*a/G
+    cplx_t zb;        ///< 固体上行阻抗 Z22 = mu*b/G
+    cplx_t zc;        ///< 固体上下行阻抗 Z12 = Z21 = mu*k*H/G
 } MODEL1D_LAYER_STATE;
 
 

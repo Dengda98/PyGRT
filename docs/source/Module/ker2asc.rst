@@ -45,7 +45,7 @@ ker2asc
     grt ker2asc GRN_grtstats/mod_0_0/K_0050_5.00000e+00 > stats
 
     gmt begin test png
-        gmt plot stats -R0/20/-5000/3000 -JX12c/5c -Bxa5g5+l"k (rad/km)" -Bya2000g2000 -BWSen -i0,1 -Sc0.05c -Gblue -l"Real"
+        gmt plot stats -R0/20/-40/25 -JX12c/5c -Bxa5g5+l"k (rad/km)" -Bya10g10 -BWSen -i0,1 -Sc0.05c -Gblue -l"Real"
         gmt plot stats -i0,2 -Sc0.05c -Gorangered -l"Imag"
         gmt legend -DjTL+w2c+o0.1c -F+gwhite+c0.2p+p1p
     gmt end show

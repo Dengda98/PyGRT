@@ -9,7 +9,7 @@
 
 /*
  * 单层能量积分，z 自层顶向下，H 为层厚，撇号表示对 z 求导
- * 上行 U 取 s = 1，以层底为参考面，下行 D 取 s = -1，以层顶为参考面
+ * 上行 U 取 s = -1，以层底为参考面，下行 D 取 s = +1，以层顶为参考面
  *
  * ========================== Rayleigh 波 (P-SV) ==========================
  *
@@ -17,12 +17,12 @@
  *
  * 固体层单向位移 u_s = (q_s,w_s)^T，深度导数矩阵为 L_s，时延矩阵中指数差商的系数为 B_s
  *
- *   u_s' = L_s u_s,    B_s = b I - s L_s,    L_s B_s = s*a B_s
+ *   u_s' = L_s u_s,    B_s = b I + s L_s,    L_s B_s = -s*a B_s
  *
  *       [     u_U      B_U u_U ]         [     u_D       B_D u_D ]
  *   U = [ L_U u_U    a*B_U u_U ]     D = [ L_D u_D    -a*B_D u_D ]
  *
- * 液体层仅保留 P 波势 P_s，取 b = a，U 和 D 的第一列为 P_s*(k,s*a,s*k*a,a^2)^T，第二列为零
+ * 液体层仅保留 P 波势 P_s，取 b = a，U 和 D 的第一列为 P_s*(k,-s*a,-s*k*a,a^2)^T，第二列为零
  *
  * 层内总场及其深度导数，令 d = a - b
  *
@@ -76,7 +76,7 @@ static void field_coefficients(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR s
     const MODEL1D_LAYER_STATE *lay = &mstat->layers[iy];
     if(mstat->mod1d->isLiquid[iy]){
         C[0][0] = mstat->k*u[0];
-        C[1][0] = s*lay->a*u[0];
+        C[1][0] = -s*lay->a*u[0];
         C[2][0] = mstat->k*C[1][0];
         C[3][0] = lay->a*lay->a*u[0];
         return;
@@ -88,7 +88,7 @@ static void field_coefficients(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR s
     grt_cmat2x1_mul(L, u, dz);
     for(int i = 0; i < 2; ++i){
         C[i][0]   = u[i];     C[i][1]   = v[i];
-        C[i+2][0] = dz[i];    C[i+2][1] = s*lay->a*v[i];
+        C[i+2][0] = dz[i];    C[i+2][1] = -s*lay->a*v[i];
     }
 }
 

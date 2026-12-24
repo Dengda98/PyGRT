@@ -17,9 +17,6 @@
 #include "grt/common/const.h"
 #include "grt/common/RT_matrix.h"
 
-/** z 轴向下，单向位移的深度导数在上行时取正号 */
-typedef enum { WAVE_DOWN = -1, WAVE_UP = 1 } WAVE_DIR;
-
 /**
  * 固体 P-SV 波的单向阻抗，牵引按 (tau,sigma) 排列
  * @param[in]  mstat  模型状态
