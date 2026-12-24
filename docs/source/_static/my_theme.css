@@ -2,6 +2,70 @@
     max-width: 950px;
 }
 
+/* 标题与右侧两行日期共用一行 */
+.rst-content [itemprop="articleBody"] {
+    container-type: inline-size;
+}
+
+.page-meta,
+.page-meta + section > h1 {
+    min-height: 2.5rem;
+    align-content: center;
+}
+
+.page-meta {
+    float: right;
+    display: grid;
+    margin-left: 0.75rem;
+    font-size: 0.8rem;
+    line-height: 1.25rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: #666;
+}
+
+.page-meta > span {
+    display: flex;
+    gap: 0.4em;
+}
+
+.page-meta time {
+    margin-left: auto;
+}
+
+.page-meta + section > h1 {
+    position: relative;
+    display: flow-root;
+    font-size: 1.625rem;
+    text-wrap: pretty;
+}
+
+/* 将标题链接放在左侧留白处，避免隐藏的图标单独换行 */
+.page-meta + section > h1 .headerlink {
+    position: absolute;
+    right: 100%;
+    top: 0;
+    padding-right: 0.4em;
+    line-height: 2.5rem;
+}
+
+/* 正文宽度不足时，用图标区分日期，保留供读屏软件读取的文字 */
+@container (max-width: 29rem) {
+    .page-meta {
+        margin-left: 0.5rem;
+        font-size: 0.75rem;
+    }
+
+    .page-meta .date-label {
+        position: absolute;
+        clip-path: inset(50%);
+    }
+
+    .page-meta + section > h1 {
+        font-size: clamp(1.1875rem, 6.8cqi, 1.625rem);
+    }
+}
+
 .rst-content dl dt {
     font-weight: normal;
 }
@@ -15,38 +79,19 @@
     overflow-y: auto;   /* 添加垂直滚动条 */
 }
 
-/* 更改左上角标题背景色 */
-.wy-side-nav-search {
-    background-color: #00bd88 !important;
+/* 侧栏标志区和窄屏顶部导航栏使用相同的配色 */
+.wy-side-nav-search,
+.wy-nav-top {
+    background-color: #e5e1ff;
+    color: #17283b;
 }
 
-/* 更改斑斑切换和语言切换的符号字体颜色 */
-.wy-side-nav-search div.switch-menus {
-    color: rgb(79, 79, 79)
-}
-
-.wy-side-nav-search div.switch-menus div.language-switch select {
-    color: rgb(79, 79, 79)
-}
-
-.wy-side-nav-search div.switch-menus div.version-switch select {
-    color: rgb(79, 79, 79)
-}
-
-
-/* 如果需要，同时修改顶部标题栏颜色 */
-/* .wy-nav-top {
-    background-color: #FF5722 !important;
-} */
-
-/* 改变左上角房子图标的颜色 */
-.wy-side-nav-search a.icon-home {
-    color: #000000 !important;
-}
-
-/* 改变左上角项目名的颜色 */
-.wy-side-nav-search .project {
-    color: #000000 !important;
+.wy-side-nav-search a.icon-home,
+.wy-side-nav-search .project,
+.wy-side-nav-search .switch-menus,
+.wy-side-nav-search .switch-menus select,
+.wy-nav-top a {
+    color: inherit !important;
 }
 
 /* 脚标增加中括号 */

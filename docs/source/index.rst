@@ -6,7 +6,7 @@
    :width: 50%
    :target: https://github.com/Dengda98/PyGRT
    
-   半无限水平层状介质中理论模拟的 C/Python 程序包
+   水平层状介质中的地震动与静态形变模拟（C/Python）
 
 
 .. grid:: 1 1 2 3
@@ -40,7 +40,7 @@
 
    I'm currently working on the English documentation and expect to release it soon.
    For now, the documentation is available only in Chinese.
-   You can use your browser’s **AI translation** tools to read it in your preferred language.
+   You can use your browser's **AI translation** tools to read it in your preferred language.
 
 
 .. toctree::
