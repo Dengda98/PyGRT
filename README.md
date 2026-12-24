@@ -10,7 +10,8 @@
 </p>
 
 <h2 align="center">
-  <strong><a href="https://github.com/Dengda98/PyGRT">PyGRT</a>: An integrated, efficient C/Python toolkit for theoretical simulation <br>in layered half-space media</strong>
+  <strong><a href="https://github.com/Dengda98/PyGRT">PyGRT</a> &mdash; A C/Python toolkit for modeling seismic ground motion<br>
+  and static deformation in horizontally layered media</strong>
 </h2>
 
 <h4 align="center">
@@ -25,13 +26,12 @@
 
 # Features
 
-- **Dynamic full-wave solutions** (Green's functions, synthetic displacements, strain, stress, rotation, and dynamic Coulomb stress)
-- **Surface-wave modal solutions** (dispersion curves, eigenfunctions, and surface-wave synthesis)
-- **Static solutions** (static Green's functions, synthetic displacements, and Coulomb stress)
+- **Dynamic full-wave solutions** (Green's functions and synthetic seismograms)
+- **Surface waves** (dispersion curves, eigenfunctions, and surface wave synthesis)
+- **Static solutions** (static Green's functions and displacement fields)
+- **Displacement gradients and derived quantities** (strain, dilatation, rotation, stress, and Coulomb stress changes)
 - **Multiple source types** (explosion, single-force, double-couple, tensile, moment-tensor, and finite-fault sources)
 - **Auxiliary modules** (kernels, Lamb problem, Okada solution, format conversions, and ambient noise simulation)
-- **CLI and Python API** (modular `grt` command-line tool and Python interface)
-- **Actively maintained** — see the [documentation](https://pygrt.readthedocs.io/zh-cn/) for modules and tutorials
 
 # Quick Install
 

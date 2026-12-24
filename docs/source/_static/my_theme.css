@@ -79,38 +79,19 @@
     overflow-y: auto;   /* 添加垂直滚动条 */
 }
 
-/* 更改左上角标题背景色 */
-.wy-side-nav-search {
-    background-color: #00bd88 !important;
+/* 侧栏标志区和窄屏顶部导航栏使用相同的配色 */
+.wy-side-nav-search,
+.wy-nav-top {
+    background-color: #ffeb96;
+    color: #17283b;
 }
 
-/* 更改斑斑切换和语言切换的符号字体颜色 */
-.wy-side-nav-search div.switch-menus {
-    color: rgb(79, 79, 79)
-}
-
-.wy-side-nav-search div.switch-menus div.language-switch select {
-    color: rgb(79, 79, 79)
-}
-
-.wy-side-nav-search div.switch-menus div.version-switch select {
-    color: rgb(79, 79, 79)
-}
-
-
-/* 如果需要，同时修改顶部标题栏颜色 */
-/* .wy-nav-top {
-    background-color: #FF5722 !important;
-} */
-
-/* 改变左上角房子图标的颜色 */
-.wy-side-nav-search a.icon-home {
-    color: #000000 !important;
-}
-
-/* 改变左上角项目名的颜色 */
-.wy-side-nav-search .project {
-    color: #000000 !important;
+.wy-side-nav-search a.icon-home,
+.wy-side-nav-search .project,
+.wy-side-nav-search .switch-menus,
+.wy-side-nav-search .switch-menus select,
+.wy-nav-top a {
+    color: inherit !important;
 }
 
 /* 脚标增加中括号 */
