@@ -12,7 +12,8 @@ import setuptools_scm
 import datetime
 sys.path.insert(0, os.path.abspath('../../'))  # 指向pygrt模块的根目录
 
-html_last_updated_fmt = '%b %d, %Y'
+html_last_updated_fmt = '%Y-%m-%d'
+git_last_updated_timezone = 'Asia/Shanghai'
 
 
 def setup(app):
@@ -131,9 +132,6 @@ html_js_files = [
 ]
 
 html_context = {
-    "contributors": {
-        "朱邓达": "https://github.com/Dengda98",
-    },
     'global_last_updated': get_global_last_updated(),
     'master_doc': 'index'
 }
