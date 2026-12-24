@@ -18,7 +18,9 @@ def plot6(st6: Stream, title: str, out: str | None = None, *, zero_channels: tup
     travtP = st6[0].stats.sac['t0']
     travtS = st6[0].stats.sac['t1']
 
-    fig, axs = plt.subplots(len(st6), 1, figsize=(10, 1.2*len(st6)), gridspec_kw=dict(hspace=0.0), sharex=True)
+    height = max(2.2, 1.2 * len(st6))
+    fig, axs = plt.subplots(len(st6), 1, figsize=(10, height), gridspec_kw=dict(hspace=0.0), sharex=True)
+    axs = np.atleast_1d(axs)
     for i in range(len(st6)):
         tr = st6[i]
         ax = axs[i]
@@ -49,7 +51,9 @@ def plot6(st6: Stream, title: str, out: str | None = None, *, zero_channels: tup
         fig.savefig(out, bbox_inches='tight')
     return fig, axs
 
-fig, _ = plot6(read("syn_dc_zne/strain_*.sac"), "Strain", "strain.svg")
+fig, _ = plot6(read("syn_dc_zne/strain_*.sac"), "Strain", "strain.svg", zero_channels=("ZN", "ZE"))
+plt.close(fig)
+fig, _ = plot6(read("syn_dc_zne/dilatation.sac"), "Dilatation", "dilatation.svg")
 plt.close(fig)
 fig, _ = plot6(read("syn_dc_zne/rotation_*.sac"), "Rotation", "rotation.svg")
 plt.close(fig)

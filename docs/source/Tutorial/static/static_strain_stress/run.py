@@ -20,8 +20,9 @@ pymod.static_syn(
     zne=True, calc_upar=True
 )
 
-# 计算应变 / 旋转 / 应力，结果写回同一 nc 文件
+# 计算应变 / 体应变 / 旋转 / 应力，结果写回同一 nc 文件
 pygrt.tensor.static_strain("stsyn_dc_zne.nc")
+pygrt.tensor.static_dilatation("stsyn_dc_zne.nc")
 pygrt.tensor.static_rotation("stsyn_dc_zne.nc")
 pygrt.tensor.static_stress("stsyn_dc_zne.nc")
 # END

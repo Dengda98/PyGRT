@@ -58,6 +58,11 @@ print(st_strain)
 # .SYN..EE | ...
 # END STRAIN
 
+# BEGIN DILATATION
+pygrt.tensor.dilatation("syn_dc_zne")
+st_dilatation = read("syn_dc_zne/dilatation.sac")
+# END DILATATION
+
 # BEGIN ROTATION
 pygrt.tensor.rotation("syn_dc_zne")
 st_rotation = read("syn_dc_zne/rotation_*.sac")

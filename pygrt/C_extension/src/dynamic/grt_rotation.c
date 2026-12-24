@@ -82,30 +82,6 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     }
 }
 
-/** 由位移偏导合成旋转张量 */
-static void compute_rotation(
-    size_t npts, real_t dist, real_t *const u[GRT_CHANNEL_NUM],
-    real_t *const upar[GRT_CHANNEL_NUM][GRT_CHANNEL_NUM],
-    real_t *const res[GRT_CHANNEL_NUM][GRT_CHANNEL_NUM], bool rot2ZNE)
-{
-    const char *chs = rot2ZNE ? GRT_ZNE_CODES : GRT_ZRT_CODES;
-
-    for(size_t i=0; i<npts; ++i){
-        // 联络项 u_θ/r（1e-5: km→cm）：r≠0 用 u_θ/r；r=0 改用 ∂_r u_θ
-        real_t ut_over_r = GRT_IS_ZERO(dist) ? upar[1][2][i] : (u[2][i] / dist * 1e-5);
-
-        for(int c=0; c<GRT_CHANNEL_NUM; ++c){
-            for(int c2=c+1; c2<GRT_CHANNEL_NUM; ++c2){
-                real_t val = 0.5 * (upar[c2][c][i] - upar[c][c2][i]);
-                if(chs[c]=='R' && chs[c2]=='T'){
-                    val -= 0.5 * ut_over_r;
-                }
-                res[c2][c][i] = val;
-            }
-        }
-    }
-}
-
 
 /** 子模块主函数 */
 int rotation_main(int argc, char **argv){
@@ -171,7 +147,9 @@ int rotation_main(int argc, char **argv){
         }
 
         // 所有位移和导数读取完毕，计算当前接收点的张量
-        compute_rotation(npts, dist, u, upar, res, rot2ZNE);
+        for(int i = 0; i < npts; ++i) {
+            grt_rotation(i, dist, rot2ZNE, u, upar, res);
+        }
 
         // 写出3个分量
         for(int i1=0; i1<2; ++i1){

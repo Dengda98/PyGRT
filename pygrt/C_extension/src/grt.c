@@ -18,6 +18,7 @@
     X(syn)                 \
     X(rotation)            \
     X(strain)              \
+    X(dilatation)          \
     X(stress)              \
     X(sproj)               \
     X(coulomb)              \
@@ -32,6 +33,7 @@
     X(static_syn)          \
     X(static_rotation)     \
     X(static_strain)       \
+    X(static_dilatation)   \
     X(static_stress)       \
     X(static_sproj)        \
     X(static_coulomb)      \

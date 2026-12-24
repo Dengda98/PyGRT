@@ -153,6 +153,33 @@
     :align: center
 
 
+体应变
+~~~~~~~~~~~~~~~~~~~~~
+
+体应变为应变张量的迹 :math:`e_{ZZ} + e_{NN} + e_{EE}`，与坐标系的选择无关。
+:doc:`/Module/dilatation` 模块可直接从合成目录中的位移及其空间导数计算这一标量，
+无需先运行 :doc:`/Module/strain` 模块。结果保存在 :file:`syn_dc_zne/dilatation.sac`。
+
+.. tabs::
+
+    .. group-tab:: CLI
+
+        .. literalinclude:: run.sh
+            :language: bash
+            :start-after: BEGIN DILATATION
+            :end-before: END DILATATION
+
+    .. group-tab:: Python
+
+        .. literalinclude:: run.py
+            :language: python
+            :start-after: BEGIN DILATATION
+            :end-before: END DILATATION
+
+.. figure:: dilatation.svg
+    :align: center
+
+
 旋转张量
 ~~~~~~~~~~~~~~~~~~~~~
 根据旋转-位移关系 [#covariant]_  

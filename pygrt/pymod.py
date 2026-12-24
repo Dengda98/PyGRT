@@ -912,7 +912,8 @@ class PyModel1D:
         :param    skipImagComps:     Whether to skip the amplitude compensation from the
                                      imaginary frequency.
         :param    calc_upar:         Whether to calculate spatial derivatives of displacement.
-                                     Required later if strain, stress or rotation will be computed.
+                                     Required later if strain, stress, rotation or
+                                     dilatation will be computed.
         :param    gf_source:         Source types to calculate. Choose from ``EX``, ``VF``,
                                      ``HF`` and ``DC``. ``None`` means all available source types.
         :param    statsidxs:         Frequency indices for saving kernels sampled during wavenumber
@@ -1193,7 +1194,7 @@ class PyModel1D:
         :param    atol:              Positive tolerance for adaptive wavenumber sampling (default 0.0005).
         :param    calc_upar:         Whether to calculate spatial derivatives of
                                      displacement. Required later if strain,
-                                     stress or rotation will be computed.
+                                     stress, rotation or dilatation will be computed.
         :param    stats:             Save kernels sampled during wavenumber integration in a file
                                      named ``K`` under ``stgrtstats/`` (CLI ``-S``).
                                      With ``calc_upar=True``, the file records depth derivatives instead.
@@ -1427,8 +1428,8 @@ class PyModel1D:
                                        displacement. Derivative channel names are
                                        prefixed with ``z``/``r``/``t`` (ZRT) or
                                        ``z``/``n``/``e`` (ZNE). Set this
-                                       when strain, stress or rotation will be computed
-                                       later.
+                                       when strain, stress, rotation or dilatation
+                                       will be computed later.
         """
         if self.grn is None:
             raise RuntimeError("Pass grn= to PyModel1D(...) before syn().")
@@ -1640,7 +1641,7 @@ class PyModel1D:
                                      displacement. Derivative variable names use
                                      prefixes ``z``/``r``/``t`` (ZRT) or
                                      ``z``/``n``/``e`` (ZNE). Set this when strain,
-                                     stress or rotation will be computed later.
+                                     stress, rotation or dilatation will be computed later.
         """
         rcv_points = _resolve_rcv_points(rcv_points, kwargs, "PyModel1D.static_syn")
         if self.stgrn is None:

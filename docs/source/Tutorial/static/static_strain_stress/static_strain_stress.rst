@@ -44,6 +44,12 @@
 
 -------------
 
+.. figure:: static_dilatation.svg
+    :align: center
+    :width: 50%
+
+-------------
+
 .. figure:: static_rotation.svg
     :align: center 
 

@@ -82,93 +82,77 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     }
 }
 
-/** 在频域由位移偏导合成应力张量 */
+/**
+ * 由一个接收点的位移和空间导数计算动态应力张量
+ * 在时域计算应变，在频域使用随频率变化的拉梅常数计算应力，再逆变换回时域
+ *
+ * @param[in]   npts     时间采样点数
+ * @param[in]   dt       时间采样间隔 (s)
+ * @param[in]   dist     震中距 (km)，仅 ZRT 使用
+ * @param[in]   rot2ZNE  是否使用 ZNE 分量
+ * @param[in]   u        位移 (cm)，下标依次为分量和采样点
+ * @param[in]   upar     位移偏导，下标依次为求导方向、分量和采样点
+ * @param[out]  res      动态应力分量 cd (dyne/cm^2) 存入 res[d][c]，其中 c <= d，每个分量长度为 npts
+ * @param[in]   va       接收点 P 波速度 (km/s)
+ * @param[in]   vb       接收点 S 波速度 (km/s)
+ * @param[in]   rho      接收点密度 (g/cm^3)
+ * @param[in]   Qainv    接收点 P 波品质因子的倒数
+ * @param[in]   Qbinv    接收点 S 波品质因子的倒数
+ */
 static void compute_stress(
-    size_t npts, real_t dt, real_t dist, real_t va, real_t vb, real_t rho,
-    real_t Qainv, real_t Qbinv, real_t *const u[GRT_CHANNEL_NUM],
-    real_t *const upar[GRT_CHANNEL_NUM][GRT_CHANNEL_NUM],
-    real_t *const res[GRT_CHANNEL_NUM][GRT_CHANNEL_NUM], bool rot2ZNE)
+    size_t npts, real_t dt, real_t dist, bool rot2ZNE, real_t *const u[3], real_t *const upar[3][3], real_t *const res[3][3],
+    real_t va, real_t vb, real_t rho, real_t Qainv, real_t Qbinv)
 {
-    const char *chs = rot2ZNE ? GRT_ZNE_CODES : GRT_ZRT_CODES;
-    size_t nf = npts/2 + 1;
-    real_t df = 1.0/(npts*dt);
-    cplx_t *lam_ukk = fftw_malloc(sizeof(*lam_ukk)*nf);
-    cplx_t *lams = fftw_malloc(sizeof(*lams)*nf);
-    cplx_t *mus = fftw_malloc(sizeof(*mus)*nf);
+    size_t nf = npts / 2 + 1;
+    real_t df = 1.0 / (npts * dt);
     FFTW_HOLDER *fwd = grt_create_fftw_holder_R2C_1D(npts, dt, nf, df);
     FFTW_HOLDER *inv = grt_create_fftw_holder_C2R_1D(npts, dt, nf, df);
 
-    memset(lam_ukk, 0, sizeof(*lam_ukk)*nf);
-    for(size_t i=0; i<nf; ++i){
-        real_t freq = (i==0) ? 0.01 : df*i;
+    // 暂用结果数组保存六个应变分量，体应变直接写入正变换缓冲区
+    for(size_t i = 0; i < npts; ++i) {
+        fwd->w_t[i] = grt_strain(i, dist, rot2ZNE, u, upar, res);
+    }
+    fftw_execute(fwd->plan);
+
+    // 预计算频域的剪切模量和各正应力分量共用的 lambda * tr(e)
+    cplx_t *mus = GRT_SAFE_MALLOC(nf * sizeof(*mus));
+    cplx_t *lam_ukk = GRT_SAFE_MALLOC(nf * sizeof(*lam_ukk));
+    for(size_t i = 0; i < nf; ++i) {
+        real_t freq = (i == 0) ? 0.01 : df * i;
         real_t w = PI2 * freq;
-        cplx_t atta = grt_attenuation_law(Qainv, PI2*(nf-1)*df, w);
-        cplx_t attb = grt_attenuation_law(Qbinv, PI2*(nf-1)*df, w);
-        mus[i] = vb*vb*attb*attb*rho*1e10;
-        lams[i] = va*va*atta*atta*rho*1e10 - 2.0*mus[i];
+        cplx_t atta = grt_attenuation_law(Qainv, PI2 * (nf - 1) * df, w);
+        cplx_t attb = grt_attenuation_law(Qbinv, PI2 * (nf - 1) * df, w);
+        mus[i] = vb * vb * attb * attb * rho * 1e10;
+        cplx_t lam = va * va * atta * atta * rho * 1e10 - 2.0 * mus[i];
+        lam_ukk[i] = lam * fwd->W_f[i];
     }
 
-    for(int c=0; c<GRT_CHANNEL_NUM; ++c){
-        memcpy(fwd->w_t, upar[c][c], sizeof(*fwd->w_t)*npts);
-        fftw_execute(fwd->plan);
-        for(size_t i=0; i<nf; ++i)  lam_ukk[i] += fwd->W_f[i];
-    }
-
-    // 联络项（1e-5: km→cm）：r≠0 用 u/r；r=0 改用 ∂_r u，与 syn 中 (1/r)∂_θ 有限部分配套
-    // 时域先算好 ur_over_r / ut_over_r，再 FFT，避免频域再分支缩放
-    real_t *ur_over_r = GRT_SAFE_MALLOC(sizeof(*ur_over_r)*npts);
-    real_t *ut_over_r = GRT_SAFE_MALLOC(sizeof(*ut_over_r)*npts);
-    for(size_t i=0; i<npts; ++i){
-        ur_over_r[i] = GRT_IS_ZERO(dist) ? upar[1][1][i] : (u[1][i] / dist * 1e-5);
-        ut_over_r[i] = GRT_IS_ZERO(dist) ? upar[1][2][i] : (u[2][i] / dist * 1e-5);
-    }
-
-    if(!rot2ZNE){
-        memcpy(fwd->w_t, ur_over_r, sizeof(*fwd->w_t)*npts);
-        fftw_execute(fwd->plan);
-        for(size_t i=0; i<nf; ++i)  lam_ukk[i] += fwd->W_f[i];
-    }
-    for(size_t i=0; i<nf; ++i)  lam_ukk[i] *= lams[i];
-
-    for(int c=0; c<GRT_CHANNEL_NUM; ++c){
-        for(int c2=c; c2<GRT_CHANNEL_NUM; ++c2){
-            memcpy(fwd->w_t, upar[c2][c], sizeof(*fwd->w_t)*npts);
+    // 每个应变分量只做一次正变换，得到应力谱后逆变换回原数组
+    for(int c = 0; c < GRT_CHANNEL_NUM; ++c) {
+        for(int d = c; d < GRT_CHANNEL_NUM; ++d) {
+            memcpy(fwd->w_t, res[d][c], sizeof(*fwd->w_t) * npts);
             fftw_execute(fwd->plan);
-            for(size_t i=0; i<nf; ++i)  inv->W_f[i] += fwd->W_f[i];
-
-            memcpy(fwd->w_t, upar[c][c2], sizeof(*fwd->w_t)*npts);
-            fftw_execute(fwd->plan);
-            for(size_t i=0; i<nf; ++i)  inv->W_f[i] = (inv->W_f[i] + fwd->W_f[i]) * mus[i];
-            if(c == c2){
-                for(size_t i=0; i<nf; ++i)  inv->W_f[i] += lam_ukk[i];
-            }
-            if(chs[c]=='R' && chs[c2]=='T'){
-                memcpy(fwd->w_t, ut_over_r, sizeof(*fwd->w_t)*npts);
-                fftw_execute(fwd->plan);
-                for(size_t i=0; i<nf; ++i)  inv->W_f[i] -= mus[i]*fwd->W_f[i];
-            }
-            else if(chs[c]=='T' && chs[c2]=='T'){
-                memcpy(fwd->w_t, ur_over_r, sizeof(*fwd->w_t)*npts);
-                fftw_execute(fwd->plan);
-                for(size_t i=0; i<nf; ++i)  inv->W_f[i] += 2.0*mus[i]*fwd->W_f[i];
+            for(size_t i = 0; i < nf; ++i) {
+                inv->W_f[i] = 2.0 * mus[i] * fwd->W_f[i];
+                if(c == d) {
+                    inv->W_f[i] += lam_ukk[i];
+                }
             }
             fftw_execute(inv->plan);
-            for(size_t i=0; i<npts; ++i)  res[c2][c][i] = inv->w_t[i]/npts;
-            grt_reset_fftw_holder_zero(inv);
+            for(size_t i = 0; i < npts; ++i) {
+                res[d][c][i] = inv->w_t[i] / npts;
+            }
         }
     }
 
-    GRT_SAFE_FREE_PTR(ur_over_r);
-    GRT_SAFE_FREE_PTR(ut_over_r);
-
     grt_destroy_fftw_holder(fwd);
     grt_destroy_fftw_holder(inv);
-    fftw_free(lam_ukk);
-    fftw_free(lams);
-    fftw_free(mus);
+    GRT_SAFE_FREE_PTR(lam_ukk);
+    GRT_SAFE_FREE_PTR(mus);
 }
 
 
+/** 子模块主函数 */
 int stress_main(int argc, char **argv){
     GRT_MODULE_CTRL *Ctrl = GRT_SAFE_CALLOC(1, sizeof(*Ctrl));
 
@@ -239,7 +223,7 @@ int stress_main(int argc, char **argv){
         }
 
         // 所有位移和导数读取完毕，计算当前接收点的张量
-        compute_stress(npts, dt, dist, va, vb, rho, Qainv, Qbinv, u, upar, res, rot2ZNE);
+        compute_stress(npts, dt, dist, rot2ZNE, u, upar, res, va, vb, rho, Qainv, Qbinv);
 
         // 写出6个分量
         for(int i1=0; i1<3; ++i1){

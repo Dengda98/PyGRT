@@ -96,56 +96,6 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     }
 }
 
-/**
- * 由静态位移偏导合成应力张量
- *
- * @param[in]   npts       接收点数量
- * @param[in]   norths     接收点 North 坐标 (km)
- * @param[in]   easts      接收点 East 坐标 (km)
- * @param[in]   u          位移数组
- * @param[in]   upar       位移偏导数组
- * @param[out]  res        应力张量数组
- * @param[in]   rot2ZNE    是否使用 ZNE 分量
- * @param[in]   mu         各接收点剪切模量
- * @param[in]   lam        各接收点第一拉梅常数
- */
-static void compute_stress(
-    size_t npts, const real_t *norths, const real_t *easts,
-    real_t *const u[GRT_CHANNEL_NUM],
-    real_t *const upar[GRT_CHANNEL_NUM][GRT_CHANNEL_NUM],
-    real_t *const res[GRT_CHANNEL_NUM][GRT_CHANNEL_NUM],
-    bool rot2ZNE, const real_t *mu, const real_t *lam)
-{
-    const char *chs = rot2ZNE ? GRT_ZNE_CODES : GRT_ZRT_CODES;
-
-    for(size_t ir=0; ir<npts; ++ir){
-        real_t dist = hypot(norths[ir], easts[ir]);
-        // 联络项（1e-5: km→cm）：r≠0 用 u/r；r=0 改用 ∂_r u，与 syn 中 (1/r)∂_θ 有限部分配套
-        real_t ur_over_r = GRT_IS_ZERO(dist) ? upar[1][1][ir] : (u[1][ir] / dist * 1e-5);
-        real_t ut_over_r = GRT_IS_ZERO(dist) ? upar[1][2][ir] : (u[2][ir] / dist * 1e-5);
-
-        real_t mu_i = mu[ir];
-        real_t lam_i = lam[ir];
-        real_t lam_ukk = upar[0][0][ir] + upar[1][1][ir] + upar[2][2][ir];
-        if(!rot2ZNE)  lam_ukk += ur_over_r;
-        lam_ukk *= lam_i;
-
-        for(int c=0; c<GRT_CHANNEL_NUM; ++c){
-            for(int c2=c; c2<GRT_CHANNEL_NUM; ++c2){
-                real_t val = mu_i * (upar[c2][c][ir] + upar[c][c2][ir]);
-                if(c == c2)  val += lam_ukk;
-                if(chs[c]=='R' && chs[c2]=='T'){
-                    val -= mu_i * ut_over_r;
-                }
-                else if(chs[c]=='T' && chs[c2]=='T'){
-                    val += 2.0 * mu_i * ur_over_r;
-                }
-                res[c2][c][ir] = val;
-            }
-        }
-    }
-}
-
 
 /**
  * 由全局属性读取标量 rcv_va、rcv_vb、rcv_rho 并填充模量数组
@@ -166,6 +116,32 @@ static void fill_mu_lam_from_global_atts(int ncid, size_t npts, real_t *mu, real
     for(size_t i = 0; i < npts; ++i){
         mu[i]  = rcv_mu;
         lam[i] = rcv_lam;
+    }
+}
+
+
+/**
+ * 由一个接收点的位移和空间导数计算静态应力张量
+ *
+ * @param[in]   i        接收点下标
+ * @param[in]   dist     震中距 (km)，仅 ZRT 使用
+ * @param[in]   rot2ZNE  是否使用 ZNE 分量
+ * @param[in]   u        位移 (cm)，下标依次为分量和接收点
+ * @param[in]   upar     位移偏导，下标依次为求导方向、分量和接收点
+ * @param[out]  res      静态应力分量 cd (dyne/cm^2) 存入 res[d][c][i]，其中 c <= d
+ * @param[in]   mu       剪切模量 (dyne/cm^2)
+ * @param[in]   lam      第一拉梅常数 (dyne/cm^2)
+ */
+static void compute_stress(
+    size_t i, real_t dist, bool rot2ZNE, real_t *const u[3], real_t *const upar[3][3], real_t *const res[3][3], real_t mu, real_t lam)
+{
+    // 先计算应变和体应变，再按各向同性本构关系将应变原位转换为应力
+    real_t lam_ukk = lam * grt_strain(i, dist, rot2ZNE, u, upar, res);
+    for(int c = 0; c < GRT_CHANNEL_NUM; ++c) {
+        for(int d = c; d < GRT_CHANNEL_NUM; ++d) {
+            res[d][c][i] *= 2.0 * mu;
+        }
+        res[c][c][i] += lam_ukk;
     }
 }
 
@@ -209,10 +185,10 @@ int static_stress_main(int argc, char **argv){
     // 识别接收布局，并将坐标展平供统一计算
     RCV_NC_INFO rcv_info;
     grt_rcv_nc_info_load(in_ncid, &rcv_info);
-    grt_rcv_nc_info_load_coordinates(in_ncid, &rcv_info);
+    if(!rot2ZNE) {
+        grt_rcv_nc_info_load_coordinates(in_ncid, &rcv_info);
+    }
     size_t npts = rcv_info.npts;
-    real_t *norths_flat = rcv_info.norths;
-    real_t *easts_flat = rcv_info.easts;
     int out_ndims = rcv_info.ndims;
     int out_dimids[2] = {rcv_info.dimids[0], rcv_info.dimids[1]};
 
@@ -290,7 +266,10 @@ int static_stress_main(int argc, char **argv){
         }
     }
 
-    compute_stress(npts, norths_flat, easts_flat, u, upar, res, rot2ZNE, mu, lam);
+    for(size_t i = 0; i < npts; ++i) {
+        real_t dist = rot2ZNE ? 0.0 : hypot(rcv_info.norths[i], rcv_info.easts[i]);
+        compute_stress(i, dist, rot2ZNE, u, upar, res, mu[i], lam[i]);
+    }
 
     // 写入 nc 文件
     for(int c=0; c<GRT_CHANNEL_NUM; ++c){

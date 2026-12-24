@@ -21,6 +21,7 @@
         MS(["pygrt.PyModel1D.modsum()"])
         SS(["pygrt.PyModel1D.syn()"])
         EE(["pygrt.tensor.strain()"])
+        DD(["pygrt.tensor.dilatation()"])
         RR(["pygrt.tensor.rotation()"])
         TT(["pygrt.tensor.stress()"])
 
@@ -34,6 +35,7 @@
         V --> MS --> M
         M --> SS
         SS --> EE
+        SS --> DD
         SS --> RR
         SS --> TT
         TT --> SP(["pygrt.tensor.sproj()"])
@@ -42,7 +44,7 @@
         classDef cmdcls1 fill:#A1E3F9,stroke:#006BFF,stroke-width:2px,color:#333;
         classDef cmdcls2 fill:#f9f2d9,stroke:#e8d174,stroke-width:2px,color:#333;
         class VV,FN,MS cmdcls1 
-        class SS,EE,RR,TT,SP,CO cmdcls2
+        class SS,EE,DD,RR,TT,SP,CO cmdcls2
 
 + CLI (module name)
 
@@ -55,6 +57,7 @@
         MS(["modsum"])
         SS(["syn"])
         EE(["strain"])
+        DD(["dilatation"])
         RR(["rotation"])
         TT(["stress"])
 
@@ -68,6 +71,7 @@
         V --> MS --> M
         M --> SS
         SS --> EE
+        SS --> DD
         SS --> RR
         SS --> TT
         TT --> SP(["sproj"])
@@ -76,7 +80,7 @@
         classDef cmdcls1 fill:#A1E3F9,stroke:#006BFF,stroke-width:2px,color:#333;
         classDef cmdcls2 fill:#f9f2d9,stroke:#e8d174,stroke-width:2px,color:#333;
         class VV,FN,MS cmdcls1 
-        class SS,EE,RR,TT,SP,CO cmdcls2
+        class SS,EE,DD,RR,TT,SP,CO cmdcls2
 
 
 .. toctree::

@@ -48,6 +48,17 @@ typedef struct {
 } RCV_NC_INFO;
 
 /**
+ * 检查 NetCDF 变量的维度是否与接收布局一致
+ *
+ * @param[in] ncid            NetCDF 文件 ID
+ * @param[in] varid           待检查的变量 ID
+ * @param[in] name            变量名称
+ * @param[in] expected_ndims  期望的维度数量
+ * @param[in] expected_dimids 期望的维度 ID 数组
+ */
+void grt_nc_check_var_dimensions(int ncid, int varid, const char *name, int expected_ndims, const int *expected_dimids);
+
+/**
  * 获取已打开 NetCDF 文件的接收布局
  *
  * @param[in]  ncid   已打开的 NetCDF 文件 ID
@@ -78,6 +89,16 @@ void grt_rcv_nc_info_load_coordinates(int ncid, RCV_NC_INFO *info);
  * @param[in,out]  info   接收布局及坐标
  */
 void grt_rcv_nc_info_free(RCV_NC_INFO *info);
+
+/**
+ * 按原接收布局追加或覆盖写入每个接收点的标量结果
+ *
+ * @param[in]  ncid  已打开的可写 NetCDF 文件 ID
+ * @param[in]  info  接收布局
+ * @param[in]  name  变量名
+ * @param[in]  data  按接收点顺序展平的结果
+ */
+void grt_static_nc_write_scalar(int ncid, const RCV_NC_INFO *info, const char *name, const real_t *data);
 
 /**
  * 向处于定义模式的文件写入公共接收布局、介质和静态位移结果
