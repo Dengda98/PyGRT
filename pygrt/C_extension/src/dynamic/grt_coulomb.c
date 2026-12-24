@@ -114,10 +114,7 @@ int coulomb_main(int argc, char **argv)
             GRTRaiseError("Invalid or inconsistent stress time sampling at %s.", dirs[ir]);
         }
 
-        // 逐时刻将摩擦加权的法向应力加到滑动方向的剪应力上
-        for(int n = 0; n < shear->hd.npts; ++n) {
-            shear->data[n] += Ctrl->F.friction * normal->data[n];
-        }
+        grt_coulomb(shear->hd.npts, Ctrl->F.friction, normal->data, shear->data);
 
         // 继承剪应力的接收头段，更新分量名并保存到当前接收目录
         snprintf(shear->hd.kcmpnm, sizeof(shear->hd.kcmpnm), "coulomb");

@@ -4,6 +4,7 @@ set -euo pipefail
 source ../common.sh
 create_test_files
 
+grt dilatation -h
 grt strain -h
 grt stress -h
 grt rotation -h
@@ -15,9 +16,12 @@ grt greenfn -M../milrow -Ds2 -Dr0,1 -N16/0.1 -R1,6,12 -e -OGRN -s
 grt syn -GGRN -Ds2 -Dr0 -R6 -A22 -S1e20 -Osyn_plain
 # 未计算位移导数，不可计算应变
 expect_fail grt strain -Gsyn_plain
+# 未计算位移导数，不可计算体应变
+expect_fail grt dilatation -Gsyn_plain
 
 # ZRT 和 ZNE 单台后处理
 grt syn -GGRN -Ds2 -Dr0 -R6 -A22 -S1e20 -e -Osyn
+grt dilatation -Gsyn
 grt strain -Gsyn
 grt stress -Gsyn
 grt rotation -Gsyn
@@ -29,6 +33,7 @@ grt sproj -Gsyn -M33/44/55
 grt coulomb -Gsyn -F0.4
 
 grt syn -GGRN -Ds2 -Dr0 -R6 -A22 -S1e20 -N -e -Osyn
+grt dilatation -Gsyn
 grt strain -Gsyn
 grt stress -Gsyn
 grt rotation -Gsyn
@@ -37,6 +42,7 @@ grt coulomb -Gsyn -F0
 
 # 多台站文件中的几何和外部几何
 grt syn -GGRN -Ds2 -S1e20 -Qrcv_geometry.txt -e -Osyn_points
+grt dilatation -Gsyn_points
 grt strain -Gsyn_points
 grt stress -Gsyn_points
 grt rotation -Gsyn_points
@@ -46,6 +52,7 @@ grt coulomb -Gsyn_points -F0.4
 
 # 有限接收断层的滑动角覆盖
 grt syn -GGRN -Ds2 -S1e20 -Urcv_faults.inr -e -Osyn_faults
+grt dilatation -Gsyn_faults
 grt stress -Gsyn_faults
 grt sproj -Gsyn_faults
 grt sproj -Gsyn_faults -M55+f

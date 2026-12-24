@@ -1,0 +1,15 @@
+在小变形假设下，体应变（dilatation）表示体积的相对变化量，等于应变张量的迹。
+
+.. math::
+
+    \theta = \frac{\Delta V}{V} = \operatorname{tr}(\boldsymbol{e})
+           = \nabla \cdot \boldsymbol{u}
+           = \frac{\partial u_x}{\partial x}
+           + \frac{\partial u_y}{\partial y}
+           + \frac{\partial u_z}{\partial z}
+
+体应变无量纲，膨胀为正，压缩为负。程序直接使用位移及其空间导数计算，无需先计算应变张量。
+
+对于 ZNE 分量，将 *zZ*、*nN* 和 *eE* 相加。
+对于 ZRT 分量，将 *zZ*、*rR* 和 *tT* 相加后再加上 :math:`u_r/r`，
+其中 :math:`r=0` 时以 *rR* 代替 :math:`u_r/r`。

@@ -192,36 +192,6 @@ static bool geometry_is_defined(real_t dip, real_t rake)
 
 
 /**
- * 检查从 NetCDF 读取的变量维度是否与接收布局一致
- *
- * @param[in] ncid            NetCDF 文件 ID
- * @param[in] varid           待检查的变量 ID
- * @param[in] name            变量名称
- * @param[in] expected_ndims  期望的维度数量
- * @param[in] expected_dimids 期望的维度 ID 数组
- */
-static void check_var_dimensions(
-    int ncid, int varid, const char *name, int expected_ndims,
-    const int *expected_dimids)
-{
-    int ndims;
-    int dimids[NC_MAX_DIMS];
-    NC_CHECK(nc_inq_varndims(ncid, varid, &ndims));
-    if(ndims != expected_ndims){
-        GRTRaiseError(
-            "Variable \"%s\" has %d dimensions, expected %d.",
-            name, ndims, expected_ndims);
-    }
-    NC_CHECK(nc_inq_vardimid(ncid, varid, dimids));
-    for(int i = 0; i < expected_ndims; ++i){
-        if(dimids[i] != expected_dimids[i]){
-            GRTRaiseError("Variable \"%s\" has an unexpected dimension.", name);
-        }
-    }
-}
-
-
-/**
  * 查找可选变量，区分变量不存在与其他 NetCDF 错误
  *
  * @param[in]  ncid  NetCDF 文件 ID
@@ -288,7 +258,7 @@ static void read_stress_components(
         if(!find_optional_var(ncid, name, &varid)){
             GRTRaiseError("Input file does not contain variable \"%s\".", name);
         }
-        check_var_dimensions(ncid, varid, name, ndims, dimids);
+        grt_nc_check_var_dimensions(ncid, varid, name, ndims, dimids);
         NC_CHECK(NC_FUNC_REAL(nc_get_var)(ncid, varid, stress6 + i * npts));
     }
 }
@@ -322,7 +292,7 @@ static real_t *read_point_depths(int ncid, const RCV_NC_INFO *rcv_info)
     if(!find_optional_var(ncid, "depth", &depth_varid)){
         GRTRaiseError("Points input file does not contain variable \"depth\".");
     }
-    check_var_dimensions(ncid, depth_varid, "depth", 1, rcv_info->dimids);
+    grt_nc_check_var_dimensions(ncid, depth_varid, "depth", 1, rcv_info->dimids);
     NC_CHECK(NC_FUNC_REAL(nc_get_var)(ncid, depth_varid, depths));
     return depths;
 }
@@ -412,9 +382,15 @@ static void load_geometry_from_points(
     bool has_any_geometry = has_strike || has_dip || has_rake;
     bool has_all_geometry = has_strike && has_dip && has_rake;
 
-    if(has_strike) check_var_dimensions(ncid, strike_varid, "strike", 1, rcv_info->dimids);
-    if(has_dip) check_var_dimensions(ncid, dip_varid, "dip", 1, rcv_info->dimids);
-    if(has_rake) check_var_dimensions(ncid, rake_varid, "rake", 1, rcv_info->dimids);
+    if(has_strike){
+        grt_nc_check_var_dimensions(ncid, strike_varid, "strike", 1, rcv_info->dimids);
+    }
+    if(has_dip){
+        grt_nc_check_var_dimensions(ncid, dip_varid, "dip", 1, rcv_info->dimids);
+    }
+    if(has_rake){
+        grt_nc_check_var_dimensions(ncid, rake_varid, "rake", 1, rcv_info->dimids);
+    }
 
     if(has_all_geometry){
         // 只有三要素完整时才从输入文件读取逐点形态
@@ -488,9 +464,9 @@ static void load_geometry_from_faults(
     }
 
     // 有限接收断层按 nfault 保存形态，再通过 offset 映射到 point
-    check_var_dimensions(ncid, strike_varid, "strike", 1, &nfault_dimid);
-    check_var_dimensions(ncid, dip_varid, "dip", 1, &nfault_dimid);
-    check_var_dimensions(ncid, offset_varid, "offset", 1, &nfault_dimid);
+    grt_nc_check_var_dimensions(ncid, strike_varid, "strike", 1, &nfault_dimid);
+    grt_nc_check_var_dimensions(ncid, dip_varid, "dip", 1, &nfault_dimid);
+    grt_nc_check_var_dimensions(ncid, offset_varid, "offset", 1, &nfault_dimid);
 
     real_t *fault_strikes = GRT_SAFE_CALLOC(nfault, sizeof(real_t));
     real_t *fault_dips = GRT_SAFE_CALLOC(nfault, sizeof(real_t));
@@ -502,7 +478,7 @@ static void load_geometry_from_faults(
 
     bool has_rake = find_optional_var(ncid, "rake", &rake_varid);
     if(has_rake){
-        check_var_dimensions(ncid, rake_varid, "rake", 1, &nfault_dimid);
+        grt_nc_check_var_dimensions(ncid, rake_varid, "rake", 1, &nfault_dimid);
         NC_CHECK(NC_FUNC_REAL(nc_get_var)(ncid, rake_varid, fault_rakes));
     }
 
@@ -643,7 +619,7 @@ static bool find_and_check_output_var(
     int ncid, const char *name, int ndims, const int *dimids, int *varid)
 {
     if(!find_optional_var(ncid, name, varid)) return false;
-    check_var_dimensions(ncid, *varid, name, ndims, dimids);
+    grt_nc_check_var_dimensions(ncid, *varid, name, ndims, dimids);
     return true;
 }
 

@@ -23,6 +23,9 @@ grt static syn -S1e24 -M33/50/120 -e -N -Gstgrn.nc -X$x1/$x2/$dx -Y$y1/$y2/$dy -
 # 计算应变
 grt static strain -Gstsyn_dc_zne.nc
 
+# 计算体应变
+grt static dilatation -Gstsyn_dc_zne.nc
+
 # 计算旋转
 grt static rotation -Gstsyn_dc_zne.nc
 

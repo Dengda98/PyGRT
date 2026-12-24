@@ -95,42 +95,6 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     }
 }
 
-/**
- * 由静态位移偏导合成旋转张量
- *
- * @param[in]   npts       接收点数量
- * @param[in]   norths     接收点 North 坐标 (km)
- * @param[in]   easts      接收点 East 坐标 (km)
- * @param[in]   u          位移数组
- * @param[in]   upar       位移偏导数组
- * @param[out]  res        旋转张量数组
- * @param[in]   rot2ZNE    是否使用 ZNE 分量
- */
-static void compute_rotation(
-    size_t npts, const real_t *norths, const real_t *easts,
-    real_t *const u[GRT_CHANNEL_NUM],
-    real_t *const upar[GRT_CHANNEL_NUM][GRT_CHANNEL_NUM],
-    real_t *const res[GRT_CHANNEL_NUM][GRT_CHANNEL_NUM], bool rot2ZNE)
-{
-    const char *chs = rot2ZNE ? GRT_ZNE_CODES : GRT_ZRT_CODES;
-
-    for(size_t ir=0; ir<npts; ++ir){
-        real_t dist = hypot(norths[ir], easts[ir]);
-        // 联络项 u_θ/r（1e-5: km→cm）：r≠0 用 u_θ/r；r=0 改用 ∂_r u_θ
-        real_t ut_over_r = GRT_IS_ZERO(dist) ? upar[1][2][ir] : (u[2][ir] / dist * 1e-5);
-
-        for(int c=0; c<GRT_CHANNEL_NUM; ++c){
-            for(int c2=c+1; c2<GRT_CHANNEL_NUM; ++c2){
-                real_t val = 0.5 * (upar[c2][c][ir] - upar[c][c2][ir]);
-                if(chs[c]=='R' && chs[c2]=='T'){
-                    val -= 0.5 * ut_over_r;
-                }
-                res[c2][c][ir] = val;
-            }
-        }
-    }
-}
-
 
 /** 子模块主函数 */
 int static_rotation_main(int argc, char **argv){
@@ -171,10 +135,10 @@ int static_rotation_main(int argc, char **argv){
     // 识别接收布局，并将坐标展平供统一计算
     RCV_NC_INFO rcv_info;
     grt_rcv_nc_info_load(in_ncid, &rcv_info);
-    grt_rcv_nc_info_load_coordinates(in_ncid, &rcv_info);
+    if(!rot2ZNE) {
+        grt_rcv_nc_info_load_coordinates(in_ncid, &rcv_info);
+    }
     size_t npts = rcv_info.npts;
-    real_t *norths_flat = rcv_info.norths;
-    real_t *easts_flat = rcv_info.easts;
     int out_ndims = rcv_info.ndims;
     int out_dimids[2] = {rcv_info.dimids[0], rcv_info.dimids[1]};
 
@@ -222,7 +186,10 @@ int static_rotation_main(int argc, char **argv){
         }
     }
 
-    compute_rotation(npts, norths_flat, easts_flat, u, upar, res, rot2ZNE);
+    for(size_t i = 0; i < npts; ++i) {
+        real_t dist = rot2ZNE ? 0.0 : hypot(rcv_info.norths[i], rcv_info.easts[i]);
+        grt_rotation(i, dist, rot2ZNE, u, upar, res);
+    }
 
     // 写入 nc 文件
     for(int c=0; c<GRT_CHANNEL_NUM; ++c){

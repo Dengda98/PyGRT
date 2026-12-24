@@ -15,6 +15,7 @@
         GG(["pygrt.PyModel1D.greenfn()"])
         SS(["pygrt.PyModel1D.syn()"])
         EE(["pygrt.tensor.strain()"])
+        DD(["pygrt.tensor.dilatation()"])
         RR(["pygrt.tensor.rotation()"])
         TT(["pygrt.tensor.stress()"])
         SP(["pygrt.tensor.sproj()"])
@@ -25,6 +26,7 @@
         S["Compute displacements with focal mechanism
         (and its Spatial Derivatives)"]
         E["Compute Strain Tensor"]
+        D["Compute Dilatation"]
         R["Compute Rotation Tensor"]
         T["Compute Stress Tensor"]
         P["Project Stress Tensor"]
@@ -33,13 +35,14 @@
         GG --> G
         G --> SS --> S
         S --> EE --> E
+        S --> DD --> D
         S --> RR --> R
         S --> TT --> T
         T --> SP --> P
         P --> CO --> C
         
         classDef cmdcls fill:#f9f2d9,stroke:#e8d174,stroke-width:2px,color:#333;
-        class GG,SS,EE,RR,TT,SP,CO cmdcls
+        class GG,SS,EE,DD,RR,TT,SP,CO cmdcls
 
 + CLI (module name)
 
@@ -50,6 +53,7 @@
         GG(["greenfn"])
         SS(["syn"])
         EE(["strain"])
+        DD(["dilatation"])
         RR(["rotation"])
         TT(["stress"])
         SP(["sproj"])
@@ -60,6 +64,7 @@
         S["Compute displacements with focal mechanism
         (and its Spatial Derivatives)"]
         E["Compute Strain Tensor"]
+        D["Compute Dilatation"]
         R["Compute Rotation Tensor"]
         T["Compute Stress Tensor"]
         P["Project Stress Tensor"]
@@ -68,13 +73,14 @@
         GG --> G
         G --> SS --> S
         S --> EE --> E
+        S --> DD --> D
         S --> RR --> R
         S --> TT --> T
         T --> SP --> P
         P --> CO --> C
         
         classDef cmdcls fill:#f9f2d9,stroke:#e8d174,stroke-width:2px,color:#333;
-        class GG,SS,EE,RR,TT,SP,CO cmdcls
+        class GG,SS,EE,DD,RR,TT,SP,CO cmdcls
 
 .. toctree::
    :hidden:

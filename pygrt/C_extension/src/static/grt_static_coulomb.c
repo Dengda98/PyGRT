@@ -106,36 +106,6 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
 
 
 /**
- * 检查 NetCDF 变量的维度是否与接收布局一致
- *
- * @param[in] ncid            NetCDF 文件 ID
- * @param[in] varid           待检查的变量 ID
- * @param[in] name            变量名称
- * @param[in] expected_ndims  期望的维度数量
- * @param[in] expected_dimids 期望的维度 ID 数组
- */
-static void check_var_dimensions(
-    int ncid, int varid, const char *name, int expected_ndims,
-    const int *expected_dimids)
-{
-    int ndims;
-    int dimids[NC_MAX_DIMS];
-    NC_CHECK(nc_inq_varndims(ncid, varid, &ndims));
-    if(ndims != expected_ndims){
-        GRTRaiseError(
-            "Variable \"%s\" has %d dimensions, expected %d.",
-            name, ndims, expected_ndims);
-    }
-    NC_CHECK(nc_inq_vardimid(ncid, varid, dimids));
-    for(int i = 0; i < expected_ndims; ++i){
-        if(dimids[i] != expected_dimids[i]){
-            GRTRaiseError("Variable \"%s\" has an unexpected dimension.", name);
-        }
-    }
-}
-
-
-/**
  * 获取必须存在的投影应力变量
  *
  * @param[in] ncid       NetCDF 文件 ID
@@ -155,37 +125,8 @@ static int get_projection_var(
             name);
     }
     NC_CHECK(status);
-    check_var_dimensions(ncid, varid, name, ndims, dimids);
+    grt_nc_check_var_dimensions(ncid, varid, name, ndims, dimids);
     return varid;
-}
-
-
-/**
- * 将 Coulomb 应力变化追加或覆盖写入原始 NetCDF 文件
- *
- * @param[in] ncid       输入 NetCDF 文件 ID
- * @param[in] ndims      输出变量维度数量
- * @param[in] dimids     输出变量维度 ID 数组
- * @param[in] coulomb    Coulomb 应力变化
- */
-static void write_coulomb_variable(
-    int ncid, int ndims, const int *dimids, const real_t *coulomb)
-{
-    int varid;
-    int status = nc_inq_varid(ncid, "coulomb", &varid);
-    bool has_coulomb = status == NC_NOERR;
-    if((status != NC_NOERR) && (status != NC_ENOTVAR)) NC_CHECK(status);
-    if(has_coulomb){
-        check_var_dimensions(ncid, varid, "coulomb", ndims, dimids);
-        GRTRaiseWarning("Variable \"coulomb\" already exists and will be overwritten.");
-    } else {
-        // 只定义缺失的结果变量，保留输入文件已有数据
-        NC_CHECK(nc_redef(ncid));
-        NC_CHECK(nc_def_var(ncid, "coulomb", NC_REAL, ndims, dimids, &varid));
-        NC_CHECK(nc_enddef(ncid));
-    }
-
-    NC_CHECK(NC_FUNC_REAL(nc_put_var)(ncid, varid, coulomb));
 }
 
 
@@ -216,22 +157,18 @@ int static_coulomb_main(int argc, char **argv)
     int tau_s_varid = get_projection_var(ncid, "tau_s", ndims, rcv_info.dimids);
     real_t *sigma_n = GRT_SAFE_CALLOC(npts, sizeof(real_t));
     real_t *tau_s = GRT_SAFE_CALLOC(npts, sizeof(real_t));
-    real_t *coulomb = GRT_SAFE_CALLOC(npts, sizeof(real_t));
 
     // 读取两个投影应力分量，并按点应用 Coulomb 应力公式
     NC_CHECK(NC_FUNC_REAL(nc_get_var)(ncid, sigma_n_varid, sigma_n));
     NC_CHECK(NC_FUNC_REAL(nc_get_var)(ncid, tau_s_varid, tau_s));
-    for(size_t i = 0; i < npts; ++i){
-        coulomb[i] = tau_s[i] + Ctrl->F.friction * sigma_n[i];
-    }
+    grt_coulomb(npts, Ctrl->F.friction, sigma_n, tau_s);
 
-    write_coulomb_variable(ncid, ndims, rcv_info.dimids, coulomb);
+    grt_static_nc_write_scalar(ncid, &rcv_info, "coulomb", tau_s);
     NC_CHECK(nc_close(ncid));
 
     grt_rcv_nc_info_free(&rcv_info);
     GRT_SAFE_FREE_PTR(sigma_n);
     GRT_SAFE_FREE_PTR(tau_s);
-    GRT_SAFE_FREE_PTR(coulomb);
     free_Ctrl(Ctrl);
     return EXIT_SUCCESS;
 }

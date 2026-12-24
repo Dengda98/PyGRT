@@ -1,7 +1,7 @@
 :author: 朱邓达
 :date: 2025-04-17
 
-计算动态应变、旋转、应力张量
+计算动态位移梯度及其衍生量
 =======================================
 
 .. admonition:: 本页文档示例下载
@@ -10,12 +10,19 @@
     :download:`strain_stress.tar.gz <strain_stress.tar.gz>` |
     解压后进入示例目录，运行 ``bash run.sh`` 即可复现本页示例。
 
-计算这些张量需要计算位移的空间导数 :math:`\partial z,\partial r,\partial \theta` [#partial]_ 。 从前文关于格林函数的计算 （ :doc:`/Tutorial/dynamic/gfunc/gfunc` ） 和位移合成的公式 （ :doc:`/Tutorial/dynamic/syn/syn` ） 出发，位移空间导数分两个步骤计算，再根据几何方程和本构方程合成应变、旋转和应力张量。
+位移梯度描述位移随空间位置的变化。由位移梯度可以计算应变张量、体应变和旋转张量，
+再结合介质的本构关系，就能求得应力张量。
 
-.. [#partial] :math:`\partial z,\partial r,\partial \theta` 为 :math:`\dfrac{\partial}{\partial z},\dfrac{\partial}{\partial r},\dfrac{\partial}{\partial \theta}` 的简写。
+要计算位移梯度，需在 :doc:`/Tutorial/dynamic/gfunc/gfunc` 和 :doc:`/Tutorial/dynamic/syn/syn`
+两个阶段都开启空间导数计算。命令行添加 **-e**，Python 中设置 **calc_upar=True**。
 
-计算格林函数阶段，求出 :math:`\partial z,\partial r`
------------------------------------------------------------------------------------------------
+计算格林函数及其空间导数
+-----------------------------
+
+先计算格林函数沿竖直方向和径向的偏导数 :math:`\partial z,\partial r` [#partial]_ 。
+
+.. [#partial] :math:`\partial z,\partial r,\partial \theta` 为
+    :math:`\dfrac{\partial}{\partial z},\dfrac{\partial}{\partial r},\dfrac{\partial}{\partial \theta}` 的简写。
 
 假设在 :file:`milrow` 模型中，震源深度2km，接收点位于地表，震中距为30km，计算格林函数及其空间导数，要求采样点数1500个点，采样间隔0.02s。
 
@@ -50,8 +57,10 @@
     + 矩张量源： :math:`10^{-25} \, /\text{dyne} \cdot \text{cm}`  
 
 
-合成位移阶段，求出 :math:`\partial \theta / r` 并合成位移空间导数
------------------------------------------------------------------------------
+合成位移及其空间导数
+-----------------------------
+
+合成位移时，程序还会计算切向导数 :math:`\partial \theta / r`，从而得到三个方向的位移空间导数。
 
 假设震源为剪切源，断层走向33°，倾角50°，滑动角120°，标量矩 1e24 dyne·cm，方位角30°。
 本节使用阶跃源，并卷积上升 0.5 s、下降 1.5 s 的非对称余弦波。
@@ -112,9 +121,11 @@
     合成的位移空间导数单位为1。
 
 
-合成应变、旋转、应力张量
+计算位移梯度的衍生量
 -----------------------------
-应变和应力均为二阶对称张量，故将输出6个独立分量；而旋转张量为二阶反对称张量，将输出3个独立分量。
+
+应变张量和应力张量均为对称张量，各输出 6 个独立分量。旋转张量为反对称张量，输出 3 个独立分量。
+体应变是标量。
 
 程序选择张量输出结果的坐标系的依据是——根据文件名/通道名判断是否存在 :math:`\dfrac{\partial u_x}{\partial x}`，如果有则使用ZNE坐标系，否则使用ZRT坐标系。 **所以建议保存结果的文件夹中只使用同种坐标系**，就像上面分为 :rst:dir:`syn_dc/` 和 :rst:dir:`syn_dc_zne/` 两个文件夹保存。
 
@@ -150,6 +161,33 @@
         应变、旋转和应力通过文件名前缀区分。用 :file:`strain_*.sac` 可只读取应变分量。
 
 .. figure:: strain.svg
+    :align: center
+
+
+体应变
+~~~~~~~~~~~~~~~~~~~~~
+
+体应变为应变张量的迹 :math:`e_{ZZ} + e_{NN} + e_{EE}`，与坐标系的选择无关。
+:doc:`/Module/dilatation` 模块可直接从合成目录中的位移及其空间导数计算这一标量，
+无需先运行 :doc:`/Module/strain` 模块。结果保存在 :file:`syn_dc_zne/dilatation.sac`。
+
+.. tabs::
+
+    .. group-tab:: CLI
+
+        .. literalinclude:: run.sh
+            :language: bash
+            :start-after: BEGIN DILATATION
+            :end-before: END DILATATION
+
+    .. group-tab:: Python
+
+        .. literalinclude:: run.py
+            :language: python
+            :start-after: BEGIN DILATATION
+            :end-before: END DILATATION
+
+.. figure:: dilatation.svg
     :align: center
 
 

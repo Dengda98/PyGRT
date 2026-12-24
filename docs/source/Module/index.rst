@@ -29,17 +29,19 @@
                 GG(["greenfn"])
                 SS(["syn"])
                 EE(["strain"])
+                DD(["dilatation"])
                 RR(["rotation"])
                 TT(["stress"])
 
                 GG --> SS
                 SS --> EE
+                SS --> DD
                 SS --> RR
                 SS --> TT
                 TT --> SP(["sproj"]) --> CO(["coulomb"])
                 
                 classDef cmdcls fill:#f9f2d9,stroke:#e8d174,stroke-width:2px,color:#333;
-                class GG,SS,EE,RR,TT,SP,CO cmdcls
+                class GG,SS,EE,DD,RR,TT,SP,CO cmdcls
 
     .. grid-item::
         :columns: 2
@@ -49,6 +51,7 @@
         - :doc:`greenfn`
         - :doc:`syn`
         - :doc:`strain`
+        - :doc:`dilatation`
         - :doc:`stress`
         - :doc:`sproj`
         - :doc:`coulomb`
@@ -78,6 +81,7 @@
                 MS(["modsum"])
                 SS(["syn"])
                 EE(["strain"])
+                DD(["dilatation"])
                 RR(["rotation"])
                 TT(["stress"])
 
@@ -85,6 +89,7 @@
                 VV --> MS
                 MS --> SS
                 SS --> EE
+                SS --> DD
                 SS --> RR
                 SS --> TT
                 TT --> SP(["sproj"]) --> CO(["coulomb"])
@@ -92,7 +97,7 @@
                 classDef cmdcls1 fill:#A1E3F9,stroke:#006BFF,stroke-width:2px,color:#333;
                 classDef cmdcls2 fill:#f9f2d9,stroke:#e8d174,stroke-width:2px,color:#333;
                 class VV,FN,MS cmdcls1 
-                class SS,EE,RR,TT,SP,CO cmdcls2
+                class SS,EE,DD,RR,TT,SP,CO cmdcls2
 
     .. grid-item::
         :columns: 2
@@ -124,6 +129,7 @@
                 GG(["static_greenfn"])
                 SS(["static_syn"])
                 EE(["static_strain"])
+                DD(["static_dilatation"])
                 RR(["static_rotation"])
                 TT(["static_stress"])
                 SP(["static_sproj"])
@@ -131,13 +137,14 @@
 
                 GG --> SS
                 SS --> EE
+                SS --> DD
                 SS --> RR
                 SS --> TT
                 TT --> SP
                 SP --> CO
                 
                 classDef cmdcls fill:#FBE8CE,stroke:#BFA28C,stroke-width:2px,color:#333;
-                class GG,SS,EE,RR,TT,SP,CO cmdcls
+                class GG,SS,EE,DD,RR,TT,SP,CO cmdcls
 
     .. grid-item::
         :columns: 2
@@ -147,6 +154,7 @@
         - :doc:`static_greenfn`
         - :doc:`static_syn`
         - :doc:`static_strain`
+        - :doc:`static_dilatation`
         - :doc:`static_stress`
         - :doc:`static_rotation`
         - :doc:`static_sproj`
@@ -182,6 +190,7 @@
     greenfn
     syn
     strain
+    dilatation
     stress
     rotation
     sproj
@@ -194,6 +203,7 @@
     static_greenfn
     static_syn
     static_strain
+    static_dilatation
     static_stress
     static_rotation
     static_sproj

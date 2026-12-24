@@ -1,5 +1,6 @@
 /**
  * @file   bessel_coef.c
+ * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2026-12-22
  *
  * 离散波数积分、Filon 积分和半解析校正使用的 Bessel 系数

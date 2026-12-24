@@ -205,6 +205,30 @@ def static_strain(path: PathLike) -> None:
     _run_static_tensor_module(path, "static_strain")
 
 
+def dilatation(path: PathLike) -> None:
+    """
+    Compute dynamic dilatation, the divergence of the displacement field.
+
+    The synthesis must have been computed with ``calc_upar=True``. The result
+    is written to ``dilatation.sac`` in each receiver directory.
+
+    :param    path:               Single receiver directory or multi-receiver root.
+    """
+    _run_dynamic_file_module(path, "dilatation")
+
+
+def static_dilatation(path: PathLike) -> None:
+    """
+    Compute static dilatation, the divergence of the displacement field.
+
+    The synthesis must have been computed with ``calc_upar=True``. The result
+    is written back to the same NetCDF file as ``dilatation``.
+
+    :param    path:               Static synthesis NetCDF file.
+    """
+    _run_static_tensor_module(path, "static_dilatation")
+
+
 def rotation(path: PathLike) -> None:
     """
     Compute a dynamic rotation tensor in place from synthetic spatial derivatives.

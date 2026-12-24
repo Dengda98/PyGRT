@@ -302,6 +302,22 @@ static void read_coordinate(int ncid, const char *name, int dimid, real_t *value
     NC_CHECK(NC_FUNC_REAL(nc_get_var)(ncid, varid, values));
 }
 
+void grt_nc_check_var_dimensions(int ncid, int varid, const char *name, int expected_ndims, const int *expected_dimids)
+{
+    int ndims;
+    int dimids[NC_MAX_DIMS];
+    NC_CHECK(nc_inq_varndims(ncid, varid, &ndims));
+    if(ndims != expected_ndims) {
+        GRTRaiseError("Variable \"%s\" has %d dimensions, expected %d.", name, ndims, expected_ndims);
+    }
+    NC_CHECK(nc_inq_vardimid(ncid, varid, dimids));
+    for(int i = 0; i < expected_ndims; ++i) {
+        if(dimids[i] != expected_dimids[i]) {
+            GRTRaiseError("Variable \"%s\" has an unexpected dimension.", name);
+        }
+    }
+}
+
 void grt_rcv_nc_info_load(int ncid, RCV_NC_INFO *info)
 {
     if(info == NULL) {
@@ -386,4 +402,21 @@ void grt_rcv_nc_info_free(RCV_NC_INFO *info)
     GRT_SAFE_FREE_PTR(info->norths);
     GRT_SAFE_FREE_PTR(info->easts);
     memset(info, 0, sizeof(*info));
+}
+
+void grt_static_nc_write_scalar(int ncid, const RCV_NC_INFO *info, const char *name, const real_t *data)
+{
+    // 只定义缺失的变量，覆盖已有结果前检查接收布局
+    int varid;
+    int status = nc_inq_varid(ncid, name, &varid);
+    if(status == NC_ENOTVAR) {
+        NC_CHECK(nc_redef(ncid));
+        NC_CHECK(nc_def_var(ncid, name, NC_REAL, info->ndims, info->dimids, &varid));
+        NC_CHECK(nc_enddef(ncid));
+    } else {
+        NC_CHECK(status);
+        grt_nc_check_var_dimensions(ncid, varid, name, info->ndims, info->dimids);
+        GRTRaiseWarning("Variable \"%s\" already exists and will be overwritten.", name);
+    }
+    NC_CHECK(NC_FUNC_REAL(nc_put_var)(ncid, varid, data));
 }
