@@ -84,8 +84,8 @@ static void field_coefficients(const MODEL1D_STATE *mstat, size_t iy, WAVE_DIR s
     cplx_t B[2][2], L[2][2], v[2], dz[2];
     grt_get_layer_depth_derivative_PSV(mstat, iy, s, L);
     grt_get_layer_delay_coef_PSV(mstat, iy, s, B);
-    grt_cmat2x1_mul(B, u, v);
-    grt_cmat2x1_mul(L, u, dz);
+    grt_cmat_vec_mul(2, B, u, v);
+    grt_cmat_vec_mul(2, L, u, dz);
     for(int i = 0; i < 2; ++i){
         C[i][0]   = u[i];     C[i][1]   = v[i];
         C[i+2][0] = dz[i];    C[i+2][1] = -s*lay->a*v[i];
@@ -381,10 +381,10 @@ void grt_energy_integrals_Rayl(
             dz = -1.0;
         } else {
             grt_get_layer_delay_PSV(mstat, ziref, h, NULL, E);
-            grt_cmat2x1_mul(E, wave_below[ziref]+2, down);
+            grt_cmat_vec_mul(2, E, wave_below[ziref]+2, down);
             if(ziref + 1 < nlay){
                 grt_get_layer_delay_PSV(mstat, ziref, fmax(0.0, thk-h-dz), E, NULL);
-                grt_cmat2x1_mul(E, wave_above[ziref+1], up);
+                grt_cmat_vec_mul(2, E, wave_above[ziref+1], up);
             }
         }
         cplx_t sub_egyint[6];

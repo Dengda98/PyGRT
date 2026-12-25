@@ -359,21 +359,21 @@ static void compute_surface_REV(MODEL1D_STATE *mstat, cplx_t R_EV[2][2])
     cplx_t D11[2][2], D12[2][2], R_EV_surface[2][2];
     grt_get_layer_receiver_PSV(mstat, 0, WAVE_UP, false, D11);
     grt_get_layer_receiver_PSV(mstat, 0, WAVE_DOWN, false, D12);
-    grt_cmat2x2_mul(D12, mstat->M_top.RU, R_EV_surface);
-    grt_cmat2x2_add(D11, R_EV_surface, R_EV_surface);
+    grt_cmat_mul(2, D12, mstat->M_top.RU, R_EV_surface);
+    grt_cmat_add(2, D11, R_EV_surface, R_EV_surface);
 
     // 求解底部反射波和顶界面反射波之间的多次反射反馈
     cplx_t feedback[2][2], inv_feedback[2][2], upgoing[2][2];
-    grt_cmat2x2_mul(M_RL.RD, mstat->M_top.RU, feedback);
-    grt_cmat2x2_one_sub(feedback);
-    grt_cmat2x2_inv(feedback, inv_feedback);
-    grt_cmat2x2_mul(inv_feedback, M_RL.TU, upgoing);
-    grt_cmat2x2_mul(R_EV_surface, upgoing, R_EV);
+    grt_cmat_mul(2, M_RL.RD, mstat->M_top.RU, feedback);
+    grt_cmat_one_sub(2, feedback);
+    grt_cmat_inv(2, feedback, inv_feedback);
+    grt_cmat_mul(2, inv_feedback, M_RL.TU, upgoing);
+    grt_cmat_mul(2, R_EV_surface, upgoing, R_EV);
 
     // 将底层上行振幅换算到单位 P 和 SV 波势入射
     cplx_t incident[2][2];
     grt_get_layer_incident_PSV(mstat, mstat->mod1d->n-1, incident);
-    grt_cmat2x2_mul(R_EV, incident, R_EV);
+    grt_cmat_mul(2, R_EV, incident, R_EV);
 }
 
 

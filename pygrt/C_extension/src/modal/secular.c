@@ -53,22 +53,22 @@ static void grt_GRT_matrix_Rayl(MODEL1D_STATE *mstat, size_t iref, bool match_to
     // 顶面直接匹配时不构造可能有极点的自由面反射矩阵
     if(!match_top){
         grt_topbound_RU_PSV(mstat);
-        grt_cmat2x2_assign(mstat->M_top.RU, upper->RU);
+        grt_cmat_assign(2, mstat->M_top.RU, upper->RU);
     }
     for(size_t i = 0; i < iref; ++i){
         RT_MATRIX *layer = path->layers ? &path->layers[i] : NULL;
         cplx_t U[2][2], D[2][2];
         grt_get_layer_delay_PSV(mstat, i, model->Thk[i], U, D);
         if(layer){
-            grt_cmat2x2_assign(upper->RU, layer->RU);
-            grt_cmat2x2_assign(U, layer->TU);
-            grt_cmat2x2_assign(D, layer->TD);
+            grt_cmat_assign(2, upper->RU, layer->RU);
+            grt_cmat_assign(2, U, layer->TU);
+            grt_cmat_assign(2, D, layer->TD);
         }
 
         bool halfspace = i == 0 && model->topbound == GRT_BOUND_HALFSPACE;
         if(!halfspace){
-            grt_cmat2x2_mul(D, upper->RU, upper->RU);
-            grt_cmat2x2_mul(upper->RU, U, upper->RU);
+            grt_cmat_mul(2, D, upper->RU, upper->RU);
+            grt_cmat_mul(2, upper->RU, U, upper->RU);
         }
         if(i + 1 == iref && path->mixed){
             break;
@@ -77,13 +77,13 @@ static void grt_GRT_matrix_Rayl(MODEL1D_STATE *mstat, size_t iref, bool match_to
         grt_RT_matrix_PSV(mstat, i + 1, &local);
         if(halfspace){
             // 上半空间无返回波，X = TU
-            grt_cmat2x2_assign(local.RU, upper->RU);
-            grt_cmat2x2_assign(local.TU, upper->invT);
+            grt_cmat_assign(2, local.RU, upper->RU);
+            grt_cmat_assign(2, local.TU, upper->invT);
         } else {
             grt_recursion_RU_PSV(upper, &local, upper);
         }
         if(layer){
-            grt_cmat2x2_assign(upper->invT, layer->invT);
+            grt_cmat_assign(2, upper->invT, layer->invT);
         }
     }
 
@@ -96,7 +96,7 @@ static void grt_GRT_matrix_Rayl(MODEL1D_STATE *mstat, size_t iref, bool match_to
             if(model->botbound == GRT_BOUND_HALFSPACE){
                 // 下半空间无返回波，Y = TD
                 grt_RT_matrix_PSV(mstat, i + 1, lower);
-                grt_cmat2x2_assign(lower->TD, lower->invT);
+                grt_cmat_assign(2, lower->TD, lower->invT);
             } else {
                 grt_get_layer_reflection_PSV(mstat, i, WAVE_DOWN, model->botbound, lower->RD);
             }
@@ -110,13 +110,13 @@ static void grt_GRT_matrix_Rayl(MODEL1D_STATE *mstat, size_t iref, bool match_to
         grt_get_layer_delay_PSV(mstat, i, model->Thk[i], U, D);
         if(path->layers){
             RT_MATRIX *layer = &path->layers[i];
-            grt_cmat2x2_assign(lower->RD, layer->RD);
-            grt_cmat2x2_assign(lower->invT, layer->invT);
-            grt_cmat2x2_assign(U, layer->TU);
-            grt_cmat2x2_assign(D, layer->TD);
+            grt_cmat_assign(2, lower->RD, layer->RD);
+            grt_cmat_assign(2, lower->invT, layer->invT);
+            grt_cmat_assign(2, U, layer->TU);
+            grt_cmat_assign(2, D, layer->TD);
         }
-        grt_cmat2x2_mul(U, lower->RD, lower->RD);
-        grt_cmat2x2_mul(lower->RD, D, lower->RD);
+        grt_cmat_mul(2, U, lower->RD, lower->RD);
+        grt_cmat_mul(2, lower->RD, D, lower->RD);
     }
 }
 
@@ -305,7 +305,7 @@ static void grt_secular_state_Rayl(MODEL1D_STATE *mstat, real_t cphase, size_t i
         boundary_columns(mstat, 0, rigid, match, lower);
         if(bottom_halfspace){
             grt_get_layer_impedance_PSV(mstat, 1, WAVE_DOWN, lower);
-            grt_cmat2x2_sub(match, lower, match);
+            grt_cmat_sub(2, match, lower, match);
         }
         real_t scale = rigid ? 1.0 : cabs(mstat->layers[0].mu)*k;
         *psec = (match[0][0]*match[1][1] - match[0][1]*match[1][0])/(scale*scale);
@@ -340,37 +340,37 @@ static void grt_secular_state_Rayl(MODEL1D_STATE *mstat, real_t cphase, size_t i
             // 在有限层底面匹配，避免使用底界反射矩阵的极点
             cplx_t upper[2][2], lower[2][2], delayed[2][2], U[2][2], D[2][2];
             grt_get_layer_delay_PSV(mstat, iref, Thk[iref], U, D);
-            grt_cmat2x2_mul(D, mstat->M_FA.RU, delayed);
-            grt_cmat2x2_mul(delayed, U, delayed);
+            grt_cmat_mul(2, D, mstat->M_FA.RU, delayed);
+            grt_cmat_mul(2, delayed, U, delayed);
             bool rigid = mod1d->botbound == GRT_BOUND_RIGID;
             boundary_columns(mstat, iref, rigid, upper, lower);
-            grt_cmat2x2_mul(lower, delayed, Det);
-            grt_cmat2x2_add(upper, Det, Det);
+            grt_cmat_mul(2, lower, delayed, Det);
+            grt_cmat_add(2, upper, Det, Det);
             if(!rigid){
                 scale = cabs(mstat->layers[iref].mu)*k;
             }
             if(wave && other){
                 null_vector(Det, other);
-                grt_cmat2x1_mul(delayed, other, other + 2);
-                grt_cmat2x1_mul(U, other, wave);
-                grt_cmat2x1_mul(mstat->M_FA.RU, wave, wave + 2);
+                grt_cmat_vec_mul(2, delayed, other, other + 2);
+                grt_cmat_vec_mul(2, U, other, wave);
+                grt_cmat_vec_mul(2, mstat->M_FA.RU, wave, wave + 2);
             }
         } else {
             if(match_top){
                 cplx_t upper[2][2], lower[2][2];
                 boundary_columns(mstat, 0, !top_free, upper, lower);
-                grt_cmat2x2_mul(upper, mstat->M_BL.RD, Det);
-                grt_cmat2x2_add(lower, Det, Det);
+                grt_cmat_mul(2, upper, mstat->M_BL.RD, Det);
+                grt_cmat_add(2, lower, Det, Det);
                 if(top_free){
                     scale = cabs(mstat->layers[0].mu)*k;
                 }
             } else {
-                grt_cmat2x2_mul(mstat->M_FA.RU, mstat->M_BL.RD, Det);
-                grt_cmat2x2_one_sub(Det);
+                grt_cmat_mul(2, mstat->M_FA.RU, mstat->M_BL.RD, Det);
+                grt_cmat_one_sub(2, Det);
             }
             if(wave){
                 null_vector(Det, wave + 2);
-                grt_cmat2x1_mul(mstat->M_BL.RD, wave + 2, wave);
+                grt_cmat_vec_mul(2, mstat->M_BL.RD, wave + 2, wave);
             }
         }
         *psec = (Det[0][0]*Det[1][1] - Det[0][1]*Det[1][0])/(scale*scale);
@@ -405,23 +405,15 @@ static void grt_secular_state_Rayl(MODEL1D_STATE *mstat, real_t cphase, size_t i
             }
         }
         if(cphase < cref){
-            grt_cmatmxn_mul(3, 3, 3, Qin, R3, R3);
-            grt_cmatmxn_sub(3, 3, R3, Qout, R3);
+            grt_cmat_mul(3, Qin, R3, R3);
+            grt_cmat_sub(3, R3, Qout, R3);
             // 公式推导可证明，由于 Qin 和 Qout 在 [2][0] 恒为 0 
             // 再结合原始的分块矩阵 R3 的特点，此时计算结果也在 [2][0] 位置恒为 0
         } else {
             cplx_t RT[3][3] = {0};
             grt_RT_mat3x3_ls_PSV(mstat, iref, RT);
-            grt_cmatmxn_mul(3, 3, 3, RT, R3, R3);
-            for(int i = 0; i < 3; ++i){
-                for(int j = 0; j < 3; ++j){
-                    if(i == j){
-                        R3[i][j] = 1.0 - R3[i][j];
-                    } else {
-                        R3[i][j] = - R3[i][j];
-                    }
-                }
-            }
+            grt_cmat_mul(3, RT, R3, R3);
+            grt_cmat_one_sub(3, R3);
         }
 
         // 3x3 矩阵行列式
@@ -460,7 +452,7 @@ static void grt_secular_state_Rayl(MODEL1D_STATE *mstat, real_t cphase, size_t i
             if(isLiquid[iref-1]){
                 wave[2] = tmp[1];
                 wave[3] = tmp[2];
-                grt_cmat2x1_mul(mstat->M_BL.RD, wave + 2, wave);
+                grt_cmat_vec_mul(2, mstat->M_BL.RD, wave + 2, wave);
                 other[0] = tmp[0];
                 other[1] = 0.0;
                 other[2] = RU_FA_delay[0][0] * tmp[0];
@@ -472,7 +464,7 @@ static void grt_secular_state_Rayl(MODEL1D_STATE *mstat, real_t cphase, size_t i
                 wave[1] = 0.0;
                 other[0] = tmp[1];
                 other[1] = tmp[2];
-                grt_cmat2x1_mul(RU_FA_delay, other, other + 2);
+                grt_cmat_vec_mul(2, RU_FA_delay, other, other + 2);
             }
         }
     }
@@ -570,9 +562,11 @@ static void build_section_iref(MODEL1D_STATE *mstat, DISPER_TYPE wtype, real_t r
     }
     eigv->c_roots_iref = GRT_SAFE_CALLOC(eigv->n, sizeof(size_t));
 
+    // 在零点附近比较参考层的久期函数残差，使用与零点细化相同的精度
+    const bool high_precision = GRT_USE_HIGH_PRECISION;
+    GRT_USE_HIGH_PRECISION = (wtype == GRT_DISPERSION_RAYL);
+
     // 优先按速度选层，仅在候选层久期函数未达阈值时遍历其余适用层
-    bool high_precision = GRT_USE_HIGH_PRECISION;
-    GRT_USE_HIGH_PRECISION = true;
     for(size_t ic = 0; ic < eigv->n; ++ic){
         real_t cphase = eigv->c_roots[ic];
         real_t vbest = 0.0;

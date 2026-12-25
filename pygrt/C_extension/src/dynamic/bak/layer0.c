@@ -238,11 +238,11 @@ void grt_wave2qwv_REV_PSV(MODEL1D_STATE *mstat)
 
     // 公式(5.7.7,25)
     if(mod1d->ircvup){// 震源更深
-        grt_cmat2x2_mul(D12, mstat->M_FA.RU, mstat->R_EV);
-        grt_cmat2x2_add(D11, mstat->R_EV, mstat->R_EV);
+        grt_cmat_mul(2, D12, mstat->M_FA.RU, mstat->R_EV);
+        grt_cmat_add(2, D11, mstat->R_EV, mstat->R_EV);
     } else { // 接收点更深
-        grt_cmat2x2_mul(D11, mstat->M_BL.RD, mstat->R_EV);
-        grt_cmat2x2_add(D12, mstat->R_EV, mstat->R_EV);
+        grt_cmat_mul(2, D11, mstat->M_BL.RD, mstat->R_EV);
+        grt_cmat_add(2, D12, mstat->R_EV, mstat->R_EV);
     }
 }
 
@@ -278,11 +278,11 @@ void grt_wave2qwv_z_REV_PSV(MODEL1D_STATE *mstat)
 
     // 公式(5.7.7,25)
     if(mod1d->ircvup){// 震源更深
-        grt_cmat2x2_mul(D12, mstat->M_FA.RU, mstat->uiz_R_EV);
-        grt_cmat2x2_add(D11, mstat->uiz_R_EV, mstat->uiz_R_EV);
+        grt_cmat_mul(2, D12, mstat->M_FA.RU, mstat->uiz_R_EV);
+        grt_cmat_add(2, D11, mstat->uiz_R_EV, mstat->uiz_R_EV);
     } else { // 接收点更深
-        grt_cmat2x2_mul(D11, mstat->M_BL.RD, mstat->uiz_R_EV);
-        grt_cmat2x2_add(D12, mstat->uiz_R_EV, mstat->uiz_R_EV);
+        grt_cmat_mul(2, D11, mstat->M_BL.RD, mstat->uiz_R_EV);
+        grt_cmat_add(2, D12, mstat->uiz_R_EV, mstat->uiz_R_EV);
     }
 }
 

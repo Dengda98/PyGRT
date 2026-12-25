@@ -77,10 +77,10 @@ static inline void grt_construct_qw(
         toward = coefD;
     }
     for(int i = 0; i < GRT_SRC_M_NUM; ++i){
-        grt_cmat2x1_mul(R2, away[i], QWV[i]);
+        grt_cmat_vec_mul(2, R2, away[i], QWV[i]);
         QWV[i][0] += toward[i][0];
         QWV[i][1] += toward[i][1];
-        grt_cmat2x1_mul(R1, QWV[i], QWV[i]);
+        grt_cmat_vec_mul(2, R1, QWV[i], QWV[i]);
     }
 }
 

@@ -437,8 +437,8 @@ void grt_secular_state_Rayl(
                 grt_get_layer_D11(mstat, iref, upper);
                 grt_get_layer_D12(mstat, iref, lower);
             }
-            grt_cmat2x2_mul(lower, delayed, Det);
-            grt_cmat2x2_add(upper, Det, Det);
+            grt_cmat_mul(2, lower, delayed, Det);
+            grt_cmat_add(2, upper, Det, Det);
             *psec = Det[0][0]*Det[1][1] - Det[0][1]*Det[1][0];
             if(ppot != NULL && ppotUp != NULL){
                 real_t norm0 = hypot(cabs(Det[0][0]), cabs(Det[0][1]));
@@ -447,11 +447,11 @@ void grt_secular_state_Rayl(
                 real_t norm = GRT_MAX(norm0, norm1);
                 ppotUp[0] = -Det[row][1]/norm;
                 ppotUp[1] =  Det[row][0]/norm;
-                grt_cmat2x1_mul(delayed, ppotUp, ppotUp + 2);
+                grt_cmat_vec_mul(2, delayed, ppotUp, ppotUp + 2);
                 for(size_t j = 0; j < 2; ++j){
                     ppot[j] = factors[j]*ppotUp[j];
                 }
-                grt_cmat2x1_mul(mstat->M_FA.RU, ppot, ppot + 2);
+                grt_cmat_vec_mul(2, mstat->M_FA.RU, ppot, ppot + 2);
             }
             return;
         }
@@ -471,15 +471,15 @@ void grt_secular_state_Rayl(
                 D22[0][0] = gamma;    D22[0][1] = -cs;
                 D22[1][0] = -cp;      D22[1][1] = gamma;
             }
-            grt_cmat2x2_mul(D21, mstat->M_BL.RD, Det);
-            grt_cmat2x2_add(D22, Det, Det);
+            grt_cmat_mul(2, D21, mstat->M_BL.RD, Det);
+            grt_cmat_add(2, D22, Det, Det);
             *psec = Det[0][0]*Det[1][1] - Det[0][1]*Det[1][0];
             // 适当控制久期函数幅值
             *psec /= 2.0;
         }
         else {
-            grt_cmat2x2_mul(mstat->M_FA.RU, mstat->M_BL.RD, Det);
-            grt_cmat2x2_one_sub(Det);
+            grt_cmat_mul(2, mstat->M_FA.RU, mstat->M_BL.RD, Det);
+            grt_cmat_one_sub(2, Det);
             *psec = Det[0][0]*Det[1][1] - Det[0][1]*Det[1][0];
         }
 
@@ -492,7 +492,7 @@ void grt_secular_state_Rayl(
             real_t norm = GRT_MAX(norm0, norm1);
             ppot[2] = -Det[row][1]/norm;
             ppot[3] =  Det[row][0]/norm;
-            grt_cmat2x1_mul(mstat->M_BL.RD, ppot+2, ppot);
+            grt_cmat_vec_mul(2, mstat->M_BL.RD, ppot+2, ppot);
         }
     }
     // 界面两侧均为液体
@@ -544,23 +544,15 @@ void grt_secular_state_Rayl(
         }
 
         if(cphase < cref){
-            grt_cmatmxn_mul(3, 3, 3, Qin, R3, R3);
-            grt_cmatmxn_sub(3, 3, R3, Qout, R3);
+            grt_cmat_mul(3, Qin, R3, R3);
+            grt_cmat_sub(3, R3, Qout, R3);
             // 公式推导可证明，由于 Qin 和 Qout 在 [2][0] 恒为 0
             // 再结合原始的分块矩阵 R3 的特点，此时计算结果也在 [2][0] 位置恒为 0
         } else {
             cplx_t RT[3][3] = {0};
             grt_RT_mat3x3_ls_PSV(mstat, iref, RT);
-            grt_cmatmxn_mul(3, 3, 3, RT, R3, R3);
-            for(int i = 0; i < 3; ++i){
-                for(int j = 0; j < 3; ++j){
-                    if(i == j){
-                        R3[i][j] = 1.0 - R3[i][j];
-                    } else {
-                        R3[i][j] = - R3[i][j];
-                    }
-                }
-            }
+            grt_cmat_mul(3, RT, R3, R3);
+            grt_cmat_one_sub(3, R3);
         }
 
         // 3x3 矩阵行列式
@@ -594,7 +586,7 @@ void grt_secular_state_Rayl(
             if(isLiquid[iref-1]){
                 ppot[2] = tmp[1];
                 ppot[3] = tmp[2];
-                grt_cmat2x1_mul(mstat->M_BL.RD, ppot + 2, ppot);
+                grt_cmat_vec_mul(2, mstat->M_BL.RD, ppot + 2, ppot);
                 ppotUp[0] = tmp[0];
                 ppotUp[1] = 0.0;
                 ppotUp[2] = RU_FA_delay[0][0] * tmp[0];
@@ -606,7 +598,7 @@ void grt_secular_state_Rayl(
                 ppot[1] = 0.0;
                 ppotUp[0] = tmp[1];
                 ppotUp[1] = tmp[2];
-                grt_cmat2x1_mul(RU_FA_delay, ppotUp, ppotUp + 2);
+                grt_cmat_vec_mul(2, RU_FA_delay, ppotUp, ppotUp + 2);
             }
         }
     }
@@ -723,9 +715,11 @@ static void build_section_iref(MODEL1D_STATE *mstat, DISPER_TYPE wtype, real_t r
     }
     eigv->c_roots_iref = GRT_SAFE_CALLOC(eigv->n, sizeof(size_t));
 
+    // 在零点附近比较参考层的久期函数残差，使用与零点细化相同的精度
+    const bool high_precision = GRT_USE_HIGH_PRECISION;
+    GRT_USE_HIGH_PRECISION = (wtype == GRT_DISPERSION_RAYL);
+
     // 优先按速度选层，仅在候选层久期函数未达阈值时遍历其余适用层
-    bool high_precision = GRT_USE_HIGH_PRECISION;
-    GRT_USE_HIGH_PRECISION = true;
     for(size_t ic = 0; ic < eigv->n; ++ic){
         real_t cphase = eigv->c_roots[ic];
         real_t vbest = 0.0;
