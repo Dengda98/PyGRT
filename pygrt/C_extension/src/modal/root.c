@@ -28,8 +28,9 @@ static size_t grt_goldensection(
     const size_t iref, const DISPER_TYPE wtype,
     const real_t rtol, const real_t cgap, cplx_t *root_sec, real_t *root_c)
 {
-    // 细化阶段使用高精度矩阵计算
-    GRT_USE_HIGH_PRECISION = true;
+    // 在 Rayleigh 波零点细化期间提高 2x2 复矩阵乘法的中间精度
+    const bool high_precision = GRT_USE_HIGH_PRECISION;
+    GRT_USE_HIGH_PRECISION = (wtype == GRT_DISPERSION_RAYL);
 
     real_t c[2] = {c1, c2};
     real_t x[2];
@@ -105,8 +106,7 @@ static size_t grt_goldensection(
         *root_c = -1.0;
     }
 
-    // 恢复
-    GRT_USE_HIGH_PRECISION = false;
+    GRT_USE_HIGH_PRECISION = high_precision;
 
     return is;
 }

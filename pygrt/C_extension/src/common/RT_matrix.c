@@ -52,15 +52,15 @@ void grt_recursion_RD_PSV(const RT_MATRIX *M1, const RT_MATRIX *M2, RT_MATRIX *M
     cplx_t tmp1[2][2], tmp2[2][2];
 
     // RD, RDL
-    grt_cmat2x2_mul(M1->RU, M2->RD, tmp1);
-    grt_cmat2x2_one_sub(tmp1);
-    grt_cmat2x2_inv(tmp1, tmp1);
-    grt_cmat2x2_mul(tmp1, M1->TD, tmp2);
-    grt_cmat2x2_assign(tmp2, M->invT);
+    grt_cmat_mul(2, M1->RU, M2->RD, tmp1);
+    grt_cmat_one_sub(2, tmp1);
+    grt_cmat_inv(2, tmp1, tmp1);
+    grt_cmat_mul(2, tmp1, M1->TD, tmp2);
+    grt_cmat_assign(2, tmp2, M->invT);
 
-    grt_cmat2x2_mul(M2->RD, tmp2, tmp1);
-    grt_cmat2x2_mul(M1->TU, tmp1, tmp2);
-    grt_cmat2x2_add(M1->RD, tmp2, M->RD);
+    grt_cmat_mul(2, M2->RD, tmp2, tmp1);
+    grt_cmat_mul(2, M1->TU, tmp1, tmp2);
+    grt_cmat_add(2, M1->RD, tmp2, M->RD);
 }
 
 void grt_recursion_RD_SH(const RT_MATRIX *M1, const RT_MATRIX *M2, RT_MATRIX *M)
@@ -82,12 +82,12 @@ void grt_recursion_TD_PSV(const RT_MATRIX *M1, const RT_MATRIX *M2, RT_MATRIX *M
     cplx_t tmp1[2][2], tmp2[2][2];
 
     // TD, TDL
-    grt_cmat2x2_mul(M1->RU, M2->RD, tmp2);
-    grt_cmat2x2_one_sub(tmp2);
-    grt_cmat2x2_inv(tmp2, tmp1);
-    grt_cmat2x2_mul(tmp1, M1->TD, tmp2);
-    grt_cmat2x2_assign(tmp2, M->invT);
-    grt_cmat2x2_mul(M2->TD, tmp2, M->TD);
+    grt_cmat_mul(2, M1->RU, M2->RD, tmp2);
+    grt_cmat_one_sub(2, tmp2);
+    grt_cmat_inv(2, tmp2, tmp1);
+    grt_cmat_mul(2, tmp1, M1->TD, tmp2);
+    grt_cmat_assign(2, tmp2, M->invT);
+    grt_cmat_mul(2, M2->TD, tmp2, M->TD);
 }
 
 void grt_recursion_TD_SH(const RT_MATRIX *M1, const RT_MATRIX *M2, RT_MATRIX *M)
@@ -108,15 +108,15 @@ void grt_recursion_RU_PSV(const RT_MATRIX *M1, const RT_MATRIX *M2, RT_MATRIX *M
     cplx_t tmp1[2][2], tmp2[2][2];
 
     // RU, RUL
-    grt_cmat2x2_mul(M2->RD, M1->RU, tmp2);
-    grt_cmat2x2_one_sub(tmp2);
-    grt_cmat2x2_inv(tmp2, tmp1);
-    grt_cmat2x2_mul(tmp1, M2->TU, tmp2);
-    grt_cmat2x2_assign(tmp2, M->invT);
+    grt_cmat_mul(2, M2->RD, M1->RU, tmp2);
+    grt_cmat_one_sub(2, tmp2);
+    grt_cmat_inv(2, tmp2, tmp1);
+    grt_cmat_mul(2, tmp1, M2->TU, tmp2);
+    grt_cmat_assign(2, tmp2, M->invT);
 
-    grt_cmat2x2_mul(M1->RU, tmp2, tmp1); 
-    grt_cmat2x2_mul(M2->TD, tmp1, tmp2);
-    grt_cmat2x2_add(M2->RU, tmp2, M->RU);
+    grt_cmat_mul(2, M1->RU, tmp2, tmp1);
+    grt_cmat_mul(2, M2->TD, tmp1, tmp2);
+    grt_cmat_add(2, M2->RU, tmp2, M->RU);
 }
 
 
@@ -140,12 +140,12 @@ void grt_recursion_TU_PSV(const RT_MATRIX *M1, const RT_MATRIX *M2, RT_MATRIX *M
     cplx_t tmp1[2][2], tmp2[2][2];
 
     // TU, TUL
-    grt_cmat2x2_mul(M2->RD, M1->RU, tmp2);
-    grt_cmat2x2_one_sub(tmp2);
-    grt_cmat2x2_inv(tmp2, tmp1);
-    grt_cmat2x2_mul(tmp1, M2->TU, tmp2);
-    grt_cmat2x2_assign(tmp2, M->invT);
-    grt_cmat2x2_mul(M1->TU, tmp2, M->TU);
+    grt_cmat_mul(2, M2->RD, M1->RU, tmp2);
+    grt_cmat_one_sub(2, tmp2);
+    grt_cmat_inv(2, tmp2, tmp1);
+    grt_cmat_mul(2, tmp1, M2->TU, tmp2);
+    grt_cmat_assign(2, tmp2, M->invT);
+    grt_cmat_mul(2, M1->TU, tmp2, M->TU);
 }
 
 
@@ -170,31 +170,31 @@ void grt_recursion_RT_matrix_PSV(const RT_MATRIX *M1, const RT_MATRIX *M2, RT_MA
     // 临时矩阵
     cplx_t tmp1[2][2], tmp2[2][2];
 
-    grt_cmat2x2_mul(M1->RU, M2->RD, tmp1);
-    grt_cmat2x2_one_sub(tmp1);
-    grt_cmat2x2_inv(tmp1, tmp1);
-    grt_cmat2x2_mul(tmp1, M1->TD, tmp2);
+    grt_cmat_mul(2, M1->RU, M2->RD, tmp1);
+    grt_cmat_one_sub(2, tmp1);
+    grt_cmat_inv(2, tmp1, tmp1);
+    grt_cmat_mul(2, tmp1, M1->TD, tmp2);
 
     // TD
-    grt_cmat2x2_mul(M2->TD, tmp2, M->TD); // 相同的逆阵，节省计算量
+    grt_cmat_mul(2, M2->TD, tmp2, M->TD); // 相同的逆阵，节省计算量
 
     // RD
-    grt_cmat2x2_mul(M2->RD, tmp2, tmp1);
-    grt_cmat2x2_mul(M1->TU, tmp1, tmp2);
-    grt_cmat2x2_add(M1->RD, tmp2, M->RD);
+    grt_cmat_mul(2, M2->RD, tmp2, tmp1);
+    grt_cmat_mul(2, M1->TU, tmp1, tmp2);
+    grt_cmat_add(2, M1->RD, tmp2, M->RD);
 
-    grt_cmat2x2_mul(M2->RD, M1->RU, tmp1);
-    grt_cmat2x2_one_sub(tmp1);
-    grt_cmat2x2_inv(tmp1, tmp1);
-    grt_cmat2x2_mul(tmp1, M2->TU, tmp2);
+    grt_cmat_mul(2, M2->RD, M1->RU, tmp1);
+    grt_cmat_one_sub(2, tmp1);
+    grt_cmat_inv(2, tmp1, tmp1);
+    grt_cmat_mul(2, tmp1, M2->TU, tmp2);
 
     // TU
-    grt_cmat2x2_mul(M1->TU, tmp2, M->TU);
+    grt_cmat_mul(2, M1->TU, tmp2, M->TU);
 
     // RU
-    grt_cmat2x2_mul(M1->RU, tmp2, tmp1);
-    grt_cmat2x2_mul(M2->TD, tmp1, tmp2);
-    grt_cmat2x2_add(M2->RU, tmp2, M->RU);
+    grt_cmat_mul(2, M1->RU, tmp2, tmp1);
+    grt_cmat_mul(2, M2->TD, tmp1, tmp2);
+    grt_cmat_add(2, M2->RU, tmp2, M->RU);
 }
 
 

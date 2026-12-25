@@ -56,12 +56,12 @@ static void propagate_mode_Rayl(const MODEL1D *model, size_t iref, const MODAL_P
         const RT_MATRIX *M = &path->layers[i];
         bool matched = path->mixed && i + 1 == iref;
         if(!matched){
-            grt_cmat2x1_mul(M->invT, below[i+1], above[i+1]);
+            grt_cmat_vec_mul(2, M->invT, below[i+1], above[i+1]);
         }
-        grt_cmat2x1_mul(M->TU, above[i+1], below[i]);
-        grt_cmat2x1_mul(M->RU, below[i], below[i] + 2);
+        grt_cmat_vec_mul(2, M->TU, above[i+1], below[i]);
+        grt_cmat_vec_mul(2, M->RU, below[i], below[i] + 2);
         if(!matched){
-            grt_cmat2x1_mul(M->TD, below[i] + 2, above[i+1] + 2);
+            grt_cmat_vec_mul(2, M->TD, below[i] + 2, above[i+1] + 2);
         }
     }
 
@@ -71,13 +71,13 @@ static void propagate_mode_Rayl(const MODEL1D *model, size_t iref, const MODAL_P
     }
     for(size_t i = iref; i < last; ++i){
         const RT_MATRIX *M = &path->layers[i];
-        grt_cmat2x1_mul(M->TD, below[i] + 2, above[i+1] + 2);
-        grt_cmat2x1_mul(M->RD, above[i+1] + 2, above[i+1]);
+        grt_cmat_vec_mul(2, M->TD, below[i] + 2, above[i+1] + 2);
+        grt_cmat_vec_mul(2, M->RD, above[i+1] + 2, above[i+1]);
         if(i != iref){
-            grt_cmat2x1_mul(M->TU, above[i+1], below[i]);
+            grt_cmat_vec_mul(2, M->TU, above[i+1], below[i]);
         }
         if(i + 1 < last || model->botbound == GRT_BOUND_HALFSPACE){
-            grt_cmat2x1_mul(M->invT, above[i+1] + 2, below[i+1] + 2);
+            grt_cmat_vec_mul(2, M->invT, above[i+1] + 2, below[i+1] + 2);
         }
     }
 }
@@ -154,11 +154,11 @@ void grt_get_eigenfn_single_depth_Rayl(const MODEL1D_STATE *mstat, const cplx_t 
     cplx_t E[2][2], u[2] = {0}, d[2] = {0};
     if(iy + 1 < model->n){
         grt_get_layer_delay_PSV(mstat, iy, fmax(0.0, model->Dep[iy+1] - depth), E, NULL);
-        grt_cmat2x1_mul(E, above[iy+1], u);
+        grt_cmat_vec_mul(2, E, above[iy+1], u);
     }
     if(iy != 0 || model->topbound != GRT_BOUND_HALFSPACE){
         grt_get_layer_delay_PSV(mstat, iy, fmax(0.0, depth - model->Dep[iy]), NULL, E);
-        grt_cmat2x1_mul(E, below[iy]+2, d);
+        grt_cmat_vec_mul(2, E, below[iy]+2, d);
     }
     grt_get_layer_field_PSV(mstat, iy, u, d, state, dz);
 }

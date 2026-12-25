@@ -261,7 +261,7 @@ extern const char *srcTypeFullName[];
 /** 合成震源类型缩写，与 GRT_SYN_TYPE 一一对应 */
 extern const char *const GRT_SYN_TYPE_NAMES[];
 
-/** 在矩阵计算中是否使用高精度计算的一些技巧 */
+/** 在 Rayleigh 波零点细化和参考层选择时提高 2x2 复矩阵乘法的中间精度 */
 extern bool GRT_USE_HIGH_PRECISION;
 #pragma omp threadprivate(GRT_USE_HIGH_PRECISION)
 

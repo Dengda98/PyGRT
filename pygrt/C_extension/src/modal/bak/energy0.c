@@ -551,7 +551,7 @@ void grt_energy_integrals_Love(
             E[0][0] = exp(-b * (thk - h - dz));
         }
         E[1][1] = exp(-b * h);
-        grt_cmat2x1_mul(E, potRaylLove_bak, potRaylLove);
+        grt_cmat_vec_mul(2, E, potRaylLove_bak, potRaylLove);
 
         if(top_halfspace){
             potRaylLove[0] = mod_potRaylLove_Up[1][0];

@@ -189,7 +189,7 @@ static cplx_t layer_delay(const MODEL1D_STATE *mstat, size_t iy, real_t h, cplx_
         }
     }
     if(U){
-        grt_cmat2x2_assign(E, U);
+        grt_cmat_assign(2, E, U);
     }
     if(D){
         D[0][0] =  E[0][0];    D[0][1] = -E[0][1];
@@ -363,8 +363,8 @@ void grt_botbound_RD_PSV(MODEL1D_STATE *mstat)
     }
     cplx_t U[2][2], D[2][2];
     grt_get_layer_delay_PSV(mstat, nlay-2, mod1d->Thk[nlay-2], U, D);
-    grt_cmat2x2_mul(U, mstat->M_bot.RD, mstat->M_bot.RD);
-    grt_cmat2x2_mul(mstat->M_bot.RD, D, mstat->M_bot.RD);
+    grt_cmat_mul(2, U, mstat->M_bot.RD, mstat->M_bot.RD);
+    grt_cmat_mul(2, mstat->M_bot.RD, D, mstat->M_bot.RD);
 }
 
 void grt_botbound_RD_SH(MODEL1D_STATE *mstat)
@@ -389,8 +389,8 @@ static void receiver_PSV(const MODEL1D_STATE *mstat, bool deriv, cplx_t M[2][2])
     cplx_t direct[2][2], reflected[2][2];
     grt_get_layer_receiver_PSV(mstat, iy, up ? WAVE_UP : WAVE_DOWN, deriv, direct);
     grt_get_layer_receiver_PSV(mstat, iy, up ? WAVE_DOWN : WAVE_UP, deriv, reflected);
-    grt_cmat2x2_mul(reflected, up ? mstat->M_FA.RU : mstat->M_BL.RD, M);
-    grt_cmat2x2_add(direct, M, M);
+    grt_cmat_mul(2, reflected, up ? mstat->M_FA.RU : mstat->M_BL.RD, M);
+    grt_cmat_add(2, direct, M, M);
 }
 
 /** SH 波位移同号叠加，深度导数反号叠加，先提出公共因子再计算 1 - R */
@@ -502,7 +502,7 @@ void grt_RT_mat3x3_ls_PSV(const MODEL1D_STATE *mstat, size_t iy, cplx_t RT[3][3]
     }
     // 将消元方程的前两列减去 A，右端只剩 2*Qin 的正应力行
     // 直接求反射势相对单位入射的增量，避免大慢度下用两个接近的势相减求透射位移
-    grt_cmat2x2_inv(A, A);
+    grt_cmat_inv(2, A, A);
     for(size_t j = 0; j < 3; ++j){
         cplx_t load = 2.0*rhs[1][j];
         RT[0][j] = A[0][0]*load;
@@ -674,16 +674,15 @@ static cplx_t delay_RT_PSV(const MODEL1D_STATE *mstat, size_t iy, RT_MATRIX *M)
         return 1.0;
     }
     cplx_t eb = layer_delay(mstat, iy-1, mod1d->Thk[iy-1], U, D);
-    // 高精度模式保留原有的长双精度矩阵乘法
-    if(!GRT_USE_HIGH_PRECISION && !mod1d->isLiquid[iy-1] && !mod1d->isLiquid[iy]){
+    if(!mod1d->isLiquid[iy-1] && !mod1d->isLiquid[iy]){
         delay_down_ss_PSV(M, D);
-        grt_cmat2x2_mul(U, M->RD, M->RD);
+        grt_cmat_mul(2, U, M->RD, M->RD);
     } else {
-        grt_cmat2x2_mul(U, M->RD, M->RD);
-        grt_cmat2x2_mul(M->RD, D, M->RD);
-        grt_cmat2x2_mul(M->TD, D, M->TD);
+        grt_cmat_mul(2, U, M->RD, M->RD);
+        grt_cmat_mul(2, M->RD, D, M->RD);
+        grt_cmat_mul(2, M->TD, D, M->TD);
     }
-    grt_cmat2x2_mul(U, M->TU, M->TU);
+    grt_cmat_mul(2, U, M->TU, M->TU);
     return eb;
 }
 
@@ -718,10 +717,10 @@ void grt_delay_GRT_matrix(const MODEL1D_STATE *mstat, size_t iy, RT_MATRIX *M)
     real_t h = mstat->mod1d->Thk[iy-1];
     cplx_t U[2][2], D[2][2];
     cplx_t exb = layer_delay(mstat, iy-1, h, U, D);
-    grt_cmat2x2_mul(D, M->RU, M->RU);
-    grt_cmat2x2_mul(M->RU, U, M->RU);
-    grt_cmat2x2_mul(D, M->TD, M->TD);
-    grt_cmat2x2_mul(M->TU, U, M->TU);
+    grt_cmat_mul(2, D, M->RU, M->RU);
+    grt_cmat_mul(2, M->RU, U, M->RU);
+    grt_cmat_mul(2, D, M->TD, M->TD);
+    grt_cmat_mul(2, M->TU, U, M->TU);
 
     M->RUL *= exb*exb;
     M->TDL *= exb;

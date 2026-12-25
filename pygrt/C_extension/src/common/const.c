@@ -47,7 +47,7 @@ const char *srcTypeFullName[] = {
 
 const char *const GRT_SYN_TYPE_NAMES[] = {"EX", "SF", "DC", "TS", "MT"};
 
-/** 在矩阵计算中是否使用高精度计算的一些技巧 */
+/** 在 Rayleigh 波零点细化和参考层选择时提高 2x2 复矩阵乘法的中间精度 */
 bool GRT_USE_HIGH_PRECISION = false;
 
 void grt_set_num_threads(int num_threads){

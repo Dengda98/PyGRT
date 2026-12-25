@@ -57,9 +57,9 @@ static void grt_potential_propagate_UpDown_Rayl(
                 outgoing[j][l] = -D[row + j][l + 2];
             }
         }
-        grt_cmat2x2_inv(inverse, inverse);
-        grt_cmat2x2_mul(inverse, outgoing, reflection);
-        grt_cmat2x1_mul(reflection, incoming, potRaylLove2_Up);
+        grt_cmat_inv(2, inverse, inverse);
+        grt_cmat_mul(2, inverse, outgoing, reflection);
+        grt_cmat_vec_mul(2, reflection, incoming, potRaylLove2_Up);
         memcpy(potRaylLove2_Up + 2, incoming, sizeof(incoming));
         return;
     }
@@ -82,24 +82,24 @@ static void grt_potential_propagate_UpDown_Rayl(
     E[1][1] = exb;
 
     // 先延时得到 \phi+_{j-}
-    grt_cmat2x1_mul(E, potRaylLove1 + 2, potRaylLove2_Up + 2);
+    grt_cmat_vec_mul(2, E, potRaylLove1 + 2, potRaylLove2_Up + 2);
 
     // \phi+_{j+}
     cplx_t tmp[2][2];
-    grt_cmat2x2_mul(M->RU, M_RL->RD, tmp);
-    grt_cmat2x2_one_sub(tmp);
-    grt_cmat2x2_inv(tmp, tmp);
-    grt_cmat2x2_mul(tmp, M->TD, tmp);
-    grt_cmat2x1_mul(tmp,   potRaylLove2_Up + 2, potRaylLove2 + 2);
+    grt_cmat_mul(2, M->RU, M_RL->RD, tmp);
+    grt_cmat_one_sub(2, tmp);
+    grt_cmat_inv(2, tmp, tmp);
+    grt_cmat_mul(2, tmp, M->TD, tmp);
+    grt_cmat_vec_mul(2, tmp,   potRaylLove2_Up + 2, potRaylLove2 + 2);
     // \phi-_{j+}
-    grt_cmat2x1_mul(M_RL->RD, potRaylLove2 + 2, potRaylLove2);
+    grt_cmat_vec_mul(2, M_RL->RD, potRaylLove2 + 2, potRaylLove2);
 
     // \phi-_{j-}
     cplx_t tmp1[2];
-    grt_cmat2x1_mul(M->RD, potRaylLove2_Up + 2, tmp1);
+    grt_cmat_vec_mul(2, M->RD, potRaylLove2_Up + 2, tmp1);
     potRaylLove2_Up[0] = tmp1[0];
     potRaylLove2_Up[1] = tmp1[1];
-    grt_cmat2x1_mul(M->TU, potRaylLove2, tmp1);
+    grt_cmat_vec_mul(2, M->TU, potRaylLove2, tmp1);
     potRaylLove2_Up[0] += tmp1[0];
     potRaylLove2_Up[1] += tmp1[1];
 
@@ -190,27 +190,27 @@ static void grt_potential_propagate_DownUp_Rayl(
 
     cplx_t RU_FR_delay[2][2] = {0};
     memcpy(RU_FR_delay, M_FR->RU, sizeof(cplx_t)*4);
-    grt_cmat2x2_mul(RU_FR_delay, E, RU_FR_delay);
-    grt_cmat2x2_mul(E, RU_FR_delay, RU_FR_delay);
+    grt_cmat_mul(2, RU_FR_delay, E, RU_FR_delay);
+    grt_cmat_mul(2, E, RU_FR_delay, RU_FR_delay);
 
     // \phi-_{j+1}-
     // 这里计算 (I - RD^(j) * RU_FR_delay) ^ (-1) 不适用于液体-固体界面，
     // 因为从公式推导可得到，液体-固体界面对应的 |I - RD^(j) * RU_FR_delay| == 0， 其逆不存在
     if(potRaylLove2_Up[0] == 0.0){
         cplx_t tmp[2][2];
-        grt_cmat2x2_mul(M->RD, RU_FR_delay, tmp);
-        grt_cmat2x2_one_sub(tmp);
-        grt_cmat2x2_inv(tmp, tmp);
-        grt_cmat2x2_mul(tmp, M->TU, tmp);
-        grt_cmat2x1_mul(tmp, potRaylLove2, potRaylLove2_Up);
+        grt_cmat_mul(2, M->RD, RU_FR_delay, tmp);
+        grt_cmat_one_sub(2, tmp);
+        grt_cmat_inv(2, tmp, tmp);
+        grt_cmat_mul(2, tmp, M->TU, tmp);
+        grt_cmat_vec_mul(2, tmp, potRaylLove2, potRaylLove2_Up);
         // \phi+_{j+1}-
-        grt_cmat2x1_mul(RU_FR_delay, potRaylLove2_Up, potRaylLove2_Up + 2);
+        grt_cmat_vec_mul(2, RU_FR_delay, potRaylLove2_Up, potRaylLove2_Up + 2);
     }
 
     // \phi-_{j}+
-    grt_cmat2x1_mul(E, potRaylLove2_Up, potRaylLove1);
+    grt_cmat_vec_mul(2, E, potRaylLove2_Up, potRaylLove1);
     // \phi+_{j}+
-    grt_cmat2x1_mul(M_FR->RU, potRaylLove1, potRaylLove1 + 2);
+    grt_cmat_vec_mul(2, M_FR->RU, potRaylLove1, potRaylLove1 + 2);
 
 }
 
@@ -480,11 +480,11 @@ static void evaluate_Rayl(
     E[1][1] = exp(- omega * etb * dz);
 
     // 向下传播 \phi+
-    grt_cmat2x1_mul(E, eigenfn + 2, eigenfn + 2);
+    grt_cmat_vec_mul(2, E, eigenfn + 2, eigenfn + 2);
     // 向上传播 \phi-
     E[0][0] = exp(- omega * eta * (thk - dz));
     E[1][1] = exp(- omega * etb * (thk - dz));
-    grt_cmat2x1_mul(E, eigenfn, eigenfn);
+    grt_cmat_vec_mul(2, E, eigenfn, eigenfn);
 
     if(deriv){
         // 对每一列垂直波函数求深度导数后，取介质矩阵的位移行
@@ -556,7 +556,7 @@ static void evaluate_Love(
     }
 
     // 本征函数
-    grt_cmat2x1_mul(T0, eigenfn, eigenfn);
+    grt_cmat_vec_mul(2, T0, eigenfn, eigenfn);
 
 }
 

@@ -192,17 +192,17 @@ static void CONCAT_PREFIX(build_QWV_for_waves)(
             R_rcv = M->RD;
         }
         cplx_t inv[2][2], T[2][2], RT[2][2];
-        grt_cmat2x2_mul(R, R_rcv, inv);
-        grt_cmat2x2_one_sub(inv);
-        grt_cmat2x2_inv(inv, inv);
-        grt_cmat2x2_mul(M->invT, inv, T);
+        grt_cmat_mul(2, R, R_rcv, inv);
+        grt_cmat_one_sub(2, inv);
+        grt_cmat_inv(2, inv, inv);
+        grt_cmat_mul(2, M->invT, inv, T);
 
         CONCAT_PREFIX(wave2qwv_REV_PSV)(mstat);
-        grt_cmat2x2_mul(mstat->R_EV, T, RT);
+        grt_cmat_mul(2, mstat->R_EV, T, RT);
         grt_construct_qw(ircvup, RT, R, coefD, coefU, QWV);
         if(calc_uiz){
             CONCAT_PREFIX(wave2qwv_z_REV_PSV)(mstat);
-            grt_cmat2x2_mul(mstat->uiz_R_EV, T, RT);
+            grt_cmat_mul(2, mstat->uiz_R_EV, T, RT);
             grt_construct_qw(ircvup, RT, R, coefD, coefU, QWV_uiz);
         }
     }
