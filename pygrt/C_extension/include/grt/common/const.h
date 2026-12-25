@@ -160,8 +160,6 @@ typedef double complex cplx_t;
 #define GRT_MECHANISM_NUM   6   ///<  6, 描述震源机制的最多参数
 #define GRT_MODARR_NCOL  6   ///< 6, 模型矩阵列数：Thk, Va, Vb, Rho, Qa, Qb
 
-#define GRT_GTYPES_MAX   2      ///< 2, 所有震源根据是否使用格林函数导数分为两类
-
 typedef cplx_t     cplxChnlGrid[GRT_SRC_M_NUM][GRT_CHANNEL_NUM];
 typedef cplx_t*   pcplxChnlGrid[GRT_SRC_M_NUM][GRT_CHANNEL_NUM];
 typedef real_t     realChnlGrid[GRT_SRC_M_NUM][GRT_CHANNEL_NUM];
@@ -170,7 +168,6 @@ typedef int         intChnlGrid[GRT_SRC_M_NUM][GRT_CHANNEL_NUM];
 
 typedef cplx_t cplxIntegGrid[GRT_SRC_M_NUM][GRT_INTEG_NUM];
 typedef real_t realIntegGrid[GRT_SRC_M_NUM][GRT_INTEG_NUM];
-typedef size_t sizeIntegGrid[GRT_SRC_M_NUM][GRT_INTEG_NUM];
 
 // 按震源顺序遍历有效分量和积分项，保留原数组下标
 #define GRT_LOOP_ChnlGrid(im, c) \
@@ -179,10 +176,6 @@ typedef size_t sizeIntegGrid[GRT_SRC_M_NUM][GRT_INTEG_NUM];
 
 #define GRT_LOOP_IntegRow(m, v) \
     for(int v = 0; v < GRT_INTEG_NUM; v += ((m) == 0) ? 2 : 1)  ///< 零阶源只使用下标 0 和 2 的积分项
-
-#define GRT_LOOP_IntegGrid(im, v) \
-    for(int im = 0; im < GRT_SRC_M_NUM; ++im) \
-        GRT_LOOP_IntegRow(GRT_SRC_M_ORDERS[im], v)  ///< 遍历所有震源的有效积分项
 
 /** 边界条件 */
 typedef enum {
@@ -230,9 +223,6 @@ extern const char *GRT_EXECUTABLE;
 
 /** 分别对应爆炸源(0阶)，垂直力源(0阶)，水平力源(1阶)，剪切源(0,1,2阶) */ 
 extern const int GRT_SRC_M_ORDERS[GRT_SRC_M_NUM];
-
-/** 不同震源类型使用的格林函数类型，0为Gij，1为格林函数导数Gij,k */
-extern const int GRT_SRC_M_GTYPES[GRT_SRC_M_NUM];
 
 /** 不同震源，不同阶数的名称简写，用于命名 */
 extern const char *GRT_SRC_M_NAME_ABBR[GRT_SRC_M_NUM];

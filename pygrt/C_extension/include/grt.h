@@ -43,6 +43,8 @@
 #include "grt/common/version.h"
 
 
+#include "grt/dynamic/grn.h"
+#include "grt/dynamic/layer.h"
 #include "grt/dynamic/dygrnlib.h"
 #include "grt/dynamic/syn_output.h"
 #include "grt/dynamic/grnspec.h"
@@ -60,6 +62,7 @@
 #include "grt/modal/secular.h"
 
 
+#include "grt/static/static_grn.h"
 #include "grt/static/stgrnlib.h"
 #include "grt/static/static_layer.h"
 #include "grt/static/static_source.h"
@@ -69,6 +72,8 @@
 #include "grt/static/okada.h"
 
 
+#include "grt/integral/dcm.h"
+#include "grt/integral/integral.h"
 #include "grt/integral/iostats.h"
 #include "grt/integral/k_integ.h"
 #include "grt/integral/kernel.h"
@@ -80,29 +85,3 @@
 #include "grt/lamb/lamb3.h"
 #include "grt/lamb/lamb_poly.h"
 #include "grt/lamb/lamb_util.h"
-
-
-#ifdef WITH_BAK
-    #include "grt/dynamic/bak/grn0.h"
-    #include "grt/dynamic/bak/layer0.h"
-    #include "grt/static/bak/static_grn0.h"
-    #include "grt/integral/bak/bessel_coef.h"
-    #include "grt/integral/bak/converg/converg.h"
-    #include "grt/integral/bak/converg/kmax.h"
-    #include "grt/integral/bak/converg/methods.h"
-    #include "grt/integral/bak/converg/ptam.h"
-    #include "grt/integral/bak/converg/sam.h"
-    #include "grt/integral/bak/dcm0.h"
-    #include "grt/integral/bak/dwm.h"
-    #include "grt/integral/bak/fim.h"
-    #include "grt/integral/bak/integral0.h"
-    #include "grt/integral/bak/ptam_integ.h"
-    #include "grt/integral/bak/quadratic.h"
-    #include "grt/integral/bak/safim.h"
-#else
-    #include "grt/dynamic/grn.h"
-    #include "grt/dynamic/layer.h"
-    #include "grt/static/static_grn.h"
-    #include "grt/integral/dcm.h"
-    #include "grt/integral/integral.h"
-#endif

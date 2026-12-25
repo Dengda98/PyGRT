@@ -104,12 +104,7 @@ void grt_kernel(MODEL1D_STATE *mstat, const cplx_t k, cplxChnlGrid QWV, bool cal
 static inline cplx_t grt_kernel_spectrum_coef(const MODEL1D_STATE *mstat)
 {
     size_t isrc = mstat->mod1d->isrc;
-#ifdef WITH_BAK
-    const bool use_potential = true;
-#else
-    const bool use_potential = mstat->mod1d->isLiquid[isrc];
-#endif
-    if(use_potential){
+    if(mstat->mod1d->isLiquid[isrc]){
         return -1.0/(4.0*PI*mstat->mod1d->Rho[isrc])/GRT_SQUARE(mstat->omega);
     }
     return -1.0/(4.0*PI*mstat->layers[isrc].mu);
@@ -129,70 +124,3 @@ void grt_static_GRT_matrix(MODEL1D_STATE *mstat, const cplx_t k);
 
 /** 静态 QWV */
 void grt_static_GRT_build_QWV(MODEL1D_STATE *mstat, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz);
-
-#ifdef WITH_BAK
-/**
- * 由层内状态传播矩阵的一阶展开计算全固体弹性模型的静态核，深度导数核的常数项为零
- *
- * @param[in]   mstat     静态模型状态
- * @param[out]  QWV0      含测度的位移核在 k=0 处的值
- * @param[out]  QWV1      含测度的位移核在 k=0 处的波数导数
- * @param[in]   calc_uiz  是否计算深度导数
- * @param[out]  QWVz1     含测度的深度导数核在 k=0 处的波数导数
- */
-void grt_static_kernel_k0(const MODEL1D_STATE *mstat, cplxChnlGrid QWV0, cplxChnlGrid QWV1, bool calc_uiz, cplxChnlGrid QWVz1);
-
-/**
- * 提出测度 k，用一次零波数传播计算动态核的一阶展开，深度导数核的常数项为零
- *
- * @param[in,out]  mstat     当前频率的模型状态
- * @param[out]     QWV0      含测度的位移核在 k=0 处的值
- * @param[out]     QWV1      含测度的位移核在 k=0 处的波数导数
- * @param[in]      calc_uiz  是否计算深度导数
- * @param[out]     QWVz1     含测度的深度导数核在 k=0 处的波数导数
- */
-void grt_kernel_k0(MODEL1D_STATE *mstat, cplxChnlGrid QWV0, cplxChnlGrid QWV1, bool calc_uiz, cplxChnlGrid QWVz1);
-
-/**
- * 静态核与原始动态核之间的转换系数，固体震源使用 S 波慢度，液体爆炸源使用 P 波慢度
- *
- * @param[in]  mstat  当前频率的模型状态
- * @return            动态解取 -omega^2*s^2，静态解取 1
- */
-static inline cplx_t grt_static_kernel_scale(const MODEL1D_STATE *mstat)
-{
-    if(mstat->omega == 0.0){
-        return 1.0;
-    }
-    const MODEL1D *mod = mstat->mod1d;
-    size_t isrc = mod->isrc;
-    cplx_t s2 = mod->isLiquid[isrc] ? mstat->layers[isrc].sa2 : mstat->layers[isrc].sb2;
-    return -GRT_SQUARE(mstat->omega)*s2;
-}
-
-/** 当前模型及边界条件是否支持大慢度近似 */
-static inline bool grt_supports_large_p(const MODEL1D *mod1d)
-{
-    // 双自由边界的长波弯曲模态使静态展开不再可靠
-    if(mod1d->topbound == GRT_BOUND_FREE && mod1d->botbound == GRT_BOUND_FREE){
-        return false;
-    }
-    return !mod1d->hasLiquid || (mod1d->isOcean && mod1d->topbound == GRT_BOUND_FREE && mod1d->botbound == GRT_BOUND_HALFSPACE);
-}
-
-/**
- * 对支持大慢度近似的模型，P-SV 波在大慢度区使用静态核加惯性修正，
- * 其他模型直接计算动态解，SH 波及其深度导数始终使用目标频率下的动态解
- *
- * @param[in,out]  mstat     当前频率的模型状态，R/T 矩阵仅作计算中间量
- * @param[in]      k         水平波数
- * @param[out]     QWV       动态位移核函数
- * @param[in]      calc_uiz  是否计算深度导数
- * @param[out]     QWV_uiz   动态位移核函数的深度导数
- */
-void grt_stable_kernel(MODEL1D_STATE *mstat, cplx_t k, cplxChnlGrid QWV, bool calc_uiz, cplxChnlGrid QWV_uiz);
-
-#define GRT_DYNAMIC_KERNEL grt_stable_kernel
-#else
-#define GRT_DYNAMIC_KERNEL grt_kernel
-#endif
