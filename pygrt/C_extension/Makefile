@@ -54,27 +54,8 @@ CFLAGS := -O3 -std=gnu99 \
 #  -Wconversion -Wsign-conversion -Wfloat-conversion -Wcast-qual -Wcast-align
 
 
-# 默认使用最新版，WITH_BAK=1 整套切换到旧积分方法和垂直波函数基底
-WITH_BAK ?= 0
-SRCS := $(shell find $(SRC_DIR) -type d -name bak -prune -o -type f -name '*.c' -print)
-
-ifeq ($(WITH_BAK),1)
-    # bak/foo0.c 替换同模块的 foo.c，其余备份源码仅在备份版参与编译
-    BAK_SRCS := $(shell find $(SRC_DIR) -type f -path '*/bak/*.c')
-    REPLACED := $(subst /bak/,/,$(patsubst %0.c,%.c,$(filter %0.c,$(BAK_SRCS))))
-    SRCS := $(filter-out $(REPLACED),$(SRCS)) $(BAK_SRCS)
-
-    override CFLAGS += -DWITH_BAK
-    MODE := bak
-else ifeq ($(WITH_BAK),0)
-    MODE := default
-else
-    $(error WITH_BAK must be 0 or 1)
-endif
-
-OBJ_DIR := $(BUILD_DIR)/$(MODE)
-
-OBJS := $(patsubst $(SRC_DIR)/%.c,$(OBJ_DIR)/%.o,$(SRCS))
+SRCS := $(shell find $(SRC_DIR) -type f -name '*.c')
+OBJS := $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(SRCS))
 DEPS := $(OBJS:.o=.d)
 PROGS := $(BIN_DIR)/grt
 LIBS := $(LIB_DIR)/$(LIBS_NAME) $(LIB_DIR)/$(LIBD_NAME)
@@ -87,16 +68,8 @@ objs: $(OBJS)
 progs: $(PROGS)
 libs: $(LIBS)
 
-# 各输出文件独立依赖当前版本的链接标记，缺少标记时重新链接
-$(PROGS): $(BIN_DIR)/%: $(OBJ_DIR)/.linked-%
-$(LIBS):  $(LIB_DIR)/%: $(OBJ_DIR)/.linked-%
-$(OBJ_DIR)/.linked-%: ;
-
-# 链接成功后只保留当前版本的标记，时间戳与输出文件一致
-UPDATE_MODE = rm -f $(BUILD_DIR)/*/.linked-$(@F) && touch -r $@ $(OBJ_DIR)/.linked-$(@F)
-
 # 编译时同时生成头文件依赖，-MP 允许移动或移除旧头文件
-$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c Makefile
+$(BUILD_DIR)/%.o: $(SRC_DIR)/%.c Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
@@ -107,17 +80,14 @@ $(sort $(BIN_DIR) $(LIB_DIR)):
 
 $(PROGS): $(OBJS) | $(BIN_DIR)
 	$(CC) -o $@ $(OBJS) $(LDFLAGS)
-	@$(UPDATE_MODE)
 
 $(LIB_DIR)/$(LIBD_NAME): $(OBJS) | $(LIB_DIR)
 	$(CC) -shared -o $@ $(OBJS) $(LDFLAGS)
-	@$(UPDATE_MODE)
 
-# ar 只更新列出的成员，切换版本时需重建归档，避免残留上次的实现
+# 重新创建静态库，避免残留已删除的目标文件
 $(LIB_DIR)/$(LIBS_NAME): $(OBJS) | $(LIB_DIR)
 	@rm -f $@
 	$(AR) rcs $@ $(OBJS)
-	@$(UPDATE_MODE)
 
 cleanbuild:
 	rm -rf $(BUILD_DIR)

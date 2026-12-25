@@ -500,11 +500,11 @@ static void accumulate_tail(const TAIL_WEIGHTS *W, const TAIL_COEF *fit, size_t 
         int p = GRT_SRC_M_INDEX_IS_FORCE(im) ? 0 : 1;
         int m = GRT_SRC_M_ORDERS[im];
         cplx_t u[GRT_INTEG_NUM], uz[GRT_INTEG_NUM], ur[GRT_INTEG_NUM];
-        grt_int_Pk_row(m, W->J[p], W->near_J[p], fit->QWV[im], 1.0, u);
+        grt_int_Pk_row(m, W->J[p], W->near_J[p], fit->QWV[im], u);
         if(K->calc_upar){
             // 深度导数拟合的是 F_z/k，用 p+1 恢复 k，径向导数直接对权重求导
-            grt_int_Pk_row(m, W->J[p+1], W->near_J[p+1], fit->QWVz[im], 1.0, uz);
-            grt_int_Pk_row(m, W->Jr[p],  W->near_Jr[p],  fit->QWV[im],  1.0, ur);
+            grt_int_Pk_row(m, W->J[p+1], W->near_J[p+1], fit->QWVz[im], uz);
+            grt_int_Pk_row(m, W->Jr[p],  W->near_Jr[p],  fit->QWV[im],  ur);
         }
         GRT_LOOP_IntegRow(m, v){
             K->sumJ[ir][im][v] += u[v];

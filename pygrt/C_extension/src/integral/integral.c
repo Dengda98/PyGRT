@@ -202,7 +202,7 @@ static void accumulate_polynomial(const cplxChnlGrid coef[6], const GRT_BESSEL_Q
         for(int im = 0; im < GRT_SRC_M_NUM; ++im){
             int m = GRT_SRC_M_ORDERS[im];
             cplx_t row[GRT_INTEG_NUM];
-            grt_int_Pk_row(m, M[p], near_J, coef[p][im], 1.0, row);
+            grt_int_Pk_row(m, M[p], near_J, coef[p][im], row);
             GRT_LOOP_IntegRow(m, v){
                 sum[im][v] += row[v];
             }

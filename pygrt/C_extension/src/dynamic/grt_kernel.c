@@ -439,7 +439,7 @@ int kernel_main(int argc, char **argv)
         {
             real_t cc = Ctrl->C.c_phases[ic];
             real_t k = w/cc;
-            GRT_DYNAMIC_KERNEL(local_mstat, k, QWV, Ctrl->e.active, QWV_uiz);
+            grt_kernel(local_mstat, k, QWV, Ctrl->e.active, QWV_uiz);
 
             // C 文件输出理论核，使用与格林函数频谱相同的系数，单力源写出时去掉测度 k
             cplx_t (*out)[GRT_CHANNEL_NUM] = Ctrl->e.active ? QWV_uiz : QWV;

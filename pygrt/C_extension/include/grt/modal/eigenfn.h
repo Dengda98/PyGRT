@@ -23,36 +23,6 @@
  */
 void grt_prepare_eigenfn_iref(MODEL1D *mod1d, EIGENFN_INFO *result, bool warn_missing);
 
-#ifdef WITH_BAK
-/**
- * 将参考层的 P-SV 波场传播到各物理界面两侧
- * 每侧依次存上行和下行两组振幅，固体采用当前基底，液体为 (P,0)
- * wave_below 有 n 行，wave_above 有 n+1 行，末行为半空间的零占位
- * 
- * @param[in,out]  mstat                 模型结构体指针
- * @param[in]      iref                  已知波场振幅的层位
- * @param[in]      wave                  已知 z_iref+ 波场振幅
- * @param[in]      other                 参考层上侧波场振幅，有限底界面参考层时为本层底面振幅
- * @param[out]     wave_below            每层 z_j+ 的波场振幅
- * @param[out]     wave_above            每层 z_j- 的波场振幅
- * 
- */
-void grt_propagate_mode_Rayl(
-    MODEL1D_STATE *mstat, const size_t iref, const cplx_t wave[GRT_RAYL_DIM], const cplx_t other[GRT_RAYL_DIM],
-    cplx_t (*wave_below)[GRT_RAYL_DIM], cplx_t (*wave_above)[GRT_RAYL_DIM]);
-
-/** 已知某个界面 z_j+ 上的波场振幅，计算模型每个分界面 z_j+ 和 z_j- 的波场振幅 SH */
-void grt_propagate_mode_Love(
-    MODEL1D_STATE *mstat, const size_t iref, const cplx_t wave[GRT_LOVE_DIM],
-    cplx_t (*wave_below)[GRT_LOVE_DIM], cplx_t (*wave_above)[GRT_LOVE_DIM]);
-
-/** 合并 propagate_mode_Rayl(Love) */
-void grt_propagate_mode(
-    MODEL1D_STATE *mstat, const DISPER_TYPE wtype, const size_t ncols, const size_t iref, 
-    const cplx_t wave[ncols], const cplx_t other[ncols],
-    cplx_t (*wave_below)[ncols], cplx_t (*wave_above)[ncols]);
-#endif
-
 /**
  * 按参考层确定的振幅比例恢复一个模态在所有界面两侧的波场
  * @param[in,out] state   模型状态
