@@ -4,7 +4,7 @@ set -euo pipefail
 
 rm -rf GRN* milrow_sdep* *.tar.gz
 
-# 默认使用已有图片，指定 --local 时重新计算并绘图
+# Use the existing figures by default. Pass --local to recompute the results and redraw the figures
 if [[ ${1:-} == --local ]]; then
     bash run_milrow_grt.sh_
     bash run_milrow_cps.sh_

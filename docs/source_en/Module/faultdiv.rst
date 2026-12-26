@@ -101,33 +101,33 @@ and plots delay contours with |GMT|.
     :language: bash
     :caption: Delay contours for planar rupture (left) and point rupture (right). The horizontal axis is along strike and the vertical axis is down dip; time is in s.
 
-    # 给出一个有限断层母版，沿走向长 20 km，沿倾向长 10 km
+    # Define a finite fault 20 km along strike and 10 km down dip
     cat > fault.inr <<'EOF'
     #  X-start  Y-start  X-fin  Y-fin  Kode  rake  slip  dip  top  bot
     #  -------  -------  -----  -----  ----  ----  ----  ---  ---  ---
     1  0        0        20     0      100   0     1     90   0    10
     EOF
 
-    # 剖分为多个子断层，每个子断层设置不同的破裂延迟
-    # 平面前沿沿 -30 度方向传播
+    # Divide the fault into subfaults and assign a rupture delay to each
+    # The planar rupture front propagates at an angle of -30 degrees
     grt faultdiv -Ffault.inr -R3.0+d-30  -I0.5/0.5 -Odelay_plane.inp
-    # 点破裂从局部坐标 (8, 3) km 开始
+    # The point rupture starts at local coordinates (8, 3) km
     grt faultdiv -Ffault.inr -R3.0+o8/3 -I0.5/0.5 -Odelay_point.inp
 
-    # 规则剖分的断层可以将一些信息导出到 nc 文件
+    # Export selected properties of the regular subfault grid to NetCDF
     grt fault2nc -Fdelay_plane.inp -Odelay_plane.nc
     grt fault2nc -Fdelay_point.inp -Odelay_point.nc
 
-    # 绘图
+    # Plot the results
     gmt begin delay png
         gmt set FONT_ANNOT_PRIMARY 11p FONT_LABEL 12p FONT_TITLE 14p MAP_FRAME_TYPE plain
         gmt subplot begin 1x2 -Fs10c/5c -M0.8c -R0/20/0/10 -JX10c/-5c
-            # 横轴为走向距离，纵轴为下倾距离，保持两个方向的距离比例一致
+            # Use equal scales for distance along strike (horizontal) and down dip (vertical)
             gmt subplot set 0
             gmt basemap -Bxa5f1+l"Along strike (km)" -Bya2f1+l"Down dip (km)" -BWSen+t"Plane rupture: delay (s)"
             gmt grdcontour "delay_plane.nc?delay" -C0.25 -A0.5+f10p -Gn1 -Wc0.6p,gray40 -Wa1p,black
 
-            # 每 0.25 s 绘制等值线，每 0.5 s 标注延迟时间，+号标出起裂点
+            # Contour every 0.25 s, label every 0.5 s, and mark the rupture origin with a plus sign
             gmt subplot set 1
             gmt basemap -Bxa5f1+l"Along strike (km)" -Bya2f1+l"Down dip (km)" -BWSen+t"Point rupture: delay (s)"
             gmt grdcontour "delay_point.nc?delay" -C0.25 -A0.5+f10p -Gn1 -Wc0.6p,gray40 -Wa1p,black

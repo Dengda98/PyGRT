@@ -7,14 +7,14 @@ function _plot(){
     title=$2
     args=$3
 
-    # 在 mac 上运行 ncap2 总是需要指定“输出文件”， weird
+    # On macOS, specify an output file for ncap2
     JUNK=".JUNK"
 
-    # 最高阶
+    # Highest mode number
     maxmode=$(ncap2 -O -s 'print(max(mode))' $filepath $JUNK | awk '{print $NF}')
-    # 最高频率
+    # Maximum frequency
     maxfreq=$(ncap2 -O -s 'print(max(freq))' $filepath $JUNK | awk '{print $NF}')
-    # 取合适的速度范围
+    # Choose a suitable velocity range
     minc=$(ncap2 -O -s 'print(min(u))' $filepath $JUNK | awk '{print $NF}')
     maxc=$(ncap2 -O -s 'print(max(u))' $filepath $JUNK | awk '{print $NF}')
     c1=$(echo "scale=1; $minc - ($maxc - $minc) * 0.05" | bc)

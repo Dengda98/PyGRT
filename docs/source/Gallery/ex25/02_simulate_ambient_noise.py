@@ -1,4 +1,4 @@
-"""读取已有源台文件，合成 ZNE 背景噪声"""
+"""Read the source and station files and synthesize ambient noise in ZNE components."""
 
 # BEGIN
 import pygrt

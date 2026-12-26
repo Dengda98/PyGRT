@@ -9,9 +9,9 @@ from obspy import read
 easts = np.arange(0.01, 10.01, 0.01)
 easts_rng = [0.01, 10.0, 0.01]
 norths_rng = [0.0, 0.0, 1.0]
-rs = np.array([10]) # 震中距数组，km
-nt = 801     # 总点数，不要求2的幂次
-dt = 0.01    # 采样时间间隔(s)
+rs = np.array([10]) # Epicentral distances (km)
+nt = 801     # Number of samples (need not be a power of two)
+dt = 0.01    # Sampling interval (s)
 Vp, Vs, Rho = 5.0, 3.0, 2.2
 t = np.arange(0, nt)*dt
 
@@ -20,8 +20,8 @@ bound2 = sys.argv[2]
 isuniform = sys.argv[3] == 'y'
 
 # =============================================================
-depsrc = 3.    # 震源深度 km
-deprcv = 1.    # 台站深度 km
+depsrc = 3.    # Source depth (km)
+deprcv = 1.    # Station depth (km)
 if isuniform:
     modarr = np.array([
         [2.0,  Vp, Vs, Rho],
@@ -43,11 +43,11 @@ pymod1.static_greenfn(depsrc=depsrc, deprcv=deprcv, norths=norths_rng, easts=eas
 static1 = pygrt.io.read_nc_variables("stgrn1.nc")
 
 # =============================================================
-# 设置上下翻转模型
+# Reverse the model vertically
 if bound2 == 'halfspace':
     modarr2 = np.flipud(modarr)
     H = np.sum(modarr[:-1, 0])
-    modarr2[0,0] = max(max((depsrc, deprcv)) - H, 0) + 1.0  #  顶部半空间加 1km 厚度作为参考偏移
+    modarr2[0,0] = max(max((depsrc, deprcv)) - H, 0) + 1.0  #  Add a 1 km reference offset in the upper half-space
 else:
     modarr2 = np.flipud(modarr[:-1, :])
 
@@ -55,8 +55,8 @@ H = np.sum(modarr2[:, 0])
 if bound1 != 'halfspace':
     modarr2 = np.vstack((modarr2, modarr[0,:]))
 
-depsrc2 = H - depsrc  # 震源深度 km
-deprcv2 = H - deprcv  # 台站深度 km
+depsrc2 = H - depsrc  # Source depth (km)
+deprcv2 = H - deprcv  # Station depth (km)
 print(modarr2)
 print(modarr2.shape, depsrc2, deprcv2)
 
@@ -123,7 +123,7 @@ fig.tight_layout()
 # fig.savefig(f"test_flip1.svg", bbox_inches='tight')
 fig.savefig(f"{bound1}_{bound2}.svg", bbox_inches='tight')
 
-# 删除中间计算结果，仅保留成图
+# Remove intermediate files and keep only the figures
 import shutil
 for name in [modfile1, modfile2, "GRN1", "GRN2", "stgrn1.nc", "stgrn2.nc"]:
     p = Path(name)

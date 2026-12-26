@@ -14,27 +14,27 @@ y1=-2.5
 y2=2.5
 dy=0.15
 
-# -R 直接指定震中距，-e 表示计算空间导数
+# Use -R to specify epicentral distances directly and -e to compute spatial derivatives
 grt static greenfn -Mmilrow -D${depsrc}/${deprcv} -R0/10/0.15 -e -Ostgrn.nc
 
-# -N 表示输出 ZNE 分量，-X/-Y 指定二维接收网格
+# Use -N for ZNE output and -X/-Y to define a 2D receiver grid
 grt static syn -S1e24 -M33/50/120 -e -N -Gstgrn.nc -X$x1/$x2/$dx -Y$y1/$y2/$dy -Ostsyn_dc_zne.nc
 
-# 计算应变
+# Compute strain
 grt static strain -Gstsyn_dc_zne.nc
 
-# 计算体应变
+# Compute dilatation
 grt static dilatation -Gstsyn_dc_zne.nc
 
-# 计算旋转
+# Compute rotation
 grt static rotation -Gstsyn_dc_zne.nc
 
-# 计算应力
+# Compute stress
 grt static stress -Gstsyn_dc_zne.nc
 # END
 
 # BEGIN SPROJ
-# 接收断层形态与震源机制独立设置
+# Specify the receiver fault geometry independently of the focal mechanism
 grt static sproj -Gstsyn_dc_zne.nc -M90/60/0
 # END SPROJ
 
@@ -46,11 +46,11 @@ python run.py
 
 python plot.py
 
-# 打包本页文档、输入文件、脚本和运行结果
+# Archive the page, input files, scripts, and results
 rm -f *.tar.gz
 example=$(basename "$PWD")
 tar -czf "../${example}.tar.gz" -C .. "$example"
 mv "../${example}.tar.gz" "${example}.tar.gz"
 
-# 打包后删除计算结果，节省本地空间
+# Remove the results after archiving to save disk space
 rm -f stgrn.nc stsyn_*.nc

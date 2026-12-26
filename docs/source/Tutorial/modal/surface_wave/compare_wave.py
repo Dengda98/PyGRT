@@ -19,21 +19,21 @@ gs = GridSpec(4, 3, hspace=0, wspace=0.1, height_ratios=[1,1,1,0.3], figure=fig)
 for isrc, (stype, sname) in enumerate(zip(['DD', 'DS', 'SS'], ['45°DS', 'DS', 'SS'])):
     for ich, (ch, chname) in enumerate(zip(['Z', 'R', 'T'], ['Vertical', 'Radial', 'Transverse'])):
         ax = fig.add_subplot(gs[ich, isrc])
-        # 去除所有边框
+        # Hide all plot borders
         ax.set_xticks([])
         ax.set_yticks([])
         for spine in ax.spines:
             ax.spines[spine].set_visible(False)
 
-        # 标注分量名
+        # Label the components
         if isrc == 0:
             ax.text(-0.1, 0.5, chname, va='center', ha='right', fontsize=10, transform=ax.transAxes)
 
-        # 标注震源名
+        # Label the sources
         if ich == 0:
             ax.text(0.5, 1.2, sname, va='bottom', ha='center', fontsize=10, transform=ax.transAxes)
 
-        # DD 源没有切向分量，利用空位放置共用图例
+        # The DD source has no transverse component. Use the empty panel for the shared legend
         if stype == 'DD' and ch == 'T':
             ax.legend(*fig.axes[0].get_legend_handles_labels(), loc="center", frameon=False)
             continue
@@ -45,7 +45,7 @@ for isrc, (stype, sname) in enumerate(zip(['DD', 'DS', 'SS'], ['45°DS', 'DS', '
         ax.set_xlim([20, 80])
 
 ax = fig.add_subplot(gs[-1, -2])
-# 去除所有边框
+# Hide all plot borders
 ax.set_xticks([])
 ax.set_yticks([])
 for spine in ax.spines:

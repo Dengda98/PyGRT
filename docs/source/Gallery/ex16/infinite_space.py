@@ -2,8 +2,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
 
-nt = 801     # 总点数，不要求2的幂次
-dt = 0.01    # 采样时间间隔(s)
+nt = 801     # Number of samples (need not be a power of two)
+dt = 0.01    # Sampling interval (s)
 t = np.arange(0, nt)*dt
 rs = np.arange(0.01, 10.01, 0.01)
 
@@ -12,8 +12,8 @@ mu = Rho * Vs**2
 lam = Rho * Vp**2 - 2*mu
 Delta = (lam + mu) / (lam + 3.0*mu)
 
-depsrc = 3.    # 震源深度 km
-deprcv = 1.    # 台站深度 km
+depsrc = 3.    # Source depth (km)
+deprcv = 1.    # Station depth (km)
 
 def static_theoretical(ij:str):
     D = np.hypot(depsrc - deprcv, rs)
@@ -55,7 +55,7 @@ def dynamic_theoretical(ij:str):
         arr[t >= t0] = 1
         return arr
 
-    # 积分后的结果
+    # Integrated waveforms
     near = 1/(4.0*np.pi*Rho) * (3.0*gam_ij - delta_ij) / R**3 * 0.5 * heaviside(R/Vp)*(np.fmin(t, R/Vs)**2 - (R/Vp)**2)
     Pfar = 1/(4.0*np.pi*Rho*Vp**2) * gam_ij / R * heaviside(R/Vp)
     Sfar = - 1/(4.0*np.pi*Rho*Vs**2) * (gam_ij - delta_ij) / R * heaviside(R/Vs)

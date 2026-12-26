@@ -13,30 +13,30 @@ dists = np.arange(0.1, 50, 1)
 
 pymod = pygrt.PyModel1D(grn="GRN", stgrn="stgrn.nc", modelpath=modname)
 
-# nt=1 时只计算实频率为零的频点
-# C 反变换写 SAC 时乘了 df=1/(nt*dt)，故时域首点 * dt 即还原频域幅值
+# With nt=1, compute only the frequency sample whose real part is zero
+# The C inverse transform applies df=1/(nt*dt). Multiply the first SAC sample by dt to recover the spectral amplitude
 dt = 100.0
 pymod.greenfn(depsrc=depsrc, deprcv=deprcv, dists=dists.tolist(), nt=1, dt=dt, zeta=1.0)
-# 多震中距：按子目录名末段解析 dist，再按 dists 顺序读入
+# Read dist from each directory suffix and load traces in the order of dists
 dist2st = {
     float(p.name.rsplit("_", 1)[-1]): read(str(p / "*.sac"))
     for p in Path("GRN").iterdir() if p.is_dir()
 }
 stgrnLst = [dist2st[float(d)] for d in dists]
 
-# 静态解
+# Static solution
 pymod.static_greenfn(depsrc=depsrc, deprcv=deprcv, dists=dists.tolist())
 static_grn = pygrt.io.read_nc_variables("stgrn.nc")
 
-# 绘制
-coef = 1e-20 * 1e25  # 1e25 为地震矩
+# Plot the results
+coef = 1e-20 * 1e25  # The seismic moment is 1e25
 
-# 绘制零频结果
+# Plot the zero-frequency results
 fig, ax = plt.subplots(figsize=(6,6))
 dynamic_Z = np.zeros_like(dists)
 dynamic_R = np.zeros_like(dists)
 for i, st in enumerate(stgrnLst):
-    # SAC 中 Z 已取反为向上为正，无需再乘 -1
+    # SAC already uses positive Z upward, so no sign change is needed
     dynamic_Z[i] = st.select(channel='EXZ')[0].data[0] * dt * coef
     dynamic_R[i] = st.select(channel='EXR')[0].data[0] * dt * coef
 
@@ -56,7 +56,7 @@ ax.grid()
 
 fig.savefig(f'{modname}.svg', bbox_inches='tight')
 
-# 删除中间计算结果，仅保留成图
+# Remove intermediate files and keep only the figures
 import shutil
 for name in ["GRN", "stgrn.nc"]:
     p = Path(name)

@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# 发起运行相关脚本
+# Run the example scripts
 
 set -euo pipefail
 

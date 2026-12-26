@@ -1,4 +1,4 @@
-# 有限断层输入文件由 run.sh 构建
+# run.sh creates the finite-fault input file
 import numpy as np
 import pygrt
 

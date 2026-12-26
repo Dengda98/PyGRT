@@ -50,7 +50,7 @@ def plot_syn(stsyn: Stream, out: str | None = None, sigs: np.ndarray | None = No
         ax.legend(loc='upper left')
 
         ylims = ax.get_ylim()
-        # 绘制到时
+        # Mark the arrival times
         ax.vlines(travtP, *ylims, colors='b', linewidths=0.5)
         ax.text(travtP, ylims[1], "P", ha='left', va='top', color='b')
         ax.vlines(travtS, *ylims, colors='r', linewidths=0.5)
@@ -64,8 +64,8 @@ def plot_syn(stsyn: Stream, out: str | None = None, sigs: np.ndarray | None = No
         fig.savefig(out, bbox_inches='tight')
     plt.close(fig)
 
-# 固定同一剪切源，仅改变面积归一化的矩率时间函数，持续时间均为 0.6 s
-# integrate_order=1 对应 CLI -I1，得到阶跃型断层错动的位移
+# Keep the shear source fixed and vary only the unit-area moment-rate function. Each pulse lasts 0.6 s
+# integrate_order=1 (CLI: -I1) gives the displacement for step-like fault slip here
 moment = 1e24
 azimuth = 39.2
 time_functions = [
@@ -82,7 +82,7 @@ for name, time_function in time_functions:
     sigs = read(f"{output_path}/sig.sac")[0].data
     plot_syn(st, f"{name}.svg", sigs)
 
-# 删除中间计算结果，仅保留成图
+# Remove intermediate files and keep only the figures
 shutil.rmtree("GRN")
 for name, _ in time_functions:
     shutil.rmtree(f"syn_{name}")

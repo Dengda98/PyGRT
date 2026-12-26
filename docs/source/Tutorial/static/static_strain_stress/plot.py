@@ -14,7 +14,7 @@ def plot_static(data: dict, title: str, out: str, unit: str = "", clim_ratio: fl
     nrows = len(chs) // ncols
     fig, axs = plt.subplots(nrows, ncols, sharex=True, sharey=True, squeeze=False, layout="constrained")
 
-    # 与库仑应力图一致，同一物理量的所有分量共用以零为中心的色标
+    # Use one zero-centered color scale per quantity, as in the Coulomb stress plot
     cmap = pygrt.plot.get_anatolia_cmap()
     peak = max(np.max(np.abs(data[ch])) for ch in chs)
     limit = max(peak * clim_ratio, np.finfo(float).eps)
@@ -29,7 +29,7 @@ def plot_static(data: dict, title: str, out: str, unit: str = "", clim_ratio: fl
     for ax in axs[:, 0]:
         ax.set_ylabel("North (km)")
 
-    # 为底部的水平色标留出空间
+    # Leave room for the horizontal color bar at the bottom
     ratio = min(axs.flat[0].get_data_ratio(), 2.0)
     if ncols > 1:
         fig.suptitle(title)

@@ -1,4 +1,4 @@
-# 有限断层输入文件由 run.sh 构建
+# run.sh creates the finite-fault input file
 import numpy as np
 import pygrt
 
@@ -11,7 +11,7 @@ pymod.greenfn(
 # END GRN
 
 # BEGIN SRC SYN
-# 每行已是子断层，指定不再剖分以保留每行一个子源；不覆盖行末时间函数
+# Keep one source per subfault row and use the time function at the end of each row
 pymod.syn(src_fault="fault_rupture.inp", src_fault_size=(0, 0), dist=20.0, azimuth=30.0, deprcv=0.0,
           output_path="syn_ff", calc_upar=True, integrate_order=1)
 pygrt.tensor.stress("syn_ff")

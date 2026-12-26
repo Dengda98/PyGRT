@@ -16,7 +16,7 @@ zeta = 0.8
 
 # compute Green's Functions
 pymod.greenfn(depsrc=depsrc, deprcv=deprcv, dists=rs, nt=nt, dt=dt, zeta=zeta, taper_high=0)
-# 仅一个震中距，可用通配符读回
+# With only one epicentral distance, we can read the files with a wildcard
 st_grt = read("GRN_pygrt/*/*.sac")
 
 
@@ -28,7 +28,7 @@ try:
 except Exception as e:
     print(str(e))
 
-# 删除中间计算结果，仅保留成图
+# Remove intermediate files and keep only the figures
 import shutil
 from pathlib import Path
 p = Path("GRN_pygrt")

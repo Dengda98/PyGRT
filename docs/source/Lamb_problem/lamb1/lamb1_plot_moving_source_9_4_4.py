@@ -18,7 +18,7 @@ def solve_station(x1, x2):
     distance = np.hypot(x1, x2)
     azimuth = np.degrees(np.arctan2(x2, x1)) % 360.0
     tbar = beta * times / distance
-    # lamb1 返回 pi^2*mu*r*u，图 9.4.4 使用 pi^2*mu*u
+    # lamb1 returns pi^2*mu*r*u, whereas Fig. 9.4.4 uses pi^2*mu*u
     return pygrt.analytic.lamb1(nu=nu, tbar=tbar, azimuth=azimuth, cbar=cbar) / distance
 
 

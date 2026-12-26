@@ -36,7 +36,7 @@ ker2asc
 
 .. gmtplot::
 
-    # 示例模型
+    # Example model
     cat > mod <<EOF
     0.0  4.0 2.7 2.5
     EOF

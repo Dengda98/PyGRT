@@ -2,7 +2,7 @@
 # START BUILD MODEL
 import pygrt
 
-# 直接使用模型文件路径
+# Pass the model file path directly
 pymod = pygrt.PyModel1D(modelpath="milrow")
 
 # END BUILD MODEL
@@ -15,14 +15,14 @@ from obspy import read
 
 pymod = pygrt.PyModel1D(grn="GRN", modelpath="milrow")
 
-# 结果写入 GRN/milrow_{depsrc}_{deprcv}_{dist}/
+# Results are written to GRN/milrow_{depsrc}_{deprcv}_{dist}/
 pymod.greenfn(depsrc=2.0, deprcv=0.0, dists=[5, 8, 10], nt=500, dt=0.02)
 # END GRN
 # -----------------------------------------------------------------------------------
 
 # ----------------------------------------------------------------------
 # BEGIN READ GRN
-# 需要时再显式读回；多震中距时需指定子目录，单震中距可用 GRN/*/*.sac
+# Read a specific subdirectory for multiple distances or use GRN/*/*.sac for one distance
 stgrn = read("GRN/milrow_2_0_5/*.sac")
 
 print(stgrn)

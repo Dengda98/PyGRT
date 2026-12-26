@@ -1,7 +1,7 @@
 import numpy as np
 import pygrt
 
-# 使用 USGS 配套 FSP 中的六层模型计算静态格林函数库
+# Build a static Green's function library using the six-layer model from the USGS FSP file
 pymod = pygrt.PyModel1D(modelpath="usgs.model", stgrn="stgrn.nc")
 pymod.static_greenfn(
     depsrc=np.arange(1.0, 35.0 + 1e-8, 2.0),

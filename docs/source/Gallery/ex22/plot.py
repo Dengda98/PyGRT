@@ -1,4 +1,4 @@
-"""绘制《地震学中的 Lamb 问题（下）》图 5.8.3、5.8.4 的有限断层位移"""
+"""Plot finite-fault displacements from Figs. 5.8.3 and 5.8.4 of Lamb's Problem in Seismology, Vol. II."""
 
 import matplotlib
 
@@ -17,7 +17,7 @@ for mechanism, number in [("strike_slip", "5_8_3"), ("thrust", "5_8_4")]:
 
     for index, dx in enumerate(("10", "5", "2.5", "2", "1", "0.5")):
         offset = (5-index)*spacing
-        # 书中 x1、x2、x3 对应 North、East、Down，因此垂直分量取 -Z
+        # The book uses north, east, and down for x1, x2, and x3, so use -Z for the vertical component
         for axis, component, sign in zip(axes, "NEZ", (1, 1, -1)):
             if dx == "0.5":
                 surface = read(f"results/{mechanism}_dx{dx}_z0/{component}.sac")[0]

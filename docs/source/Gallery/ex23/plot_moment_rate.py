@@ -1,4 +1,4 @@
-"""绘制 PyGRT 总标量矩率与 USGS 发布曲线的对比图"""
+"""Compare the total scalar moment rate from PyGRT with the USGS curve."""
 
 import matplotlib
 
@@ -9,14 +9,14 @@ import numpy as np
 from obspy import read
 
 
-# 两条曲线分别使用各自的时间采样，USGS 文件首行给出的间隔为 0.01 s
+# Use each curve's own time samples. The first line of the USGS file specifies a 0.01 s interval
 reference_time, reference_rate = np.loadtxt("moment_rate.mr", skiprows=2).T
 signal = read("syn/sig.sac")[0]
 syn_time = signal.times() + signal.stats.sac.b
-syn_rate = signal.data.astype(float) * 1e-7  # dyne·cm/s 转为 N m/s
+syn_rate = signal.data.astype(float) * 1e-7  # Convert dyne cm/s to N m/s
 
-# 采用 4 s 的等效矩形窗展示子断层内部传播平滑，该窗宽不是 PARAM 文件给出的参数
-# 离散卷积权重之和为 1，使用完整卷积保留尾部，保证总地震矩不变
+# Use a 4 s boxcar to illustrate smoothing within subfaults. This width is independent of the PARAM file
+# Use unit-sum weights and keep the convolution tail to preserve the total seismic moment
 box_duration = 4.0
 box_samples = max(1, int(round(box_duration / signal.stats.delta)))
 boxcar = np.ones(box_samples) / box_samples

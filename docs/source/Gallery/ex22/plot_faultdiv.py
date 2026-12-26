@@ -1,4 +1,4 @@
-"""绘制六种断层剖分，复现《地震学中的 Lamb 问题（下）》图 5.8.2 的网格示意"""
+"""Plot the six fault meshes in Fig. 5.8.2 of Lamb's Problem in Seismology, Vol. II."""
 
 import matplotlib
 
@@ -10,7 +10,7 @@ from matplotlib.collections import PolyCollection
 
 plt.rcParams.update({"font.family": "DejaVu Serif", "mathtext.fontset": "stix", "font.size": 11})
 
-# 两种机制使用相同的局部网格，这里读取走滑断层的实际剖分，展开到断层面
+# Both mechanisms share a mesh. Map the strike-slip subfaults onto the fault plane
 parent = np.loadtxt("strike_slip.inr", skiprows=2)
 origin = parent[1:3]
 along = parent[3:5] - origin

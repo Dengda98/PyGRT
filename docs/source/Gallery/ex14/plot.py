@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 from obspy import read
 import pygrt
 
-# 震源深度为 1 m，台站位于地表
+# The source is 1 m deep and the station is at the surface
 with TemporaryDirectory() as grn:
     model = pygrt.PyModel1D(grn=grn, modelpath="model")
     model.greenfn(depsrc=0.001, deprcv=0, dists=10, nt=1000, dt=0.01, gf_source=["VF", "HF"], calc_upar=True, print_log=False)

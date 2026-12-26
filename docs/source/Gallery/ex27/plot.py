@@ -7,7 +7,7 @@ from pygrt.io import read_dispersion, read_eigenfunction
 plt.rcParams.update({"font.family": "STIXGeneral", "font.size": 11, "mathtext.fontset": "stix", "axes.linewidth": 0.7})
 waves = (("R", "Rayleigh"), ("L", "Love"))
 
-# 相速度频散
+# Phase velocity dispersion
 fig, axes = plt.subplots(1, 2, figsize=(7.4, 3.2), sharey=True, layout="constrained")
 for ax, (wave, title) in zip(axes, waves):
     dispersion = read_dispersion(f"phase_{wave}.nc")
@@ -18,7 +18,7 @@ axes[0].set_ylabel("Phase velocity (km/s)")
 fig.savefig("dispersion.svg")
 plt.close(fig)
 
-# 位移本征函数
+# Displacement eigenfunctions
 model = np.loadtxt("ocean")
 interfaces = np.cumsum(model[:-1, 0])
 fig, axes = plt.subplots(1, 2, figsize=(9, 3.6), width_ratios=(2, 1), sharey=True, layout="constrained")
@@ -28,7 +28,7 @@ for ax, (wave, title) in zip(axes, waves):
     depth = result["z"]
     layers = interfaces[interfaces < depth[-1]]
 
-    # 取位移实部，只调整相邻阶的零线间距，保留导出的振幅
+    # Plot real displacements with their original amplitudes, adjusting only the spacing between modal baselines
     ncols = 4 if wave == "R" else 2
     displacement = np.stack([result["eigfn"][mode][0, :, :ncols:2] for mode in modes])
     span = 0.93

@@ -1,7 +1,7 @@
 import numpy as np
 import pygrt
 
-# 限定本例所需的深度和震中距范围
+# Limit depths and epicentral distances to the ranges needed here
 pymod = pygrt.PyModel1D(modelpath="usgs.model", grn="GRN")
 pymod.greenfn(
     depsrc=np.arange(2.0, 35.0 + 1e-8, 3.0),

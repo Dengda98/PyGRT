@@ -9,53 +9,53 @@ plt.rcParams.update({
     "mathtext.fontset": "cm"
 })
 
-# 定义半无限空间模型 
+# Define the half-space model
 Vp = 8     # km/s
 Vs = 4.62  # km/s
 Rho = 3.3  # g/cm^3
 
-# 泊松比
+# Poisson's ratio
 nu = 0.5 * (1 - 2*(Vs/Vp)**2) / (1 - (Vs/Vp)**2)
 
-# 模型数组，半无限空间
+# Model array for the half-space
 modarr = np.array([
     [0.,  Vp, Vs, Rho],
 ])
 
-# 剪切模量
+# Shear modulus
 mu = Vs**2 * Rho
 
-depsrc = 0.0  # 震源深度 km
-deprcv = 0.0  # 台站深度 km
+depsrc = 0.0  # Source depth (km)
+deprcv = 0.0  # Station depth (km)
 
-rs = np.array([10]) # 震中距数组，km
+rs = np.array([10]) # Epicentral distances (km)
 
-nt = 1000     # 总点数，不要求2的幂次
-dt = 0.005    # 采样时间间隔(s)
+nt = 1000     # Number of samples (need not be a power of two)
+dt = 0.005    # Sampling interval (s)
 
-idx = 0      # 震中距索引
+idx = 0      # Epicentral distance index
 r = rs[idx]
 
-# 将频域解的物理时间转换为无量纲时间
+# Convert physical time in the frequency-domain solution to dimensionless time
 tbar = np.arange(0, nt)*dt * Vs/r
 
 modfile = "_halfspace_mod"
 np.savetxt(modfile, modarr)
 pymod = pygrt.PyModel1D(grn="GRN", modelpath=modfile)
-# 计算格林函数（仅一个震中距，可用通配符读回）
+# Compute Green's functions at a single distance so the files can be read with a wildcard
 pymod.greenfn(depsrc=depsrc, deprcv=deprcv, dists=rs, nt=nt, dt=dt)
 st = read("GRN/*/*.sac")
 
-# 卷积阶跃函数
+# Convolve with a step function
 st.integrate()
 
 
-# 时域解
+# Time-domain solution
 u = pygrt.analytic.lamb1(nu=nu, tbar=tbar, azimuth=0).reshape(-1, 9)
 u = u[:, [0,2,4,6,8]]
 u.shape
 
-# 频域解
+# Frequency-domain solution
 v = np.zeros_like(u)
 coef = np.pi * np.pi * mu * r 
 v[:,0] = st.select(channel='HFR')[0].data * coef
@@ -87,7 +87,7 @@ axs[0,1].set_title("From Frequency-Domain")
 
 fig.savefig("lamb1_compare_freq_time.svg", bbox_inches='tight')
 
-# 删除中间计算结果，仅保留成图
+# Remove intermediate files and keep only the figures
 import shutil
 for name in ["GRN", "_halfspace_mod"]:
     p = Path(name)

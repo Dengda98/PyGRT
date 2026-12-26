@@ -8,7 +8,7 @@ grt greenfn -Mmilrow -D2/0 -R10,100 -N500/0.02 -H0.5/0.5 -A1e-3 -S -OGRN
 
 python run.py
 
-# 打包本页文档、输入文件、脚本和运行结果
+# Archive the page, input files, scripts, and results
 example=$(basename "$PWD")
 rm -f "${example}.tar.gz"
 tar -czf "../${example}.tar.gz" -C .. "$example"
