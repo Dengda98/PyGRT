@@ -69,11 +69,12 @@ def main():
     output = Path(os.environ.get("READTHEDOCS_OUTPUT", DOCS / "build")).resolve() / "html"
 
     if target == "index":
-        # 在版本根目录保留域名验证文件和静态入口
+        # RTD 负责选择默认版本，版本入口用相对路径跳转到该版本的中文首页
         shutil.copytree(SOURCE / "_extra", output, dirs_exist_ok=True)
         (output / "index.html").write_text(
-            '<!doctype html>\n<meta charset="utf-8">\n<title>PyGRT</title>\n'
-            '<h1>PyGRT</h1>\n<a href="zh-cn/">中文</a> | <a href="en/">English</a>\n',
+            '<!doctype html>\n<html lang="zh-CN">\n<meta charset="utf-8">\n'
+            '<meta http-equiv="refresh" content="0; url=zh-cn/">\n'
+            '<title>PyGRT</title>\n<a href="zh-cn/">PyGRT 中文文档</a>\n</html>\n',
             encoding="utf-8",
         )
     else:
