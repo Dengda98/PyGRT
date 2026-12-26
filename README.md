@@ -15,9 +15,9 @@
 </h2>
 
 <h4 align="center">
-  <a href="https://pygrt.readthedocs.io/zh-cn/"><strong>Chinese Document</strong></a>
+  <a href="https://pygrt.readthedocs.io/latest/zh-cn"><strong>中文文档</strong></a>
   &nbsp;|&nbsp;
-  English Document (coming soon)
+   <a href="https://pygrt.readthedocs.io/latest/en"><strong>English Document</strong></a>
 </h4>
 
 <p align="center">
