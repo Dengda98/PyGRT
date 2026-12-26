@@ -61,10 +61,12 @@ typedef struct {
         bool active;
         int dif_times;
     } J;
-    /** 时间函数 */
+    /** 震源时间函数或接收端滤波 */
     struct {
         bool active;
-        char *option;  ///< 完整 -D 时间函数选项
+        char *option;   ///< 震源时间函数的完整 -D 选项
+        bool isRicker;  ///< 是否在接收端进行雷克子波滤波
+        real_t f0;      ///< 雷克子波主频，Hz
     } D;
     /** 根目录检索时的震源和台站深度 */
     struct {
@@ -312,10 +314,6 @@ printf("\n"
 "                    are automatically area-normalized.\n"
 "                    e.g. \n"
 "                         -D%c/tfunc.txt \n", GRT_SIG_CUSTOM); printf(
-"                  Also accepts a signed Ricker convolution wavelet:\n"
-"                  -D%c/<f0>, <f0> is the dominant frequency in Hz.\n", GRT_SIG_RICKER); printf(
-"                  Its analytic peak amplitude is 1, without area normalization;\n"
-"                  it is not a unit-slip source process.\n"
 "                  To match the time interval in Green's Functions, \n"
 "                  parameters of Time Function will be slightly modified.\n"
 "                  The corresponding Time Function will be saved\n"
@@ -324,6 +322,11 @@ printf("\n"
 "                  Append +d<delay> for rupture delay in seconds.\n"
 "                  Append a complete -D option at the end of each fault row\n"
 "                  to specify its rupture process.\n"
+"\n"
+"                  -D%c/<f0> applies a zero-phase Ricker filter.\n", GRT_SIG_RICKER); printf(
+"                  <f0> is the dominant frequency in Hz. No +d is allowed.\n"
+"                  The wavelet has unit peak amplitude in the time domain.\n"
+"                  No sig.sac is written.\n"
 "\n"
 "    -I<odr>       Order of integration. Default not use\n"
 "\n"
@@ -546,7 +549,14 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
                 } else {
                     GRT_SAFE_FREE_PTR(Ctrl->D.option);
                     Ctrl->D.active = true;
-                    GRT_SAFE_ASPRINTF(&Ctrl->D.option, "-D%s", optarg);
+                    Ctrl->D.isRicker = optarg[0] == GRT_SIG_RICKER;
+                    if(Ctrl->D.isRicker) {
+                        if(sscanf(optarg + 2, "%lf%c", &Ctrl->D.f0, &extra) != 1 || !isfinite(Ctrl->D.f0) || Ctrl->D.f0 <= 0) {
+                            GRTBadOptionError(D, "Expected -Dr/<f0> with a positive Ricker frequency and no +d.");
+                        }
+                    } else {
+                        GRT_SAFE_ASPRINTF(&Ctrl->D.option, "-D%s", optarg);
+                    }
                 }
                 break;
 
@@ -647,6 +657,10 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv){
     // 有限震源文件不能与点源强度、机制或源深度选项同时使用
     if(Ctrl->C.active && (Ctrl->S.active || mechanisms || Ctrl->Depth.s_active)) {
         GRTRaiseError("Finite sources and point-source parameters are mutually exclusive.");
+    }
+
+    if(Ctrl->C.active && Ctrl->D.isRicker) {
+        GRTBadOptionError(D, "Ricker filtering is not allowed for finite sources.");
     }
 
     // 点源必须显式指定震源强度
@@ -1016,6 +1030,44 @@ static void syn_one_pair(const GRT_MODULE_CTRL *Ctrl, const DYGRNLIB *lib, const
 }
 
 /**
+ * 对同一接收点的全部分量做零相位雷克子波滤波
+ * @param[in,out]  data    按分量连续存放的波形
+ * @param[in]      nc      分量数
+ * @param[in]      nt      每个分量的样本数
+ * @param[in]      dt      采样间隔 (s)
+ * @param[in]      f0      主频 (Hz)
+ */
+static void filter_ricker(real_t *data, int nc, size_t nt, real_t dt, real_t f0)
+{
+    if(!(f0 > 0 && f0 < 0.5 / dt)) {
+        GRTRaiseError("Ricker frequency must be positive and below Nyquist.");
+    }
+
+    // 补零两个主周期，避免波形绕回记录起点
+    size_t nfft = nt + (size_t)ceil(2.0 / (f0 * dt));
+    size_t nf = nfft / 2 + 1;
+    real_t df = 1.0 / (nfft * dt);
+    FFTW_HOLDER *fwd = grt_create_fftw_holder_R2C_1D(nfft, dt, nf, df);
+    FFTW_HOLDER *inv = grt_create_fftw_holder_C2R_1D(nfft, dt, nf, df);
+
+    // 时域单位峰值对应 R(f) = 2*q^2*exp(-q^2)/(sqrt(pi)*f0)，计入 FFTW 逆变换的 1/nfft
+    real_t scale = 2.0 / (sqrt(PI) * f0 * nfft);
+    for(int c = 0; c < nc; ++c) {
+        real_t *x = data + c * nt;
+        memcpy(fwd->w_t, x, nt * sizeof(*x));
+        fftw_execute(fwd->plan);
+        for(size_t k = 0; k < nf; ++k) {
+            real_t q = k * df / f0;
+            inv->W_f[k] = fwd->W_f[k] * (scale * q * q * exp(-q * q));
+        }
+        fftw_execute(inv->plan);
+        memcpy(x, inv->w_t, nt * sizeof(*x));
+    }
+    grt_destroy_fftw_holder(fwd);
+    grt_destroy_fftw_holder(inv);
+}
+
+/**
  * 合成多点震源到单个接收点，并立即保存该点的结果
  *
  * @param[in]  Ctrl     命令行参数
@@ -1080,6 +1132,10 @@ static void syn_one_receiver(const GRT_MODULE_CTRL *Ctrl, const DYGRNLIB *lib, c
         for(int i = 0; i < nzero; ++i) {
             memset(data + (size_t)zero_channels[i] * nt, 0, nt * sizeof(*data));
         }
+    }
+
+    if(Ctrl->D.isRicker) {
+        filter_ricker(data, nc, nt, lib->dt, Ctrl->D.f0);
     }
 
     // 使用共同时间窗创建输出头段，再填写接收位置、介质和最早初至
