@@ -17,14 +17,15 @@
     + **-D0**\ */file* - (Experimental) Custom time function. The file *file* accepts one amplitude column or two columns of time (s) and amplitude.
       Two-column input is linearly interpolated to the sampling interval *dt*. Custom time functions are automatically area-normalized.
 
-    **-Dr**\ */f0* is also supported for convolution with a Ricker wavelet, where *f0* is the dominant frequency (Hz).
-    It is scaled to an analytical peak of 1, without area normalization.
-
     Append **+d**\ *delay* to set a nonnegative delay in s, for example, **-Dc/1.5/2.5+d4.0**.
     
     When a time function is specified explicitly, :file:`sig.sac` is generated in the output root directory, starting at 0 and including the delay in its length.
     For a point source, it stores the time function without source-strength scaling; for a finite fault, it stores the total scalar moment rate (dyne·cm/s).
     Time integration and differentiation options do not modify *sig.sac*.
+
+    Only the :doc:`syn` module supports **-Dr**\ */f0* to convolve point-source synthetics
+    with a zero-phase Ricker wavelet of dominant frequency *f0* (Hz) and unit time-domain peak.
+    This option does not accept **+d** or write :file:`sig.sac`.
 
 
 

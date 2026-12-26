@@ -19,7 +19,7 @@
 #define GRT_SIG_PARABOLA          'p'  ///< 抛物波代号
 #define GRT_SIG_TRAPEZOID         't'  ///< 梯形波代号
 #define GRT_SIG_ASYMMETRIC_COSINE 'c'  ///< 非对称余弦波代号
-#define GRT_SIG_RICKER            'r'  ///< 雷克子波信号
+#define GRT_SIG_RICKER            'r'  ///< 雷克子波滤波
 #define GRT_SIG_CUSTOM            '0'  ///< 自定义时间函数代码
 
 
@@ -36,7 +36,7 @@ bool grt_check_tftype_tfparams(const char tftype, const char *tfparams);
 
 /**
  * 根据类型和参数生成时间函数
- * 时间函数按矩形法进行面积归一化，即 dt 乘样本和为 1（雷克子波保留单位峰值）
+ * 时间函数按矩形法进行面积归一化，即 dt 乘样本和为 1
  * 自定义时间函数按 dt 乘样本和归一化，非单位面积时警告
  * 积分相对幅值绝对积分接近零时，无法归一化并报错
  * 可在参数末尾追加 +d<delay> 指定延迟，单位为 s
@@ -190,22 +190,6 @@ real_t * grt_get_trap_wave(real_t dt, real_t *T1, real_t *T2, real_t *T3, int *N
  * @return   real_t 指针
  */
 real_t *grt_get_asymmetric_cosine_wave(real_t dt, real_t *T1, real_t *T2, int *Nt);
-
-
-
-/**
- * 生成雷克子波
- * 峰值时刻为 1/f0，保留解析波形的单位峰值
- * 
- * \f[ f(t)=(1-2 \pi^2 f_0^2 (t-t_0)^2 ) e^{ - \pi^2 f_0^2 (t-t_0)^2} \f]
- * 
- * @param[in]     dt        采样间隔
- * @param[in]     f0        主频
- * @param[out]    Nt        返回的点数
- * 
- * @return   real_t 指针
- */
-real_t * grt_get_ricker_wave(real_t dt, real_t f0, int *Nt);
 
 
 /**

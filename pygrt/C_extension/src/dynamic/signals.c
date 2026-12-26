@@ -8,7 +8,7 @@
  * 
  *    信号长度应能整除采样间隔。
  * 
- *    时间函数按矩形法进行面积归一化，以匹配离散卷积（雷克子波保留单位峰值）
+ *    时间函数按矩形法进行面积归一化，以匹配离散卷积
  *    自定义时间函数检查离散积分，非单位面积时警告并自动归一化
  * 
  */
@@ -90,16 +90,6 @@ static bool check_time_function_base(const char tftype, const char *tfparams){
         }
         if(t1 <= 0.0 || t2 <= 0.0) {
             GRTRaiseError("Asymmetric cosine rise and fall durations must be positive (%s).", tfparams);
-        }
-    }
-    // 雷克子波
-    else if(GRT_SIG_RICKER == tftype){
-        real_t f0;
-        if(1 != sscanf(tfparams, "%lf", &f0)) {
-            return false;
-        }
-        if(f0 <= 0) {
-            GRTRaiseError("f0(%s) should be larger than 0.\n", tfparams);
         }
     }
     // 自定义时间函数
@@ -186,13 +176,6 @@ real_t * grt_get_time_function(int *TFnt, real_t dt, const char tftype, const ch
         real_t t1 = 0.0, t2 = 0.0;
         sscanf(base, "%lf/%lf", &t1, &t2);
         tfarr = grt_get_asymmetric_cosine_wave(dt, &t1, &t2, &tfnt);
-    }
-
-    // 雷克子波
-    else if(GRT_SIG_RICKER == tftype){
-        real_t f0 = 0.0;
-        sscanf(base, "%lf", &f0);
-        tfarr = grt_get_ricker_wave(dt, f0, &tfnt);
     }
 
     // 自定义时间函数
@@ -457,31 +440,6 @@ real_t *grt_get_asymmetric_cosine_wave(real_t dt, real_t *T1, real_t *T2, int *N
 
     *T1 = peak * dt;
     *T2 = (last - peak) * dt;
-    *Nt = nt;
-    return arr;
-}
-
-
-real_t * grt_get_ricker_wave(real_t dt, real_t f0, int *Nt){
-    if(dt <= 0.0 || f0 <= 0.0) {
-        GRTRaiseError("Ricker frequency and sampling interval must be positive.");
-    }
-    if(1.0 / dt <= 2.0 * f0) {
-        GRTRaiseError("Compare to sampling freq (%.3f), dominant freq (%.3f) is too high.", 1.0 / dt, f0);
-    }
-
-    // 峰值时刻为 1/f0，采样窗口覆盖其前后各一个周期
-    real_t peak_time = 1.0 / f0;
-    int nt = 2 * ((int)floor(peak_time / dt + 1e-8) + 1);
-    real_t *arr = GRT_SAFE_CALLOC(nt, sizeof(*arr));
-
-    // 按下标直接计算时间，避免累加 dt 的舍入误差，保留解析波形的单位峰值
-    for(int n=0; n<nt; ++n) {
-        real_t phase = PI * f0 * ((real_t)n * dt - peak_time);
-        real_t phase2 = phase * phase;
-        arr[n] = (1.0 - 2.0 * phase2) * exp(-phase2);
-    }
-
     *Nt = nt;
     return arr;
 }

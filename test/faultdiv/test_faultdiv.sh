@@ -22,6 +22,8 @@ grt faultdiv -Ffaults.inr -I0.4/0.6 -Dp/0.5+d1.2 -Osubfaults.inp
 grt faultdiv -Ffaults_surface.inr -I5/5 -R3.5+d90 -Dt/0/0.5/0 -Osubfaults_surface.inp
 grt lamb -H8/4.62/3.3 -N32/0.1 -Csubfaults_surface.inp+i0/0 -R20 -A0 -Dr2 -I1 -P2 -Osyn_surface
 
+# 子断层的震源时间函数不可设为雷克子波
+expect_fail grt faultdiv -Ffaults.inr -I0.4/0.6 -Dr/1.2 -Osubfaults.inp
 # 不支持点源
 expect_fail grt faultdiv -Ffaults.inp -I1/1 -Osubfaults.inp
 # 剖分尺寸须为正数

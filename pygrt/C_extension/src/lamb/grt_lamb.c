@@ -331,10 +331,6 @@ printf("\n"
 "                    are automatically area-normalized.\n"
 "                    e.g.\n"
 "                         -D%c/tfunc.txt\n", GRT_SIG_CUSTOM); printf(
-"                  Also accepts a signed Ricker convolution wavelet:\n"
-"                  -D%c/<f0>, <f0> is the dominant frequency in Hz.\n", GRT_SIG_RICKER); printf(
-"                  Its analytic peak amplitude is 1, without area normalization;\n"
-"                  it is not a unit-slip source process.\n"
 "                  To match the physical time interval, parameters of the time\n"
 "                  function may be slightly modified. The corresponding time\n"
 "                  function is saved as a SAC file under <outdir>.\n"
@@ -588,6 +584,8 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
                         GRTBadOptionError(Dr, "receiver depth should be nonnegative.");
                     }
                     Ctrl->Depth.r_active = true;
+                } else if (optarg[0] == GRT_SIG_RICKER) {
+                    GRTBadOptionError(D, "Ricker filtering is only supported by syn.");
                 } else {
                     GRT_SAFE_FREE_PTR(Ctrl->D.option);
                     Ctrl->D.active = true;

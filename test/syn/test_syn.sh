@@ -18,6 +18,7 @@ grt syn -GGRN -A22 -S1e20 -T1/-2/-5/0.5/3/1.2 -Osyn
 grt syn -GGRN -A22 -S1e20 -Dp/0.6 -Osyn
 grt syn -GGRN -A22 -S1e20 -Dt/0.2/0.2/0.3 -Osyn
 grt syn -GGRN -A22 -S1e20 -Dc/0.2/0.4 -Osyn
+# 点源合成支持零相位雷克子波滤波
 grt syn -GGRN -A22 -S1e20 -Dr/1.2 -Osyn
 # 时间函数按格林函数的 dt 采样
 cat > time_function.txt <<'EOF'
@@ -76,6 +77,12 @@ grt syn -GGRN_MULTI -Cfaults_rupture.inr+i1/1 -Qrcv_points.txt -D0/time_function
 expect_fail grt syn -GGRN_MULTI -Cfaults_partial.inr+i1/1 -Qrcv_points.txt -Osyn_points
 # 破裂延迟不可为负数
 expect_fail grt syn -GGRN_MULTI -Cfaults_negative_delay.inr+i1/1 -Qrcv_points.txt -Osyn_points
+# 有限震源不可通过全局 -D 设置雷克子波
+expect_fail grt syn -GGRN_MULTI -Cfaults.inp+i1/1 -Qrcv_points.txt -Dr/1.2 -Osyn_points
+# 断层文件行末不可指定雷克子波
+expect_fail grt syn -GGRN_MULTI -Cfaults_ricker.inr+i1/1 -Qrcv_points.txt -Osyn_points
+# 即使全局时间函数覆盖行末设置，断层文件中也不可指定雷克子波
+expect_fail grt syn -GGRN_MULTI -Cfaults_ricker.inr+i1/1 -Qrcv_points.txt -Di -Osyn_points
 
 # 未指定多深度、多距离库对应的震源深度、接收深度和距离
 expect_fail grt syn -GGRN_MULTI -A22 -S1e20 -Osyn
@@ -97,6 +104,10 @@ expect_fail grt syn -GGRN_MULTI -Ds2 -Dr0 -S1e20 -Qrcv_points.txt -Osyn
 expect_fail grt syn -GGRN/milrow_2_0_5 -Ds2 -A22 -S1e20 -Osyn
 # 抛物线时间函数的持续时间不可为零或负数
 expect_fail grt syn -GGRN -A22 -S1e20 -Dp/0 -Osyn
+# 雷克子波不可追加 +d，即使延迟为零
+expect_fail grt syn -GGRN -A22 -S1e20 -Dr/1.2+d0 -Osyn
+# 雷克子波主频须低于奈奎斯特频率
+expect_fail grt syn -GGRN -A22 -S1e20 -Dr/5 -Osyn
 
 python -u test_syn.py
 
