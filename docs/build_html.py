@@ -64,22 +64,12 @@ def render(language, source, output, *, fresh=True):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=[*LANGUAGES, "index"])
-    target = parser.parse_args().target
+    parser.add_argument("language", choices=LANGUAGES)
+    language = parser.parse_args().language
     output = Path(os.environ.get("READTHEDOCS_OUTPUT", DOCS / "build")).resolve() / "html"
 
-    if target == "index":
-        # RTD 负责选择默认版本，版本入口用相对路径跳转到该版本的中文首页
-        shutil.copytree(SOURCE / "_extra", output, dirs_exist_ok=True)
-        (output / "index.html").write_text(
-            '<!doctype html>\n<html lang="zh-CN">\n<meta charset="utf-8">\n'
-            '<meta http-equiv="refresh" content="0; url=zh-cn/">\n'
-            '<title>PyGRT</title>\n<a href="zh-cn/">PyGRT 中文文档</a>\n</html>\n',
-            encoding="utf-8",
-        )
-    else:
-        with source_directory(target) as source:
-            render(target, source, output)
+    with source_directory(language) as source:
+        render(language, source, output)
 
 
 if __name__ == "__main__":
