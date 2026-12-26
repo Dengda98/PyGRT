@@ -7,7 +7,7 @@
 static_greenfn
 =======================
 
-:简介: 使用广义反射透射系数矩阵法计算静态格林函数
+使用广义反射透射系数矩阵法计算静态格林函数
 
 语法
 -----------
@@ -118,7 +118,4 @@ static_greenfn
 示例
 -------
 
-详见教程：
-
 + :doc:`/Tutorial/static/static_gfunc/static_gfunc`
-+ :doc:`/Advanced/k-integral/k-integral`

@@ -7,13 +7,7 @@
 okada
 ==================
 
-:简介: 使用 Okada 均匀半空间解析解计算静态位移及其空间导数
-
-Okada 解是均匀弹性半空间中位错源产生静态变形的闭合解析解。
-本模块的实现参考 NIED 的 `DC3D0/DC3D 程序说明 <https://www.bosai.go.jp/e/dc3d.html>`__，
-支持埋藏点源，并可通过 |sCoulomb| 格式的有限断层文件输入断层。
-关于解的背景和 PyGRT 的计算流程，详见 :doc:`/Okada_solution/okada`。
-
+使用 Okada 解析解计算均匀半空间中的静态位移及其空间导数
 
 语法
 -----------
@@ -39,7 +33,9 @@ Okada 解是均匀弹性半空间中位错源产生静态变形的闭合解析�
 --------
 
 :doc:`okada` 模块直接计算均匀弹性半空间中的静态位移。
-点源模式对应 Okada 的 DC3D0 解，矩形断层使用 DC3D 解，
+本模块的实现参考 NIED 的 `DC3D0/DC3D 程序说明 <https://www.bosai.go.jp/e/dc3d.html>`__，
+支持埋藏点源，并可通过 |sCoulomb| 格式的有限断层文件输入断层。
+关于解的背景及其 PyGRT 的计算流程，详见 :doc:`/Okada_solution/okada`。
 
 调用 :doc:`okada` 模块时，需要确定以下五类信息：
 
@@ -115,8 +111,6 @@ Okada 解是均匀弹性半空间中位错源产生静态变形的闭合解析�
 
 示例
 -------
-
-详见
 
 + :doc:`/Okada_solution/okada`
 + :doc:`/Gallery/ex18/ex18`

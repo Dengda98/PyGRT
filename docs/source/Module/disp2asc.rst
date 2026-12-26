@@ -7,7 +7,7 @@
 disp2asc
 =================
 
-:简介: 将 |NetCDF| 格式的面波频散结果转为 ASCII 文件
+将 |NetCDF| 格式的面波频散结果转为 ASCII 文件
 
 
 语法
@@ -63,3 +63,6 @@ disp2asc
 
 示例
 -------
+
++ :doc:`/Tutorial/modal/eigenvalue/eigenvalue`
++ :doc:`/Tutorial/modal/eigenfunction/eigenfunction`

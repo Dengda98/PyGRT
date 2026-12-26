@@ -7,7 +7,7 @@
 static_dilatation
 =====================
 
-:简介: 根据合成的静态位移空间导数计算体应变
+根据合成的静态位移空间导数计算体应变
 
 
 语法
@@ -36,4 +36,4 @@ static_dilatation
 示例
 -------
 
-详见 :doc:`/Tutorial/static/static_strain_stress/static_strain_stress`。
++ :doc:`/Tutorial/static/static_strain_stress/static_strain_stress`

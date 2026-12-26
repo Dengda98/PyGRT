@@ -1,0 +1,9 @@
+.. _-X:
+
+**-X**\ *x1/x2/dx*
+    Specify equally spaced north-coordinate grid points (km). *x1,x2* are the minimum and maximum, respectively, and *dx* is the spacing.
+
+.. _-Y:
+
+**-Y**\ *y1/y2/dy*
+    Specify equally spaced east-coordinate grid points (km). *y1,y2* are the minimum and maximum, respectively, and *dy* is the spacing.

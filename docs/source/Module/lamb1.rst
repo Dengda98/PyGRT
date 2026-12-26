@@ -7,7 +7,7 @@
 lamb1
 ==============
 
-:简介: 使用广义闭合解求解第一类 Lamb 问题
+使用广义闭合解求解第一类 Lamb 问题
 
 语法
 -----------
@@ -92,4 +92,4 @@ lamb1
 示例
 -------
 
-详见 :doc:`/Lamb_problem/lamb1/lamb1` 。
++ :doc:`/Lamb_problem/lamb1/lamb1`

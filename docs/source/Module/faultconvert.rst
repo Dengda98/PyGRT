@@ -7,7 +7,7 @@
 faultconvert
 ========================
 
-:简介: 将 USGS/WISP 的 PARAM、FSP 格式的动态有限断层转换为 |sCoulomb| 格式
+将 USGS/WISP 的 PARAM、FSP 格式的动态有限断层转换为 |sCoulomb| 格式
 
 
 语法

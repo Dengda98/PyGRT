@@ -23,9 +23,9 @@ for model, title in (("layered", "Layered halfspace"), ("halfspace", "Homogeneou
         print(f"{model} {component}: dynamic end = {trace.data[-1]:.6e}, static = {static[component]:.6e} cm")
         if model == "halfspace":
             lamb = read(f"lamb/{component}.sac")[0]
-            ax.plot(lamb.times() + lamb.stats.sac.b, lamb.data, color="0.25", ls=":", lw=1.2, label="Dynamic (Lamb)")
-            ax.axhline(okada[component], color="C3", ls="-.", lw=1.2, label="Static (Okada)")
-            print(f"  Lamb end = {lamb.data[-1]:.6e}, Okada = {okada[component]:.6e} cm")
+            ax.plot(lamb.times() + lamb.stats.sac.b, lamb.data, color="0.25", ls=":", lw=1.2, label="Dynamic (generalized closed form)")
+            ax.axhline(okada[component], color="C3", ls="-.", lw=1.2, label="Static (Okada's analytical solution)")
+            print(f"  Dynamic end (generalized closed form) = {lamb.data[-1]:.6e}, Okada's analytical solution = {okada[component]:.6e} cm")
 
         ax.set_title(component)
         ax.set_ylabel("Displacement (cm)")

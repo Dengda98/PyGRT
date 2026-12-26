@@ -1,0 +1,41 @@
+(15) Compare zero-frequency dynamic and static solutions (reproduction of published results)
+--------------------------------------------------------------------------------------------
+
+Download the example: :download:`ex15.tar.gz`
+
+Here, zero frequency means that the **real frequency is zero**, while the complex
+frequency still has a nonzero imaginary part. When the imaginary part is small, the
+zero-frequency dynamic solution can **approximately** represent static displacement.
+
+.. note::
+
+    The magnitude of the imaginary frequency directly affects the approximation:
+
+    + If the imaginary frequency is too large, the approximation error is evident.
+    + As the imaginary frequency decreases, the horizontal slowness magnitude grows
+      at a given wavenumber. By adjusting the recursive basis of the RT coefficients,
+      **PyGRT** improves kernel stability at large slowness.
+
+Half-space model
+~~~~~~~~~~~~~~~~
+
+`Zhu and Rivera (2002) <https://academic.oup.com/gji/article/148/3/619/823727>`_ tested
+this problem using a half-space model. The following reproduces Figure 2 from that
+paper; see the paper and the example script for the detailed parameters.
+
+.. figure:: halfspace.svg
+    :align: center
+
+The comparison above covers only the explosion source; the next figure compares all
+six source types.
+
+.. figure:: halfspace_all.svg
+    :align: center
+
+Layered model
+~~~~~~~~~~~~~
+
+Only the model is changed; all other parameters remain consistent with the above.
+
+.. figure:: milrow_all.svg
+    :align: center

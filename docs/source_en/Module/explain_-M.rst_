@@ -1,0 +1,16 @@
+.. _-M:
+
+**-M**\ *model*
+    Path to the model file for a horizontally layered medium. The model format is::
+
+        Thickness(km)    Vp(km/s)    Vs(km/s)   Rho(g/cm^3)   [Qp]   [Qs]
+
+    The last two columns, Qp and Qs, may be omitted.
+
+    + If the first value in the first column is positive, this column specifies the **thickness of each layer (km)**.
+      By default, the last layer is a half-space, and its thickness can be set to 0.
+
+    + If the first value in the first column is 0, this column specifies the **depth to the top of each layer (km)**.
+    
+    + A layer with Vs = 0 is a fluid layer.
+

@@ -1,0 +1,4 @@
+.. _-C:
+
+**-C**\ **path**
+    Path to the phase-velocity dispersion results computed by the :doc:`eigenv` module.

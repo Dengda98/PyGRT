@@ -7,7 +7,7 @@
 rotation
 ==============
 
-:简介: 根据合成的动态位移空间导数计算动态旋转张量
+根据合成的动态位移空间导数计算动态旋转张量
 
 
 语法
@@ -43,7 +43,5 @@ rotation
 
 示例
 -------
-
-详见教程：
 
 + :doc:`/Tutorial/dynamic/strain_stress/strain_stress`

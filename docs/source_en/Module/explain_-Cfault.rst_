@@ -1,0 +1,19 @@
+.. _-C:
+
+**-C**\ *faultparam*
+    Specify a finite fault in |sCoulomb| format.
+    For dynamic synthesis, a rupture function and delay can be set for each fault;
+    the global |-D| option overrides these per-row settings.
+
+    The *faultparam* argument can be written as *path*\ **+i**\ *dL/dW*, for example, *faults.inp+i1/1*.
+    *dL* is the along-strike subfault size (km), and *dW* is the down-dip size (km); both must be positive or both zero.
+    Positive sizes enable further subdivision; **+i0/0** represents each rectangular record by a point source at its center, weighted by the full area.
+    **Kode=400/500** are always treated as point sources and are not subdivided.
+
+    * :doc:`syn` and :doc:`static_syn` modules: if **+i** is omitted, both sizes use the smallest positive sampling interval among epicentral distance,
+      source depth, and receiver depth in the library.
+    * :doc:`lamb` module: the **+i** modifier must be specified explicitly for rectangular faults.
+    * :doc:`okada` module: analytical solutions are computed directly for rectangular faults; **+i** cannot be appended.
+
+    Subdivision starts at the beginning of the top edge, with subfaults ordered first along strike and then down dip; the final subfault uses the remaining size.
+    Each subfault is represented by a point source at its actual center, and contributions are summed after weighting the source strength by the actual area.

@@ -50,5 +50,5 @@ def plot_displacement(path: Path, output: Path, title: str) -> None:
     plt.close(fig)
 
 
-plot_displacement(HERE / "okada_point.nc", HERE / "okada_point.svg", "Okada point source")
-plot_displacement(HERE / "okada_finite.nc", HERE / "okada_finite.svg", "Okada finite fault")
+plot_displacement(HERE / "okada_point.nc", HERE / "okada_point.svg", "Okada's analytical solution for a point source")
+plot_displacement(HERE / "okada_finite.nc", HERE / "okada_finite.svg", "Okada's analytical solution for a finite rectangular fault")

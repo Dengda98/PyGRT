@@ -1,0 +1,58 @@
+(26) Dispersion and eigenfunctions under different top and bottom boundary conditions
+-------------------------------------------------------------------------------------
+
+Download the example: :download:`ex26.tar.gz`
+
+This example uses the :doc:`/Module/eigenv` and :doc:`/Module/eigenfn` modules to
+compare Rayleigh- and Love-wave dispersion curves and displacement eigenfunctions
+under different boundary conditions.
+
+The eigenfunction figures show the real parts of displacement for the first four
+orders at **4 Hz**; gray vertical lines mark zero-displacement positions for all
+orders. Exported eigenfunctions are normalized, and all curves are plotted with the
+same scale factor so relative amplitudes across orders and components can be compared directly.
+
+Multilayer model: varying the top boundary
+==========================================
+
+The model is as follows:
+
+.. literalinclude:: multilayer
+    :language: text
+
+The bottom is always a half-space; the top is successively free, rigid, and half-space.
+
+.. figure:: multilayer_dispersion.svg
+    :align: center
+
+    Rayleigh- and Love-wave dispersion curves; the gray dashed line is the half-space S-wave velocity limit.
+
+.. figure:: multilayer_eigenfunctions.svg
+    :align: center
+
+    Rayleigh- and Love-wave displacement eigenfunctions.
+
+Homogeneous single layer: varying both boundaries
+=================================================
+
+The model is as follows:
+
+.. literalinclude:: single_layer
+    :language: text
+
+The layer is **1 km** thick. Compare the four combinations: free–free, free–rigid,
+rigid–free, and rigid–rigid. Rayleigh- and Love-type waves correspond to P-SV and SH
+guided waves in the layer. Near a nonzero cutoff frequency, the guided-wave
+horizontal wavenumber approaches zero, so phase velocity may exceed the medium's P-
+and S-wave speeds; this does not mean that energy propagates at that velocity.
+
+.. figure:: single_layer_dispersion.svg
+    :align: center
+
+    Dispersion curves for Rayleigh- and Love-type waves; gray dotted and dashed lines
+    indicate Vs and Vp, respectively.
+
+.. figure:: single_layer_eigenfunctions.svg
+    :align: center
+
+    Displacement eigenfunctions for Rayleigh- and Love-type waves.

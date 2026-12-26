@@ -7,7 +7,7 @@
 lamb2
 ==============
 
-:简介: 使用广义闭合解求解第二类 Lamb 问题
+使用广义闭合解求解第二类 Lamb 问题
 
 语法
 -----------
@@ -119,4 +119,4 @@ lamb2
 示例
 -------
 
-详见 :doc:`/Lamb_problem/lamb2/lamb2` 。
++ :doc:`/Lamb_problem/lamb2/lamb2`

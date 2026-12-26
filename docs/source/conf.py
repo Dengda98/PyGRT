@@ -6,18 +6,83 @@
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
-import sys, os, pathlib
-import subprocess 
-import setuptools_scm
 import datetime
+import os
+import subprocess
+import sys
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import setuptools_scm
+
 sys.path.insert(0, os.path.abspath('../../'))  # 指向pygrt模块的根目录
 
 html_last_updated_fmt = '%Y-%m-%d'
-git_last_updated_timezone = 'Asia/Shanghai'
 
 
 def setup(app):
-    app.add_css_file('my_theme.css')  
+    app.add_css_file('my_theme.css')
+    app.connect('config-inited', set_author_info)
+    app.connect('env-updated', collect_page_dates)
+    app.connect('html-page-context', set_page_dates)
+
+
+def set_author_info(app, config):
+    config.author = 'Zhu Dengda' if config.language == 'en' else '朱邓达'
+    config.copyright = f"2024-{datetime.date.today().year}, {config.author}"
+
+
+def get_creation_date(path):
+    # 只读取文件头的元数据，忽略正文和示例中的 :date:
+    with path.open(encoding='utf-8-sig') as source:
+        for line in source:
+            if line.startswith(':date:'):
+                return line.removeprefix(':date:').strip()
+            if line.strip() and not line.startswith(':'):
+                break
+    return None
+
+
+def get_update_dates(source):
+    # 一次查询当前版本的中文文档历史，每个文件首次出现的提交即为最近一次修改
+    cmd = ['git', '-c', 'core.quotePath=false', 'log', '--relative', '--no-renames', '--no-show-signature',
+           '--format=%at', '--name-only', '--', '*.rst']
+    try:
+        history = subprocess.check_output(cmd, cwd=source, encoding='utf-8', stderr=subprocess.PIPE)
+    except (OSError, subprocess.CalledProcessError):
+        return {}
+
+    dates = {}
+    timezone = ZoneInfo('Asia/Shanghai')
+    for line in history.splitlines():
+        if line.isdecimal():
+            updated = datetime.datetime.fromtimestamp(int(line), timezone).strftime(html_last_updated_fmt)
+        elif line.endswith('.rst'):
+            dates.setdefault(line, updated)
+    return dates
+
+
+def collect_page_dates(app, env):
+    # 中英文构建均使用 docs/source 下的配置，英文源目录可能是临时软链接目录
+    source = Path(app.confdir)
+    updates = get_update_dates(source)
+    previous = getattr(env, 'page_dates', {})
+    env.page_dates = {}
+    for name in env.found_docs:
+        relative = Path(env.doc2path(name, False))
+        if relative.suffix != '.rst' or not (source / relative).is_file():
+            continue
+        created = get_creation_date(source / relative)
+        if created:
+            env.page_dates[name] = (created, updates.get(relative.as_posix(), created))
+
+    # 中文日期变化时，即使英文译文未改动，也要重新输出对应的 HTML
+    return [name for name in env.found_docs if previous.get(name) != env.page_dates.get(name)]
+
+
+def set_page_dates(app, pagename, templatename, context, doctree):
+    context['created'], context['last_updated'] = app.env.page_dates.get(pagename, (None, None))
+
 
 # 获取全局最新时间函数
 def get_global_last_updated():
@@ -29,8 +94,6 @@ def get_global_last_updated():
         return None
 
 project = 'PyGRT'
-author = '朱邓达'
-copyright = "2024-{}, {}".format(datetime.date.today().year, author)
 # 引入版本信息
 version = setuptools_scm.get_version(root='../..', relative_to=__file__)
 release = version
@@ -54,7 +117,6 @@ extensions = [
     'sphinxcontrib.mermaid',
     'sphinx.ext.imgconverter',
     'sphinx_design',
-    'sphinx_last_updated_by_git',
     'sphinx_jinja',
     "gmtplot",
 ] 
@@ -123,6 +185,7 @@ html_theme_options = {
 }
 
 html_logo = "../../figs/logo_transparent.png"
+html_show_sourcelink = False
 html_static_path = ['_static']
 # 将域名验证文件复制到 HTML 输出目录，并保留 .well-known 路径
 html_extra_path = ['_extra']
@@ -195,5 +258,3 @@ rst_epilog = f"""
 .. |GMT| replace:: `GMT <https://gmt-china.org/>`__
 .. |Matplotlib| replace:: `Matplotlib <https://matplotlib.org/>`__
 """
-
- 

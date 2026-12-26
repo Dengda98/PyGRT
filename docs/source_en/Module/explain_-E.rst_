@@ -1,0 +1,12 @@
+.. _-E:
+
+**-E**\ [**p**]\ *t0*\ [/*v0*]
+    Add a time delay to adjust the waveform start time. By default, output waveforms start at time 0, the origin time.
+    At large epicentral distances, the first P wave arrives later. Adjusting the start time allows the window length defined by |-N| to contain the entire waveform,
+    without using |-N| to extend the window all the way back to the origin time. This avoids unnecessary computation. The following forms are supported:
+
+    + **-E**\ *t0* - Set the start time to :math:`t_0` (s), e.g., **-E**\ *20*.
+    + **-E**\ *t0/v0* - Set a different start time for the record at each epicentral distance :math:`r`,
+      given by :math:`t_0 + \frac{r}{v_0}`, where *v0* is the reference velocity (km/s), e.g., **-E**\ *-10/9*.
+    + **-Ep**\ *t0* - Set a different start time for the record at each epicentral distance :math:`r`,
+      given by :math:`t_0 + t_p`, where :math:`t_p` is the first P-wave arrival time at that distance, e.g., **-Ep**\ *-20*.

@@ -34,14 +34,6 @@
       - :doc:`Okada_solution/okada`
       - :doc:`API/api`
       - :doc:`changelog`
-      - :doc:`copyright`
-
-.. note::
-
-   I'm currently working on the English documentation and expect to release it soon.
-   For now, the documentation is available only in Chinese.
-   You can use your browser's **AI translation** tools to read it in your preferred language.
-
 
 .. toctree::
    :caption: PyGRT 入门
@@ -76,4 +68,3 @@
    Okada_solution/okada
    API/api
    changelog
-   copyright

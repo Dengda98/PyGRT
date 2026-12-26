@@ -1,0 +1,4 @@
+.. _-O:
+
+**-O**\ *outdir*
+    Output directory. PyGRT creates it if needed and overwrites existing files with matching names.

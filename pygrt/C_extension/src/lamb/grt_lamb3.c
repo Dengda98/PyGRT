@@ -66,7 +66,7 @@ static void print_help(void)
 {
 printf("\n"
 "[grt lamb3] %s\n\n", GRT_VERSION);printf(
-"    Compute the generalized closed-form solution for the third-kind Lamb problem\n"
+"    Compute the generalized closed-form solution for Lamb's problem of the third kind\n"
 "    (both the source and receiver are underground).\n"
 "\n"
 "    All outputs are dimensionless and convolved with the step function.\n"

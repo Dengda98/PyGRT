@@ -7,7 +7,7 @@
 dilatation
 ==============
 
-:简介: 根据合成的动态位移空间导数计算体应变
+根据合成的动态位移空间导数计算体应变
 
 
 语法
@@ -37,4 +37,4 @@ dilatation
 示例
 -------
 
-详见 :doc:`/Tutorial/dynamic/strain_stress/strain_stress`。
++ :doc:`/Tutorial/dynamic/strain_stress/strain_stress`

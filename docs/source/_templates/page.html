@@ -1,15 +1,10 @@
 {% extends "!page.html" %}
 
 {% block body %}
-  {% set created = meta.date if meta else none %}
-  {% if created or last_updated %}
+  {% if created %}
     <div class="page-meta" lang="en">
-      {% if created %}
-        <span title="Created"><span aria-hidden="true">📅</span> <span class="date-label">Created:</span> <time>{{ created | e }}</time></span>
-      {% endif %}
-      {% if last_updated %}
-        <span title="Updated"><span aria-hidden="true">✏️</span> <span class="date-label">Updated:</span> <time>{{ last_updated | e }}</time></span>
-      {% endif %}
+      <span title="Created"><span aria-hidden="true">📅</span> <span class="date-label">Created:</span> <time>{{ created | e }}</time></span>
+      <span title="Updated"><span aria-hidden="true">✏️</span> <span class="date-label">Updated:</span> <time>{{ last_updated | e }}</time></span>
     </div>
   {% endif %}
   {{ super() }}

@@ -1,0 +1,21 @@
+(12) Example of a static displacement solution
+----------------------------------------------
+
+Download the example: :download:`ex12.tar.gz`
+
+.. grid:: 3
+
+    .. grid-item::
+
+        .. figure:: disp_dc.svg
+            :align: center
+
+    .. grid-item::
+
+        .. figure:: disp_sf.svg
+            :align: center
+
+    .. grid-item::
+
+        .. figure:: disp_ex.svg
+            :align: center

@@ -14,7 +14,7 @@ from scipy.io import netcdf_file
 
 HERE = Path(__file__).resolve().parent
 CHANNELS = ("Z", "N", "E")
-ROWS = ("PyGRT", "Okada", "PyGRT - Okada")
+ROWS = ("PyGRT", "Okada's analytical solution", "Difference")
 
 
 def read_nc(path: Path) -> Tuple[np.ndarray, np.ndarray, Dict[str, np.ndarray], int]:
@@ -106,19 +106,18 @@ def plot_coulomb_compare(
     output: Path,
     title: str,
 ) -> None:
-    """绘制 PyGRT 和 Okada 的库伦应力对比图"""
+    """绘制 PyGRT 数值解和 Okada 解析解的库伦应力对比图"""
 
     scale = 1e-7  # dyne/cm2 转为 MPa
     diff = pygrt["coulomb"]*scale - okada["coulomb"]*scale
     fields = (pygrt["coulomb"]*scale, okada["coulomb"]*scale, diff)
-    labels = ("PyGRT", "Okada", "PyGRT - Okada")
     limit = max(np.nanmax(np.abs(field)) for field in fields)
     if limit == 0.0:
         limit = 1.0
 
     fig, axes = plt.subplots(1, 3, figsize=(12, 4), layout="constrained")
     extent = (east.min(), east.max(), north.min(), north.max())
-    for axis, field, label in zip(axes, fields, labels):
+    for axis, field, label in zip(axes, fields, ROWS):
         image = axis.imshow(
             field,
             extent=extent,
@@ -150,7 +149,7 @@ def compare_case(
     output_prefix: str,
     title_prefix: str,
 ) -> None:
-    """检查并绘制一组 PyGRT 与 Okada 结果"""
+    """检查并绘制一组 PyGRT 数值解和 Okada 解析解"""
 
     north_okada, east_okada, okada, okada_rot2zne = read_nc(okada_path)
     north_pygrt, east_pygrt, pygrt, pygrt_rot2zne = read_nc(pygrt_path)

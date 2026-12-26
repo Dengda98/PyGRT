@@ -1,0 +1,30 @@
+(17) Effect of attenuation on waveforms
+---------------------------------------
+
+Download the example: :download:`ex17.tar.gz`
+
+The source is at a depth of 7 km and the station is at the surface, with an
+epicentral distance of 20 km and an azimuth of 60°.
+The following is a fully elastic four-layer model.
+
+.. literalinclude:: model
+    :language: text
+
+Keeping layer thicknesses, wave speeds, and density unchanged, set the quality factors
+of every layer to :math:`Q_P=100` and :math:`Q_S=50` to obtain a strongly attenuating
+model.
+
+Both calculations use the same shear source, with strike, dip, and rake angles of
+33°, 50°, and 120°, respectively, and a scalar seismic moment of
+:math:`10^{24}` dyne·cm.
+
+Use a triangular wave of width 1 s (rise and fall times of 0.5 s) as the normalized
+moment-rate function. Convolve it with the displacement response of the impulsive
+shear source to obtain theoretical station velocity records.
+
+
+.. figure:: compare.svg
+    :align: center
+
+    Three-component velocity records for the two models. With attenuation,
+    high-frequency oscillations weaken and peak velocities decrease in all three components.

@@ -1,0 +1,91 @@
+(23) Dynamic displacement and dynamic Coulomb stress changes from a finite-fault source
+---------------------------------------------------------------------------------------
+
+Download the example: :download:`ex23.tar.gz`
+
+This example and :doc:`../ex19/ex19` study the same Mw 7.7 earthquake in Indonesia.
+The source uses the PARAM file from the `USGS finite-fault model
+<https://earthquake.usgs.gov/earthquakes/eventpage/us6000tkt2/finite-fault>`_, and
+the medium is the six-layer model in the accompanying FSP file.
+
+Finite-fault source
+===================
+
+Convert the USGS fault file to |sCoulomb| format with the :doc:`/Module/faultconvert`
+module, preserving slip, asymmetric-cosine duration, and rupture delay for each
+subfault. Then convert it to a |NetCDF| grid file with the :doc:`/Module/fault2nc` module and plot
+the result with |GMT|. Stars mark the centers of zero-delay subfaults. The slip and
+rupture-delay distributions agree with the USGS figure. The left axis is distance
+along dip relative to the nucleation point; the right axis is actual depth.
+
+.. figure:: slip_delay.svg
+    :align: center
+
+Compute the Green's function library
+=====================================
+
+To reduce computation time, this example uses a simple library: source depths from
+2–35 km (3 km interval), covering the actual subfault-center depths, receiver depth
+0, and epicentral distances from 180–300 km (10 km interval). Compute displacement
+Green's functions and spatial derivatives for a shear source with a 500 s time window
+and 1 s sampling interval; after 10× upsampling, the output interval is 0.1 s.
+
+.. tabs::
+
+    .. group-tab:: CLI
+
+        .. literalinclude:: run_grn.sh
+            :language: bash
+
+    .. group-tab:: Python
+
+        .. literalinclude:: run_grn.py
+            :language: python
+
+Synthesis results
+=================
+
+Assume a receiver at epicentral distance 200 km and azimuth 10°. Preserve the
+original fault discretization and row-by-row rupture process, synthesize displacement,
+then compute stress, projected stress, and Coulomb stress. The receiver fault has
+strike/dip/rake 90°/32°/90° and effective friction coefficient 0.4.
+
+.. tabs::
+
+    .. group-tab:: CLI
+
+        .. literalinclude:: run_syn.sh
+            :language: bash
+
+    .. group-tab:: Python
+
+        .. literalinclude:: run_syn.py
+            :language: python
+
+.. figure:: displacement.svg
+    :align: center
+
+    Three-component dynamic displacement at the surface receiver.
+
+.. figure:: stress.svg
+    :align: center
+
+    Normal, shear, and Coulomb stress changes.
+
+Moment-rate function
+====================
+
+The file ``syn/sig.sac`` contains the total scalar moment rate obtained by weighting
+each subfault source process by seismic moment and summing with rupture delays. The
+USGS moment-rate function additionally convolves this result with a normalized
+rectangular window to represent rupture propagation within each subfault, producing
+a smoother published curve.
+
+The figure below shows the original **PyGRT** moment rate and its rectangular-window
+convolution. A 4 s window is used to illustrate smoothing; the convolved result agrees
+well with the published curve.
+
+.. figure:: moment_rate.svg
+    :align: center
+
+    USGS moment rate, total PyGRT scalar moment rate, and rectangular-window convolution.

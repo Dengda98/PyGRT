@@ -7,7 +7,7 @@
 static_rotation
 =======================
 
-:简介: 根据合成的静态位移空间导数计算静态旋转张量
+根据合成的静态位移空间导数计算静态旋转张量
 
 
 语法
@@ -45,7 +45,5 @@ static_rotation
 
 示例
 -------
-
-详见教程：
 
 + :doc:`/Tutorial/static/static_strain_stress/static_strain_stress`

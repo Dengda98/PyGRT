@@ -1,0 +1,118 @@
+(19) Coseismic displacement field and Coulomb stress changes from a finite-fault source
+---------------------------------------------------------------------------------------
+
+Download the example: :download:`ex19.tar.gz`
+
+An Mw 7.7 earthquake occurred in Indonesia on 2026-08-14 at 21:58:21 (UTC).
+Based on the `USGS finite-fault rupture model
+<https://earthquake.usgs.gov/earthquakes/eventpage/us6000tkt2/finite-fault>`_,
+**PyGRT** computes the surrounding coseismic displacement field and Coulomb stress
+changes. The layered model is the six-layer model in the accompanying USGS FSP file,
+the same as in :doc:`../ex23/ex23`.
+
+Finite-fault source
+===================
+Extract the fault header and data from the USGS `Coulomb input file
+<https://earthquake.usgs.gov/pdl/products/urn:usgs-product:us:finite-fault:us6000tkt2_1:1787347333870/contents/coulomb.inp>`_
+to obtain a finite-fault file in |sCoulomb| format. The first few lines are:
+
+.. literalinclude:: coulomb-fault.inp.head
+    :language: text
+
+You can also use the :doc:`/Module/faultconvert` module to convert USGS PARAM or FSP
+finite-fault files to |sCoulomb| format; see :doc:`../ex23/ex23`. Static solutions do
+not use the dynamic-rupture parameters in these files.
+
+Compute the Green's function library
+=====================================
+Use receiver depth 0, source depths from 1 to 35 km at 2 km intervals, and epicentral
+distances from 0 to 500 km at 2 km intervals.
+
+.. tabs::
+
+    .. group-tab:: CLI
+
+        .. literalinclude:: run_grn.sh
+            :language: bash
+
+    .. group-tab:: Python
+
+        .. literalinclude:: run_grn.py
+            :language: python
+
+Synthesis results
+=================
+Define a horizontal receiver grid with northing from -200 to 200 km at 10 km intervals
+and easting from -210 to 210 km at 10 km intervals. For comparison, compute
+Okada's analytical solution using the following homogeneous half-space parameters:
+:math:`V_P=6\,\mathrm{km/s}`, :math:`V_S=3.464\,\mathrm{km/s}`, and
+:math:`\rho=2.7\,\mathrm{g/cm^3}`.
+
+For convenience when plotting in geographic coordinates, complete the computation in
+the local Cartesian system, then convert with the appropriate module or function. The
+reference-point longitude and latitude are extracted from “Map Information” at the
+bottom of the complete Coulomb input file.
+
+.. tabs::
+
+    .. group-tab:: CLI
+
+        .. literalinclude:: run_syn.sh
+            :language: bash
+
+        For conversion between local Cartesian and geographic coordinates, see the
+        :doc:`/Module/xy2geo` and :doc:`/Module/geo2xy` modules.
+
+    .. group-tab:: Python
+
+        .. literalinclude:: run_syn.py
+            :language: python
+
+        For conversion between local Cartesian and geographic coordinates, see the
+        helper functions :func:`pygrt.coord.xy2geo() <pygrt.coord.xy2geo>` and
+        :func:`pygrt.coord.geo2xy() <pygrt.coord.geo2xy>`.
+
+Coseismic displacement field
+============================
+
+The figure below was plotted with |GMT| using the same anatolia color scale as Coulomb.
+
+.. grid:: 2
+
+    .. grid-item::
+
+        .. figure:: layer_disp.png
+            :align: center
+
+            Coseismic displacement field for the USGS six-layer model.
+
+    .. grid-item::
+
+        .. figure:: halfspace_disp.png
+            :align: center
+
+            Coseismic displacement field for the homogeneous half-space model.
+
+Coulomb stress changes
+======================
+
+See the settings in the code block above. Assume effective friction coefficient
+:math:`\mu^{'}=0.4`; the receiver-fault strike, dip, and rake (90°, 32°, and 90°)
+are approximately consistent with those of the source fault.
+
+The receiver is at the surface. The shear modulus of the upper low-velocity layer in
+the USGS model is about 0.70 GPa, far below the 32.40 GPa of the comparison half-space.
+Although the two models have similar displacement and horizontal-strain magnitudes,
+the lower stiffness of the top layer makes surface stress in the layered model
+significantly smaller than in the homogeneous half-space.
+
+.. figure:: layer_coulomb.png
+    :align: center
+
+    Coulomb stress changes for the USGS six-layer model.
+
+
+.. figure:: halfspace_coulomb.png
+    :align: center
+
+    Coulomb stress changes for the homogeneous half-space model.

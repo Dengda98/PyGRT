@@ -1,4 +1,4 @@
-"""比较 Lamb 解析解与 greenfn + syn 的均匀半空间动态结果"""
+"""比较第三类 Lamb 问题的广义闭合解与 greenfn + syn 计算的数值解"""
 
 import shutil
 from math import isfinite

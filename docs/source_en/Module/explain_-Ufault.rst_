@@ -1,0 +1,9 @@
+.. _-U:
+
+**-U**\ *faultparam*
+    Read receiver faults from a finite-fault file in |sCoulomb| format. Only **Kode=100** is supported.
+    Strike, dip, and rake are saved with the results for subsequent stress projection; an undefined rake must be supplied during projection.
+
+    Append **+i**\ *dL/dW* to subdivide faults using positive sizes in km, with each subfault center serving as a receiver.
+    *dL* is the along-strike size, and *dW* is the down-dip size.
+    If the **+i** modifier is omitted or **+i0/0** is set, the center of each fault serves as one receiver.

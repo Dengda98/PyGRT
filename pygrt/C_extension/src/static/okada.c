@@ -3,7 +3,7 @@
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2026-08
  *
- * Okada 静态位移解析解（https://www.bosai.go.jp/e/dc3d.html）
+ * 使用 Okada 解析解计算静态位移（https://www.bosai.go.jp/e/dc3d.html）
  *
  * 本文件按 Okada 的 Fortran 源码改写，内部数组仍保持原程序的 12 个量的顺序
  *

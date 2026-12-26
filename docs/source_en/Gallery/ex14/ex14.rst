@@ -1,0 +1,25 @@
+(14) Compute synthetic seismograms for a shallow source
+---------------------------------------------------------
+
+Download the example: :download:`ex14.tar.gz`
+
+Use a source depth of 1 m and a surface station 10 km away to compute the dynamic
+full-wave Green's functions of an impulsive single-force source in the following layered model:
+
+.. literalinclude:: model
+    :language: text
+
+The shallow source is only slightly deeper than the surface station, so the kernel
+decays slowly at large wavenumbers. **PyGRT** applies a tail correction for the
+contribution beyond the integration limit and obtains a convergent integral.
+
+.. figure:: displacement.svg
+    :align: center
+
+    Five displacement components, in :math:`10^{-15}\,\mathrm{cm/dyne}`.
+
+.. figure:: derivative_z.svg
+    :align: center
+
+    Partial derivatives of the five displacement components with respect to
+    :math:`z`, in :math:`10^{-20}\,\mathrm{dyne}^{-1}`.

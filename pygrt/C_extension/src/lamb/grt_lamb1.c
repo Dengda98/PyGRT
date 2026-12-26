@@ -58,7 +58,7 @@ static void free_Ctrl(GRT_MODULE_CTRL *Ctrl){
 static void print_help(){
 printf("\n"
 "[grt lamb1] %s\n\n", GRT_VERSION);printf(
-"    Compute the exact generalized closed-form solution for the first-kind Lamb problem\n"
+"    Compute the exact generalized closed-form solution for Lamb's problem of the first kind\n"
 "    (both the source and receiver are on the surface).\n"
 "\n"
 "    Without -C, output contains dimensionless time and the 9 step-convolved fixed-source Green functions Gij.\n"

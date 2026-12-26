@@ -1,0 +1,10 @@
+**-e**
+    Compute spatial derivatives :math:`\dfrac{\partial (u_z, u_r, u_\theta)}{\partial (z, r)}` along with the Green's functions.
+    The derivatives are indicated by ``z`` and ``r`` prefixes in file or variable names.
+    Derivatives with respect to :math:`\theta` depend on the directional factors and are computed by the :doc:`syn` and :doc:`static_syn` modules.
+    
+    Units of the spatial derivatives of Green's functions for different sources are:
+
+    + Explosion source: :math:`10^{-25} \, /\text{dyne} \cdot \text{cm}`
+    + Single-force source: :math:`10^{-20} \, /\text{dyne}`
+    + Shear source: :math:`10^{-25} \, /\text{dyne} \cdot \text{cm}`

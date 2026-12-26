@@ -1,0 +1,22 @@
+(7) Compute multichannel records
+--------------------------------
+
+Download the example: :download:`ex07.tar.gz`
+
+This example uses the following thin-layer model to compute multichannel full-wave
+and Rayleigh-wave records excited by a vertical impulsive force at the surface.
+All receivers are at the surface, with epicentral distances of 0.5–1.5 km.
+
+Thin-layer model:
+
+.. literalinclude:: mod
+    :language: text
+
+Compute the full-wave solution with the :doc:`/Module/greenfn` module. For the
+surface-wave solution, first use the :doc:`/Module/eigenv` module to compute
+dispersion, then use the :doc:`/Module/modsum` module to sum fundamental and
+higher-order Rayleigh waves. Both waveforms use a 0.02 s sampling interval and a
+16 s time window.
+
+.. figure:: multi_traces.svg
+    :align: center

@@ -1,0 +1,21 @@
+(2) Finite-difference validation of spatial derivatives of dynamic displacement
+-------------------------------------------------------------------------------
+
+Download the example: :download:`ex02.tar.gz`
+
+Finite differences approximate the displacement derivatives with respect to :math:`z`
+and :math:`r`:
+
+.. math::
+
+   \frac{\partial \mathbf{u}}{\partial z} &\approx \frac{\mathbf{u}(r, z+\Delta z) - \mathbf{u}(r, z)}{\Delta z} \\
+   \frac{\partial \mathbf{u}}{\partial r} &\approx \frac{\mathbf{u}(r+\Delta r, z) - \mathbf{u}(r, z)}{\Delta r}
+
+In the figures below, the partial derivatives computed directly by PyGRT agree well
+with the finite-difference results for all components.
+
+.. figure:: compare_z.svg
+   :align: center
+
+.. figure:: compare_r.svg
+   :align: center

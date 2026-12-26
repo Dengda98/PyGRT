@@ -1,0 +1,4 @@
+.. _-O:
+
+**-O**\ *outgrid*
+    Output grid file. An existing file with the same name is deleted and recreated.

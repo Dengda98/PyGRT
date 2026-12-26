@@ -1,7 +1,7 @@
 :author: 朱邓达
 :date: 2026-08-17
 
-Okada 解
+Okada 解析解
 ================
 
 .. admonition:: 本页文档示例下载
@@ -10,17 +10,17 @@ Okada 解
     :download:`Okada_solution.tar.gz` |
     解压后进入示例目录，运行 ``bash run.sh`` 即可复现本页示例。
 
-Okada 解是均匀弹性半空间中位错源引起静态变形的闭合解析解。
+Okada 解析解用闭合表达式描述均匀弹性半空间中位错源引起的静态形变。
 Okada (1985) 给出了地表位移的解析表达式，Okada (1992) 将结果推广到半空间内部，
 统一处理走向滑动、倾向滑动和张裂等断层类型。NIED 提供的
 `DC3D0/DC3D 程序说明 <https://www.bosai.go.jp/e/dc3d.html>`__
 对点源、有限矩形断层、位移以及位移空间导数进行了整理。
 
-**目前， Okada 解已经作为辅助模块引入到 PyGRT 中。**
+**PyGRT 已通过辅助模块提供 Okada 解析解。**
 
 .. note::
 
-    Okada 解的适用介质是均匀各向同性弹性半空间。
+    Okada 解析解的适用介质是均匀各向同性弹性半空间。
     在这个特殊模型中，它作为解析解可以为 PyGRT 的数值结果提供 benchmark。
 
 
@@ -40,7 +40,7 @@ PyGRT 的常规静态计算流程是先建立静态格林函数，再根据震�
 PyGRT 如何引入 Okada 解析解
 ----------------------------
 
-PyGRT 在 C 代码层面实现了 Okada 点源和矩形有限断层的计算函数，
+PyGRT 在 C 代码中实现了点源和有限矩形断层的 Okada 解析解，
 并由 :doc:`/Module/okada` 模块负责参数解析、坐标转换和 NetCDF 输出。
 计算过程可以概括为：
 
@@ -72,7 +72,7 @@ PyGRT 在 C 代码层面实现了 Okada 点源和矩形有限断层的计算函�
 并直接计算点源或有限断层的静态位移。
 
 输出同样采用与 :doc:`/Module/static_syn` 模块对齐的 |NetCDF| 格式，包括位移、可选的位移空间导数以及坐标和介质属性。
-因此，Okada 结果可以直接应用到后续静态计算流程。
+因此，Okada 解析解的计算结果可以直接用于后续静态计算。
 
 
 示例
@@ -101,12 +101,12 @@ PyGRT 在 C 代码层面实现了 Okada 点源和矩形有限断层的计算函�
 .. figure:: okada_point.svg
     :align: center
 
-    点源 Okada 解的 Z、N、E 位移
+    使用 Okada 解析解计算的点源位移（Z、N、E 分量）
 
 .. figure:: okada_finite.svg
     :align: center
 
-    有限矩形断层 Okada 解的 Z、N、E 位移
+    使用 Okada 解析解计算的有限矩形断层位移（Z、N、E 分量）
 
 
 参考文献

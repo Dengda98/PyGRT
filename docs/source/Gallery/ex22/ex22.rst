@@ -6,8 +6,10 @@
 
 下载示例： :download:`ex22.tar.gz`
 
-本例采用 :doc:`/Module/faultdiv` 模块剖分有限断层，再用 :doc:`/Module/lamb` 模块计算均匀半空间中的位移闭合解，
-比较不同剖分尺度对合成波形的影响，复现了 **《地震学中的 Lamb 问题（下）》** (|zhang2024|) 中的结果。
+首先使用 :doc:`/Module/faultdiv` 模块剖分有限断层。
+:doc:`/Module/lamb` 模块随后利用 Lamb 问题的广义闭合解，
+计算各子断层在均匀半空间中激发的位移并叠加。
+本例比较不同剖分尺度对合成波形的影响，复现了 **《地震学中的 Lamb 问题（下）》** (|zhang2024|) 中的结果。
 
 均匀半空间的介质参数为 :math:`V_P=8.0` km/s、:math:`V_S=4.62` km/s、
 :math:`\rho=3.3` g/cm\ :sup:`3`。

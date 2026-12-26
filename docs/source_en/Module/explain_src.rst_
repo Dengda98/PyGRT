@@ -1,0 +1,25 @@
+.. _-F:
+
+**-F**\ *fn/fe/fz*
+    Set the single-force source parameters. The force in each direction is multiplied by the scaling factor defined by |-S|. For the z direction, see :ref:`Warning <warning_src_zdir>`.
+
+    + *fn* - Northward force
+    + *fe* - Eastward force
+    + *fz* - Vertically downward force
+
+
+.. _-M:
+
+**-M**\ *strike/dip[/rake]*
+    Set the shear/tensile source parameters, with angles in °.
+
+    + *strike* - Fault strike, 0~360
+    + *dip* - Fault dip, 0~90
+    + *rake* - Rake, -180~180 [omitting *rake* specifies a tensile source]
+
+.. _-T:
+
+**-T**\ *Mxx/Mxy/Mxz/Myy/Myz/Mzz*
+    Set the 6 moment-tensor source components, with subscripts x (north), y (east), and z (down).
+    Each component is multiplied by *scale* specified by |-S|.
+    For the z direction, see :ref:`Warning <warning_src_zdir>`.

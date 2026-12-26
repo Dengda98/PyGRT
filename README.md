@@ -31,7 +31,7 @@
 - **Static solutions** (static Green's functions and displacement fields)
 - **Displacement gradients and derived quantities** (strain, dilatation, rotation, stress, and Coulomb stress changes)
 - **Multiple source types** (explosion, single-force, double-couple, tensile, moment-tensor, and finite-fault sources)
-- **Auxiliary modules** (kernels, Lamb problem, Okada solution, format conversions, and ambient noise simulation)
+- **Auxiliary modules** (kernels, Lamb's problem, Okada's analytical solution, format conversions, and ambient noise simulation)
 
 # Quick Install
 

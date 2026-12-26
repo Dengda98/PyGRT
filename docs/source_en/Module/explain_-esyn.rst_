@@ -1,0 +1,7 @@
+**-e**
+    Synthesize the nine spatial derivatives of displacement along with displacement.
+    ZRT output uses prefixes **z/r/t** for
+    :math:`\partial_z`, :math:`\partial_r`, and :math:`r^{-1}\partial_\theta`, respectively;
+    ZNE output uses prefixes **z/n/e** for derivatives with respect to upward, north, and east coordinates, respectively.
+    For example, *nE* denotes the derivative of eastward displacement with respect to the north coordinate.
+    The angular derivatives in ZRT do not yet include cylindrical-coordinate connection terms; these are added by the subsequent strain, rotation, and stress modules.

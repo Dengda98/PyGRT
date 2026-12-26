@@ -1,0 +1,4 @@
+.. _-P:
+
+**-P**\ *nthreads*
+    Number of threads; all threads are used by default.

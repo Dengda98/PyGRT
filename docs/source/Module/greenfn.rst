@@ -7,7 +7,7 @@
 greenfn
 =================
 
-:简介: 使用广义反射透射系数矩阵法计算动态全波解格林函数
+使用广义反射透射系数矩阵法计算动态全波解格林函数
 
 语法
 -----------
@@ -133,8 +133,4 @@ greenfn
 示例
 -------
 
-详见教程：
-
 + :doc:`/Tutorial/dynamic/gfunc/gfunc`
-+ :doc:`/Advanced/k-integral/k-integral`
-+ :doc:`/Advanced/kernel/kernel`
