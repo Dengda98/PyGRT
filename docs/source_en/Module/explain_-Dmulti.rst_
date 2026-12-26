@@ -1,0 +1,17 @@
+**-Ds**\ *z1/z2/dz*\|\ *z1,z2,...*\|\ *file*
+    List of source depths (km). **-Ds** and **-Dr** must be specified together and cannot be used with **-D**.
+    Depths must be nonnegative, and explicitly listed depths must be strictly increasing.
+    Three forms are supported:
+
+    + **-Ds**\ *z1/z2/dz* - Equally spaced depths in [*z1*, *z2*] with spacing *dz*
+    + **-Ds**\ *z1,z2,...* - Comma-separated source depths
+    + **-Ds**\ *file* - Read source depths from a file containing one value per line
+
+**-Dr**\ *z1/z2/dz*\|\ *z1,z2,...*\|\ *file*
+    List of station or receiver depths (km). The syntax and restrictions are the same as for **-Ds**:
+
+    + **-Dr**\ *z1/z2/dz* - Equally spaced depths in [*z1*, *z2*] with spacing *dz*
+    + **-Dr**\ *z1,z2,...* - Comma-separated station or receiver depths
+    + **-Dr**\ *file* - Read station or receiver depths from a file containing one value per line
+
+For multiple source and receiver depths, PyGRT computes each combination and saves the results separately.

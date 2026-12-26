@@ -1,0 +1,68 @@
+(22) Effect of finite-fault discretization scale on synthetic waveforms
+-----------------------------------------------------------------------
+
+Download the example: :download:`ex22.tar.gz`
+
+This example discretizes a finite fault with the :doc:`/Module/faultdiv` module.
+The :doc:`/Module/lamb` module then uses generalized closed-form solutions to Lamb's problem
+to compute and sum the displacements from individual subfaults in a homogeneous
+half-space. The example compares synthetic waveforms for different
+discretization scales, reproducing results from **《地震学中的 Lamb 问题（下）》**
+(|zhang2024|).
+
+The homogeneous half-space parameters are :math:`V_P=8.0` km/s, :math:`V_S=4.62` km/s,
+and :math:`\rho=3.3` g/cm\ :sup:`3`. The fault is 20 km long and 10 km
+wide, with the center of its upper edge at the surface origin. Final slip is 1 m,
+rupture speed is 3.5 km/s, and each subfault's slip increases linearly to its final
+value over 0.5 s.
+
+The left-lateral strike-slip fault has strike/dip/rake 45°/90°/0° and ruptures
+unilaterally in the positive strike direction. The thrust fault has 90°/45°/90° and ruptures from its
+lower edge toward the upper edge. The receiver is at **(North, East, Depth) = (20, 0, 2) km**.
+A surface receiver at the same horizontal position provides a comparison; the figures
+below show both fault and receiver geometries.
+
+.. figure:: geometry_strike_slip.svg
+    :align: center
+
+    Left-lateral strike-slip fault and receiver geometry.
+
+.. figure:: geometry_thrust.svg
+    :align: center
+
+    Thrust fault and receiver geometry.
+
+Use discretization scales :math:`\Delta x=10,\ 5,\ 2.5,\ 2,\ 1,\ 0.5` km. The local
+grids are the same for both faults. The figure below expands the fault plane to show
+the six discretizations; black dots mark subfault centers.
+
+.. figure:: fig_5_8_2.svg
+    :align: center
+
+    Six discretization scales; values in parentheses are grid counts along strike ×
+    down dip, corresponding to Figure 5.8.2 in the book.
+
+The figure below shows rupture-delay distributions for both faults using the 0.5 km discretization.
+
+.. figure:: delay.png
+    :align: center
+
+    Rupture-delay contours for the strike-slip (left) and thrust (right) faults, in seconds.
+
+The waveform components :math:`u_1,u_2,u_3` are north, east, and down displacement,
+respectively, in centimeters. Curves are vertically offset and labeled by
+discretization scale; the scale bar represents 5 cm. The thick gray curve is the
+finest-grid result at the surface receiver **(20, 0, 0) km**. Waveforms become
+smoother as the discretization scale decreases. The time interval used here is not
+very fine; readers can test finer intervals themselves.
+
+.. figure:: fig_5_8_3.svg
+    :align: center
+
+    Synthetic waveforms for the left-lateral strike-slip fault, corresponding to
+    Figure 5.8.3 in the book.
+
+.. figure:: fig_5_8_4.svg
+    :align: center
+
+    Synthetic waveforms for the thrust fault, corresponding to Figure 5.8.4 in the book.

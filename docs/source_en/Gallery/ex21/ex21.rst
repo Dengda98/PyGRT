@@ -1,0 +1,52 @@
+(21) Consistency check between dynamic full-wave and static solutions
+---------------------------------------------------------------------
+
+Download the example: :download:`ex21.tar.gz`
+
+After the source excitation ends, dynamic displacement should approach the static
+displacement of the same source as the oscillations decay. This example uses a shear
+point source at 3 km depth and a surface station 10 km away at azimuth 60°.
+The focal mechanism has strike/dip/rake = 33°/50°/120° and scalar seismic moment
+:math:`10^{24}` dyne·cm.
+
+Layered half-space and numerical solutions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The model consists of a 5 km-thick top layer over a half-space:
+
+.. literalinclude:: layered
+    :language: text
+
+Use the :doc:`/Module/greenfn` and :doc:`/Module/syn` modules to compute dynamic
+Green's functions and synthesize dynamic displacement in sequence. Use the
+:doc:`/Module/static_greenfn` and :doc:`/Module/static_syn` modules to compute static
+Green's functions and synthesize static displacement in sequence.
+
+.. figure:: compare_layered.svg
+    :align: center
+
+    Dynamic displacement approaches static displacement at late times in the layered half-space.
+
+Homogeneous half-space and analytical solutions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For the homogeneous half-space, use the same material parameters as the top layer above:
+
+.. literalinclude:: halfspace
+    :language: text
+
+Repeat the dynamic and static numerical calculations with the same source and station
+parameters. With a buried source and a surface station, the dynamic problem in the
+homogeneous half-space is :doc:`/Lamb_problem/lamb2/lamb2`.
+The :doc:`/Module/lamb` module computes dynamic displacement using the generalized
+closed-form time-domain solution given in Chapter 7 of 《地震学中的 Lamb 问题（下）》 (|zhang2024|).
+The :doc:`/Module/okada` module computes static displacement using Okada's analytical solution.
+Both dynamic solutions use the same source time function and time integration.
+Both static solutions use the same final seismic moment.
+
+.. figure:: compare_halfspace.svg
+    :align: center
+
+    In a homogeneous half-space, the dynamic numerical solution is compared with the
+    generalized closed-form solution to Lamb's problem of the second kind, and the static
+    numerical solution with Okada's analytical solution.

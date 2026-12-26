@@ -1,0 +1,4 @@
+.. _-D:
+
+**-D**\ *depsrc/deprcv*
+    Source depth *depsrc* (km) and station depth *deprcv* (km).

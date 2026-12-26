@@ -1,0 +1,6 @@
+The output directory is organized according to how receivers are specified. The :doc:`syn` and :doc:`lamb` modules use the same rules:
+
+* **Single point in polar coordinates** (|-R| and |-A|): saved as ``{outdir}/{component}.sac``
+* **Receiver file** (|-Q| or |-U|): saved as ``{outdir}/{index}_{coord_N}_{coord_E}_{deprcv}/{component}.sac``
+
+SAC headers store the actual receiver coordinates and the receiver-fault geometry supplied by |-Q| and |-U| for use by the :doc:`sproj` module.

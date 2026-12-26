@@ -1,0 +1,14 @@
+(1) Example of a dynamic full-wave solution
+-------------------------------------------
+
+Download the example: :download:`ex01.tar.gz`
+
+For the MILROW model, use a shear source at a depth of 5 km with strike, dip, and
+rake angles of 77°, 88°, and 99°. Compute three-component synthetic seismograms at
+a surface station 180 km away and at an azimuth of 39.2°.
+
+This is also the example figure shown on the `PyGRT project page
+<https://github.com/Dengda98/PyGRT>`_.
+
+.. figure:: cover.*
+   :align: center

@@ -7,7 +7,7 @@
 stress
 ==============
 
-:简介: 根据合成的动态位移空间导数计算动态应力张量
+根据合成的动态位移空间导数计算动态应力张量
 
 
 语法
@@ -45,7 +45,5 @@ stress
 
 示例
 -------
-
-详见教程：
 
 + :doc:`/Tutorial/dynamic/strain_stress/strain_stress`

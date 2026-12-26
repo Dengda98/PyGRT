@@ -1,0 +1,30 @@
+(27) Dispersion and eigenfunctions of an ocean-Earth model
+----------------------------------------------------
+
+Download the example: :download:`ex27.tar.gz`
+
+This example uses a layered ocean-Earth model with two water layers totaling **1.15 km**
+in thickness, underlain by three solid layers and a solid half-space. Compute
+Rayleigh- and Love-wave phase-velocity dispersion curves from **0 to 5.2 Hz**, and
+displacement eigenfunctions for all orders at **5 Hz**.
+
+.. literalinclude:: ocean
+    :language: text
+
+.. figure:: dispersion.svg
+    :align: center
+
+    Rayleigh- and Love-wave phase-velocity dispersion curves.
+
+The :doc:`/Module/eigenfn` module outputs eigenfunctions normalized to a common scale.
+In the figure below, each curve's horizontal offset from its gray vertical line
+represents the real displacement, allowing direct comparison of amplitudes across all
+orders in the same panel.
+
+.. figure:: eigenfunctions.svg
+    :align: center
+
+    Displacement eigenfunctions for all orders at **5 Hz**. Solid and dashed lines in
+    the left panel show vertical and radial displacement, respectively; the right panel
+    shows transverse displacement. Order 1 in the left panel is the Scholte wave; its
+    vertical displacement reaches a maximum at the seafloor interface at depth **1.15 km**.

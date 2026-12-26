@@ -1,0 +1,10 @@
+.. _-I:
+
+**-I**\ *odr*
+    Integrate the waveform *odr* times with respect to time.
+
+.. _-J:
+
+**-J**\ *odr*
+    Differentiate the waveform *odr* times with respect to time.
+

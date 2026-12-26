@@ -26,7 +26,7 @@ def plot_kernel(kerDct:dict, RorI:bool, out:Union[str,None]=None):
     vels = kerDct['_vels']
     freqs = kerDct['_freqs']
 
-    fig = plt.figure(figsize=(12, 3*len(srctypes)))
+    fig = plt.figure(figsize=(12, 3.3*len(srctypes)), constrained_layout={"h_pad": 0.12})
     gs = fig.add_gridspec(len(srctypes), 3)
     qwvLst = ['q', 'w', 'v']
     for ik, key in enumerate(ktypes):
@@ -45,9 +45,9 @@ def plot_kernel(kerDct:dict, RorI:bool, out:Union[str,None]=None):
         fig.colorbar(pcm, ax=ax)
 
     if RorI:
-        fig.suptitle("Real parts of Kernels", fontsize=20, x=0.5, y=0.99)
+        fig.suptitle("Real parts of Kernels", fontsize=20)
     else:
-        fig.suptitle("Imag parts of Kernels", fontsize=20, x=0.5, y=0.99)
+        fig.suptitle("Imag parts of Kernels", fontsize=20)
 
     if out is not None:
         fig.savefig(out, bbox_inches='tight')

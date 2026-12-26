@@ -1,0 +1,13 @@
+.. _-B:
+
+**-B**\ **f|F|r|R|h|H**
+    Set the boundary conditions at the top and bottom of the model. Use lowercase letters
+    for the top and uppercase letters for the bottom. Use **f/F** for a free boundary,
+    **r/R** for a rigid boundary, and **h/H** for a half-space. For example,
+
+    + **-BrH** sets a rigid boundary at the top (**r**) and a half-space at the bottom (**H**).
+    + **-BhF** sets a half-space at the top (**h**) and a free boundary at the bottom (**F**).
+
+    By default, the model has a free boundary at the top and a half-space at the bottom,
+    equivalent to **-BfH**. If you set only one boundary, the other retains its default
+    condition.

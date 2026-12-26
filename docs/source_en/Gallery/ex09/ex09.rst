@@ -1,0 +1,36 @@
+(9) Compute dynamic displacement and stress in an ocean-Earth model
+--------------------------------------------------------------------
+
+Download the example: :download:`ex09.tar.gz`
+
+The ocean-Earth model contains a solid-liquid interface. Relevant formulas are
+given in :doc:`/Formula/RT/RT_liquid`.
+
+The example uses the following ocean-Earth model.
+
+.. literalinclude:: mod_sea
+    :language: text
+
+Only vertical displacement and vertical stress are continuous at the solid-liquid
+interface; other components are discontinuous.
+If a source or station lies exactly on the interface, the program warns and exits
+because its layer cannot be determined.
+This example sets the receiver depths to 1.001 km and 0.999 km to show the responses
+on the solid and liquid sides of the interface.
+For synthesis, use **-I1** to treat the shear source as a step source.
+
+.. literalinclude:: run.sh
+    :language: bash
+    :start-after: BEGIN
+    :end-before: END
+
++ Displacement
+
+.. figure:: disp.svg
+    :align: center
+
++ Stress tensor (the receiver is in the liquid layer, so only the identical ZZ, RR,
+  and TT components exist; these are the liquid pressure)
+  
+.. figure:: stress.svg
+    :align: center

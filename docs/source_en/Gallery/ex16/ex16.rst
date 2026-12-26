@@ -1,0 +1,53 @@
+(16) Test of different boundary conditions
+------------------------------------------
+
+Download the example: :download:`ex16.tar.gz`
+
+The sections on :doc:`/Advanced/boundary/boundary` and
+:doc:`/Formula/RT/boundary`
+introduce the boundary conditions and formulas. Although the top and bottom
+boundaries are handled differently, suitable source and receiver depths and model
+parameters form two **vertically flipped** systems for comparison.
+
+.. figure:: flip1.SVG
+    :align: center
+
+    Red dots: sources; blue dots: field points.
+
+
+As shown above, the two systems are vertically flipped, so their results can differ
+only by component signs. This provides a mutual verification test for the top and
+bottom boundary conditions. The comparisons below show that the results agree
+perfectly after correcting the component signs.
+
+Example 1
+~~~~~~~~~
+
+.. figure:: free_halfspace.svg
+    :align: center
+
+    The dynamic solution has been convolved with a step function; the same applies below.
+
+Example 2
+~~~~~~~~~
+
+.. figure:: rigid_halfspace.svg
+    :align: center
+
+Example 3
+~~~~~~~~~
+
+The examples above use layered media. If a single layer is used with both boundaries
+set as half-spaces, this is equivalent to solving **Green's functions in an infinite
+homogeneous space**, which can be verified using analytical solutions.
+
+.. figure:: halfspace_halfspace.svg
+    :align: center
+
+The analytical solutions are shown below. The dynamic-solution formulas follow
+《Quantitative Seismology》, and the static-solution formulas follow
+:doc:`/Formula/source/static_uniform`.
+The results agree with the figure above.
+
+.. figure:: theoretical.svg
+    :align: center

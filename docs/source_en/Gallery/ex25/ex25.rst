@@ -1,0 +1,120 @@
+(25) Ambient-noise simulation based on surface waves
+----------------------------------------------------
+
+Download the example: :download:`ex25.tar.gz`
+
+This example uses the :doc:`/Module/synnoise` module to superpose Rayleigh and Love
+surface waves excited by random single-force sources, synthesizing three-component
+ZNE ambient-noise velocity records at 20 stations. The input, synthesis parameters,
+and results are shown below; see the :doc:`/Module/synnoise` module documentation for full usage.
+
+Model and source/station geometry
+=================================
+
+The example uses the following layered model:
+
+.. literalinclude:: model4
+    :language: text
+
+The 20 stations are all at the surface, evenly spaced along the east–west direction
+with 2 km spacing and a total length of 38 km; the array midpoint is the coordinate
+origin. Taking this point as center, sample 10000 surface sources uniformly by area
+within an annulus of radius 60–100 km.
+
+.. figure:: ambient_figures/geometry.png
+    :align: center
+    :width: 80%
+
+Input files and synthesis parameters
+====================================
+
+The first few lines of the source file are:
+
+.. literalinclude:: sources.txt
+    :language: text
+    :lines: 1-10
+
+The header contains parameter settings for the random single-force sources.
+
+The first few lines of the station file are:
+
+.. literalinclude:: stations.txt
+    :language: text
+    :lines: 1-7
+
+The header specifies a sampling interval of **0.1 s** and record length of **10 hours**.
+
+The synthesis commands are shown below; all use modes 0–10:
+
+.. tabs::
+
+    .. group-tab:: CLI
+
+        See the :doc:`/Module/synnoise` module for the relevant parameters and usage.
+
+        .. literalinclude:: run_synnoise.sh
+            :language: bash
+            :start-after: BEGIN SYNNOISE
+            :end-before: END SYNNOISE
+
+    .. group-tab:: Python
+
+        See the :meth:`synnoise() <pygrt.pymod.PyModel1D.synnoise>` function for the
+        relevant parameters and usage.
+
+        .. literalinclude:: 02_simulate_ambient_noise.py
+            :language: python
+            :start-after: BEGIN
+            :end-before: END
+
+The ZNE records for each station are saved as ``ambient_run/noise/{staID}/[ZNE].sac``.
+
+To synthesize ambient noise directly at measured station locations, use the
+:doc:`/Module/geo2xy` module to convert station longitude/latitude to local northing
+and easting coordinates and prepare the station file. During synthesis, specify the
+same reference point with **-R**; in Python, use **lat0** and **lon0**. The output SAC
+records then contain the measured station coordinates for comparison with observations.
+
+
+Synthesis results
+=================
+
+The output directory contains the model's phase-velocity dispersion results. The
+figure below shows the dispersion curves used for this synthesis.
+
+.. figure:: ambient_figures/dispersion.png
+    :align: center
+
+The example also provides a **simple script for computing ambient-noise
+cross-correlations** to validate the results. The figure below shows the **ZZ**
+cross-correlation for one virtual source; coherent surface-wave signals vary with
+station spacing.
+
+.. figure:: ambient_figures/profiles/STA001.png
+    :align: center
+    :width: 70%
+
+The example also provides a **simple FTAN (Frequency-Time Analysis) script** for
+group- and phase-velocity picking. The figure below shows the processing result for
+one cross-correlation.
+
+.. figure:: ambient_figures/ftan.png
+    :align: center
+
+In real-data processing, dispersion picking also requires dispersion-tracking
+techniques, far-field conditions (for example, station spacing greater than two
+wavelengths), and other quality-control checks.
+
+References
+==========
+
++ Bensen, G. D., Ritzwoller, M. H., Barmin, M. P., Levshin, A. L., Lin, F.,
+  Moschetti, M. P., Shapiro, N. M., and Yang, Y. (2007).
+  Processing seismic ambient noise data to obtain reliable broad-band surface wave dispersion measurements.
+  Geophysical Journal International, 169(3), 1239–1260.
+  doi: `10.1111/j.1365-246X.2007.03374.x <https://doi.org/10.1111/j.1365-246X.2007.03374.x>`_
+
++ Levshin, A. L., and Ritzwoller, M. H. (2001).
+  Automated Detection, Extraction, and Measurement of Regional Surface Waves.
+  Pure and Applied Geophysics, 158(8), 1531–1545.
+  doi: `10.1007/PL00001233 <https://doi.org/10.1007/PL00001233>`_

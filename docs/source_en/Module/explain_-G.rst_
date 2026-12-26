@@ -1,0 +1,9 @@
+.. _-G:
+
+**-G**\ **e|v|h|s**
+    Select the source types to output [**evhs**]. This does not reduce the computational cost.
+
+    + **e** - Explosion source
+    + **v** - Vertical-force source
+    + **h** - Horizontal-force source
+    + **s** - Shear source

@@ -1,0 +1,12 @@
+{% if alternate_language %}
+  {% set current = 'English' if language == 'en' else '中文' %}
+  {% set action = 'Switch to Chinese (中文)' if language == 'en' else '切换到英文 (English)' %}
+  <li class="language-switch">
+    <a href="{{ pathto('../' ~ alternate_language ~ '/' ~ pagename) | e }}" rel="alternate" hreflang="{{ alternate_language }}"
+       title="{{ action }}" aria-label="Language: {{ current }}, {{ action }}">
+      <span class="language-label" lang="en">Language</span>
+      {{ current }}
+      <span class="fa fa-exchange" aria-hidden="true"></span>
+    </a>
+  </li>
+{% endif %}

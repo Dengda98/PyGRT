@@ -1,0 +1,28 @@
+(4) Compute dynamic stress, strain, and rotation tensors
+--------------------------------------------------------
+
+Download the example: :download:`ex04.tar.gz`
+
+For the MILROW model, use a shear source at a depth of 2 km with strike, dip, and
+rake angles of 77°, 88°, and 99°. Compute the dynamic stress, strain, and rotation
+tensors at a surface station 10 km away and at an azimuth of 30°.
+Use **-I1** to obtain the step-source response, then convolve it with a
+0.6 s, area-normalized parabolic wave as the normalized moment-rate function.
+
+Strain tensor
+~~~~~~~~~~~~~
+
+.. figure:: strain.svg
+    :align: center
+
+Stress tensor
+~~~~~~~~~~~~~
+
+.. figure:: stress.svg
+    :align: center
+
+Rotation tensor
+~~~~~~~~~~~~~~~
+
+.. figure:: rotation.svg
+    :align: center

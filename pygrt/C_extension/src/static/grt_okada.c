@@ -3,7 +3,7 @@
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2026-08
  *
- * 使用 Okada 均匀半空间解析解计算静态位移场
+ * 使用 Okada 解析解计算均匀半空间中的静态位移场
  *
  */
 
@@ -112,7 +112,7 @@ static void free_Ctrl(GRT_MODULE_CTRL *Ctrl)
 static void print_help(void){
 printf("\n"
 "[grt okada] %s\n\n", GRT_VERSION);printf(
-"    Compute static displacement and displacement derivatives with the Okada analytical solution.\n"
+"    Compute static displacement and its spatial derivatives using Okada's analytical solution.\n"
 "    The input medium is a homogeneous elastic half-space. The output displacement is in cm\n"
 "    and the displacement derivatives are dimensionless.\n"
 "    The output format follows module `static_syn`.\n"
@@ -133,7 +133,7 @@ printf("\n"
 "              [-X<x1>/<x2>/<dx> -Y<y1>/<y2>/<dy> | -Q<file> | -U<fault>[+i<dL>/<dW>]] [-N] [-e] [-s]\n"
 "\n"
 "    -H specifies <vp>/<vs>/<rho> for a homogeneous elastic half-space.\n"
-"    -C evaluates each sCoulomb fault row as one exact rectangular Okada fault.\n"
+"    -C applies Okada's analytical solution directly to each rectangular sCoulomb fault.\n"
 "    Point-source -Ds is required. Grid receivers require -Dr; -Q/-U provide receiver depths.\n"
 "\n"
 "Options:\n"
@@ -232,7 +232,7 @@ static void parse_axis(const char *text, char option, size_t *n, real_t **values
     for(size_t i = 0; i < *n; ++i) (*values)[i] = a1 + i * delta;
 }
 
-/** 读取并检查 Okada 模块的命令行参数
+/** 读取并检查 okada 模块的命令行参数
  *
  * @param[out]  Ctrl  保存解析结果的参数结构体
  * @param[in]   argc  命令行参数数量
@@ -302,7 +302,7 @@ static void parse_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
                 Ctrl->C.faults = grt_finite_fault_from_option(
                     optarg, &Ctrl->C.nfault, &Ctrl->C.has_i, &Ctrl->C.dL, &Ctrl->C.dW, true, 0, 1, NULL);
                 if(Ctrl->C.has_i){
-                    GRTBadOptionError(C, "subdivision suffix is not used by the direct rectangular Okada solution.");
+                    GRTBadOptionError(C, "Okada's analytical solution for rectangular faults does not use a subdivision suffix.");
                 }
                 break;
 
@@ -517,7 +517,7 @@ static void add_point_source(const GRT_MODULE_CTRL *Ctrl, const OKADA_MEDIUM_PAR
                 ((iret == 2) ? "receiver is above the free surface" : "unknown error");
             x += OKADA_SINGULAR_OFFSET;
             GRTRaiseWarning(
-                "Okada point-source evaluation reached %s (return code %d) at receiver %zu/%zu "
+                "Evaluating Okada's analytical solution for a point source reached %s (return code %d) at receiver %zu/%zu "
                 "(north=%.6g km, east=%.6g km, depth=%.6g km); retry after shifting local X "
                 "by %.6g km.",
                 reason, iret, i + 1, npts, rcvs[i].north, rcvs[i].east, rcvs[i].depth, OKADA_SINGULAR_OFFSET);
@@ -527,7 +527,7 @@ static void add_point_source(const GRT_MODULE_CTRL *Ctrl, const OKADA_MEDIUM_PAR
                 reason = (iret == 1) ? "singular point" :
                     ((iret == 2) ? "receiver is above the free surface" : "unknown error");
                 GRTRaiseWarning(
-                    "Okada point-source retry still reached %s (return code %d) at receiver %zu/%zu; "
+                    "Retrying Okada's analytical solution for a point source still reached %s (return code %d) at receiver %zu/%zu; "
                     "the contribution is set to zero.",
                     reason, iret, i + 1, npts);
             }
@@ -637,7 +637,7 @@ static void add_finite_faults(const GRT_MODULE_CTRL *Ctrl, const OKADA_MEDIUM_PA
                 const char *reason = (iret == 1) ? "singular point" :
                     ((iret == 2) ? "receiver is above the free surface" : "unknown error");
                 GRTRaiseError(
-                    "Okada finite-fault evaluation failed: %s (return code %d) at sCoulomb fault row %zu/%zu "
+                    "Evaluating Okada's analytical solution for a finite fault failed: %s (return code %d) at sCoulomb fault row %zu/%zu "
                     "(Kode=%u) and receiver %zu/%zu (north=%.6g km, east=%.6g km, depth=%.6g km).",
                     reason, iret, nf + 1, Ctrl->C.nfault, fault->kode,
                     i + 1, npts, rcvs[i].north, rcvs[i].east, rcvs[i].depth);
@@ -667,9 +667,9 @@ static void add_finite_faults(const GRT_MODULE_CTRL *Ctrl, const OKADA_MEDIUM_PA
 }
 
 /**
- * 使用公共静态 NetCDF 输出函数写出 Okada 结果
+ * 使用公共静态 NetCDF 输出函数写出 Okada 解析解的计算结果
  *
- * @param[in]  Ctrl    Okada 命令行控制结构体
+ * @param[in]  Ctrl    okada 模块的命令行控制结构体
  * @param[in]  medium  均匀半空间介质参数
  * @param[in]  nrcv    接收点数
  * @param[in]  rcvs    规则网格、任意点或有限接收断层点列表
@@ -719,7 +719,7 @@ static void save_nc(
     grt_static_nc_write(ncid, &receivers, 1, modarr, Ctrl->N.active, Ctrl->e.active, syn, syn_d);
     NC_CHECK(nc_close(ncid));
 }
-/** Okada 子模块主函数 */
+/** okada 子模块主函数 */
 int okada_main(int argc, char **argv)
 {
     GRT_MODULE_CTRL *Ctrl = GRT_SAFE_CALLOC(1, sizeof(*Ctrl));
@@ -763,7 +763,7 @@ int okada_main(int argc, char **argv)
     }
     save_nc(Ctrl, &medium, nrcv, rcvs, syn, syn_d);
 
-    if(!Ctrl->s.active) GRTRaiseInfo("Okada static displacements saved in \"%s\".", Ctrl->O.path);
+    if(!Ctrl->s.active) GRTRaiseInfo("Static displacements from Okada's analytical solution saved in \"%s\".", Ctrl->O.path);
     GRT_SAFE_FREE_PTR(syn);
     GRT_SAFE_FREE_PTR(syn_d);
     GRT_SAFE_FREE_PTR(rcvs);

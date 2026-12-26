@@ -1,0 +1,50 @@
+(5) Convolution with different source time functions
+----------------------------------------------------
+
+Download the example: :download:`ex05.tar.gz`
+
+Use the same shear source in the MILROW model: source depth 2 km, receiver depth
+0.5 km, epicentral distance 10 km, azimuth 39.2°, and strike, dip, and rake angles
+of 77°, 88°, and 99°. The final scalar seismic moment is
+:math:`10^{24}` dyne·cm.
+
+Use ``integrate_order=1`` (the CLI option **-I1**) to obtain the step-source response,
+then convolve it separately with triangular, trapezoidal, parabolic, and asymmetric
+cosine waves, each with a duration of 0.6 s.
+All functions are area-normalized and represent **normalized moment rates**; their
+cumulative integrals describe the progressive fault slip.
+In each figure, the first row shows the time function and the remaining three rows
+show ZRT displacement components, allowing comparison of how the time-function shape
+affects the response of the same source.
+
+Triangular wave
+~~~~~~~~~~~~~~~
+
+Rise and fall times are both 0.3 s, with zero plateau duration.
+
+.. figure:: trig.svg
+    :align: center
+
+Trapezoidal wave
+~~~~~~~~~~~~~~~~
+
+Rise 0.1 s, plateau 0.2 s, fall 0.3 s.
+
+.. figure:: trap.svg
+    :align: center
+
+Parabolic wave
+~~~~~~~~~~~~~~
+
+Duration 0.6 s.
+
+.. figure:: para.svg
+    :align: center
+
+Asymmetric cosine wave
+~~~~~~~~~~~~~~~~~~~~~~
+
+Rise 0.1 s, fall 0.5 s.
+
+.. figure:: cosine.svg
+    :align: center

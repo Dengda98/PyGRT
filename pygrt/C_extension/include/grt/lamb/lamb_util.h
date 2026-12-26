@@ -17,7 +17,7 @@
 #define LAMB_NU_WARNING_MARGIN 1e-3
 #define LAMB_SURFACE_DEPTH_WARNING_RATIO 1e-3
 
-/** 三类 Lamb 解共用的震相掩码 */
+/** 三类 Lamb 问题共用的震相掩码 */
 typedef enum {
     GRT_LAMB_PHASE_P   = 1u << 0,  ///< 直达 P 波
     GRT_LAMB_PHASE_S   = 1u << 1,  ///< 直达 S 波

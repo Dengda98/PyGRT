@@ -20,7 +20,7 @@ pygrt.tensor.static_coulomb(synout, friction=0.4)
 # 坐标转换
 pygrt.coord.xy2geo(ingrid=synout, lat0=lat0, lon0=lon0, outgrid=f"{synout}.geo")
 
-# okada 解作为对比
+# 使用 Okada 解析解作为对比
 synout = "okada_ff.nc"
 pygrt.analytic.okada(
     modelparams=(6, 3.464, 2.7),

@@ -7,7 +7,7 @@
 lamb3
 ==============
 
-:简介: 使用广义闭合解求解第三类 Lamb 问题
+使用广义闭合解求解第三类 Lamb 问题
 
 语法
 -----------
@@ -114,4 +114,4 @@ lamb3
 示例
 -------
 
-详见 :doc:`/Lamb_problem/lamb3/lamb3` 。
++ :doc:`/Lamb_problem/lamb3/lamb3`

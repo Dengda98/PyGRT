@@ -1,0 +1,10 @@
+.. _-S:
+
+**-S**\ [**u**]\ *scale*
+    Scaling factor *scale* applied to the synthetic results.
+
+    + For explosion, shear, tensile, and moment-tensor sources, *scale* is the scalar seismic moment in dyne·cm.
+    + For single-force sources, *scale* is in dyne.
+    + Since the scalar seismic moment formula :math:`M_0 = \mu\Sigma D` includes :math:`\mu` at the source,
+      you can use **-Su** to include the source shear modulus :math:`\mu` automatically,
+      so that *scale* only needs to specify :math:`\Sigma D`, i.e., area times slip (or opening), in cm\ :sup:`3`.

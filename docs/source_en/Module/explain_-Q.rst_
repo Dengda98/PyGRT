@@ -1,0 +1,8 @@
+.. _-Q:
+
+**-Q**\ *file*
+    Read arbitrary receivers from an ASCII file. Each row contains the north coordinate, east coordinate, and depth, in km.
+    Three additional columns of strike, dip, and rake, in °, may be appended for subsequent stress projection.
+    Lines beginning with **#** are comments. All data rows must consistently contain either three or six columns.
+    Depth must be nonnegative; strike, dip, and rake must lie in [0, 360]°, [0, 90]°, and [-180, 180]°, respectively.
+    Receivers are indexed in file-row order, starting from 0.

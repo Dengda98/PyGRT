@@ -3,7 +3,7 @@
     :author:   Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
     :date:     2024-07-24
 
-    Lamb 问题与 Okada 静态形变的解析解
+    Lamb 问题的广义闭合解与静态形变的 Okada 解析解
 
 """
 
@@ -48,11 +48,11 @@ def okada(
     **kwargs,
 ) -> None:
     r"""
-    Synthesize static displacement with the Okada homogeneous half-space solution.
+    Synthesize static displacement in a homogeneous half-space using Okada's analytical solution.
 
     Results are written to the NetCDF file ``output_path``. The source, receiver
     grid, component and derivative arguments are intentionally close to
-    :meth:`PyModel1D.static_syn`, but Okada only needs the homogeneous
+    :meth:`PyModel1D.static_syn`, but :func:`okada` only needs the homogeneous
     half-space model parameters ``(vp, vs, rho)`` and does not require a static
     Green's function file.
 
@@ -68,8 +68,8 @@ def okada(
     the two values are interpreted as rake/net slip; the filename suffix is
     not used to select this format. The rake/net-slip interpretation supports
     Kode 100 only.
-    The finite fault is evaluated directly as Okada rectangular patches, so
-    no source subdivision option is needed.
+    Okada's analytical solution applies directly to each rectangular patch,
+    so no source subdivision option is needed.
 
     ``strike``, ``dip`` and ``rake`` must be supplied as a complete geometry
     when they are used. They are mutually exclusive with ``src_fault``.
@@ -266,7 +266,7 @@ def lamb1(
     phases: Optional[Union[str, Sequence[str]]] = None,
 ):
     r"""
-        solve the first-kind Lamb's problem using the generalized closed-form solution, see：
+        Solve Lamb's problem of the first kind using the generalized closed-form solution.
 
             张海明, 冯禧 著. 2024. 地震学中的 Lamb 问题（下）. 科学出版社
 
@@ -404,7 +404,7 @@ def lamb2(
     phases: Optional[Union[str, Sequence[str]]] = None,
 ):
     r"""
-        Solve the second-kind Lamb problem using the generalized closed-form solution.
+        Solve Lamb's problem of the second kind using the generalized closed-form solution.
 
         Exactly one of the source and receiver is on the free surface.
         Set ``depsrc`` to place the source underground and the receiver on the
@@ -491,7 +491,7 @@ def lamb3(
     phases: Optional[Union[str, Sequence[str]]] = None,
 ):
     r"""
-        Solve the third-kind Lamb problem using the generalized closed-form solution.
+        Solve Lamb's problem of the third kind using the generalized closed-form solution.
 
         Both the source and receiver are inside the halfspace. ``R`` is their
         horizontal epicentral distance, and the two depths use the same length unit.
@@ -594,7 +594,7 @@ def lamb(
     print_log: bool = True,
 ) -> None:
     r"""
-    Synthesize dynamic displacement with the physical Lamb closed-form solution.
+    Synthesize dynamic displacement using generalized closed-form solutions to Lamb's problem.
 
     A call defines five groups of information:
 
@@ -625,7 +625,8 @@ def lamb(
     ``phases`` selects phases and ``nthreads`` sets the source thread count.
     The output sample count is the maximum of ``nt`` and the longest source time
     function including rupture delay, shared by all receivers. Convolution is linear.
-    The source and receiver depths select the appropriate Lamb solution.
+    The source and receiver depths determine whether Lamb's problem is of the first,
+    second, or third kind.
     When both depths are zero, only ``force`` is supported. ``calc_upar`` is ignored
     for a surface force with all receivers on the surface; a mixture of surface
     and buried receivers with ``calc_upar=True`` raises an error.
@@ -700,7 +701,7 @@ def lamb(
     :param    integrate_order:  Number of time integrations
     :param    differentiate_order: Number of time differentiations
     :param    phases:            Optional comma-separated phase selection or a non-empty sequence of phase names;
-                                the available names depend on the selected Lamb problem
+                                the available names depend on the kind of Lamb's problem
     :param    delayT0:          Time delay at zero distance in s
     :param    delayV0:          Reference velocity in km/s. The reference distance is the shortest
                                 straight distance from a nonzero source point to the receiver.

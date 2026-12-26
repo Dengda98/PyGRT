@@ -9,10 +9,6 @@ build:
   os: ubuntu-22.04
   tools:
     python: "miniconda3-3.12-24.9"
-    # You can also specify other tool versions:
-    # nodejs: "20"
-    # rust: "1.70"
-    # golang: "1.20"
 
   # GMT 通过 conda-forge 安装，以使用较新的版本
   apt_packages: [
@@ -23,6 +19,7 @@ build:
     "netcdf-bin",
     "nco",
     "pdf2svg",
+    "ghostscript",
     "bc",
     "ripgrep"
   ]
@@ -30,8 +27,9 @@ build:
   jobs:
     post_checkout:
       # 深拷贝以记录完整 git 历史
-      - git fetch --unshallow || true
-    
+      - if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then git fetch --unshallow; fi
+      - git fetch --tags
+
     pre_build:
       # 后台持续运行 compile.sh，规避 RTD 长前台命令结束后不继续推进的问题
       # 每次轮询最多等待 45 秒，最后检查退出状态
@@ -58,17 +56,22 @@ build:
       - cd docs && python rtd_build.py poll
       - cd docs && python rtd_build.py finish
 
+    # 两种语言共用上面生成的资源，分别渲染，避免长时间运行单条前台命令
+    build:
+      html:
+        - cd docs && python build_html.py zh-cn
+        - cd docs && python build_html.py en
+        - cd docs && python build_html.py index
+        # 将域名验证文件保留在版本根目录
+        - cp -R docs/source/_extra/. "$READTHEDOCS_OUTPUT/html/"
+
 conda:
   environment: environment.yml
 
 
-# Build documentation in the "docs/" directory with Sphinx
+# 保留 Sphinx 的环境准备步骤，HTML 构建由上面的命令负责
 sphinx:
   configuration: docs/source/conf.py
-  # You can configure Sphinx to use a different builder, for instance use the dirhtml builder for simpler URLs
-  # builder: "dirhtml"
-  # Fail on all warnings to avoid broken references
-  # fail_on_warning: true
 
 # Optionally build your docs in additional formats such as PDF and ePub
 # formats:

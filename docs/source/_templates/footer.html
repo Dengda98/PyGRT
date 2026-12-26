@@ -36,7 +36,7 @@
         {%- trans %}Revision{% endtrans %} <code>{{ commit }}</code>.
       </span>
     {%- endif %}
-    {%- if last_updated %}
+    {%- if last_updated or (pagename == master_doc and global_last_updated) %}
       <span class="last-updated">
         {% if pagename == master_doc %}
           {%- trans global_last_updated=global_last_updated|e %}Document Last updated on {{ global_last_updated }}.{% endtrans %}

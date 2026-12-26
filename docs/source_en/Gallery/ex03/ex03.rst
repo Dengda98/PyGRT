@@ -1,0 +1,7 @@
+(3) Comparison with CPS330 dynamic solutions
+--------------------------------------------
+
+Download the example: :download:`ex03.tar.gz`
+
+.. figure:: compare_cps_grt.svg
+    :align: center

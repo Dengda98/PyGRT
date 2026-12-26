@@ -1,0 +1,27 @@
+(20) Ray paths and waveforms of individual phases in Lamb's problem (Type III)
+------------------------------------------------------------------------------
+
+Download the example: :download:`ex20.tar.gz`
+
+In :doc:`/Lamb_problem/lamb3/lamb3`, both the source and
+receiver lie inside the half-space. In this example, the source and receiver depths are
+5 km and 4 km, respectively. At an epicentral distance of 20 km, the sPs head wave
+appears along with the direct waves, free-surface reflections, and converted waves.
+
+The example plots the ray path of each phase and computes its waveform using the
+generalized closed-form time-domain solution given in Chapter 8 of
+《地震学中的 Lamb 问题（下）》 (|zhang2024|).
+The waveform plot shows the contributions of individual phases to the dimensionless
+Green's function :math:`G_{33}` and their sum. This component represents the vertical
+displacement due to a vertical step force. The horizontal axis shows normalized time
+:math:`\bar{t}=\beta t/r`.
+
+.. figure:: ray_paths.svg
+    :align: center
+
+    Ray paths of the individual phases.
+
+.. figure:: phase_waveforms.svg
+    :align: center
+
+    Individual phase waveforms and their sum.

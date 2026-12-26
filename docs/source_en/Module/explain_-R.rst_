@@ -1,0 +1,8 @@
+.. _-R:
+
+**-R**\ *r1/r2/dr*\|\ *r1,r2,...*\|\ *file*
+    Multiple epicentral distances (km). Three forms are supported. Distances must be nonnegative; explicitly listed distances must be strictly increasing:
+    
+    + **-R**\ *r1/r2/dr* - Equally spaced points in [*r1, r2*] with spacing *dr*.
+    + **-R**\ *r1,r2,...* - Comma-separated epicentral distances
+    + **-R**\ *file* - File *file* containing a single column of epicentral distances.

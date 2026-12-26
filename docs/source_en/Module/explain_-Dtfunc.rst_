@@ -1,0 +1,76 @@
+.. _-D:
+
+**-D**\ *tftype*\ [/*tfparams*][**+d**\ *delay*]
+    Convolve the synthetic results with a time function. The following source time functions are area-normalized:
+
+    + **-Di** - Impulse (default)
+    + **-Dp**\ */t0* - Parabolic pulse; *t0* is the duration (s), for example, **-Dp**\ */1.3*
+    + **-Dt**\ */t1/t2/t3* - Trapezoidal pulse; the three arguments are the rise, plateau, and fall durations in s.
+      Each duration must be nonnegative and the total duration positive, for example:
+
+      + **-Dt**\ */0.1/0.1/0.2*
+      + **-Dt**\ */0.4/0/0.2* (reduces to a triangular pulse)
+      + **-Dt**\ */0/0.5/0* (reduces to a rectangular pulse)
+
+    + **-Dc**\ */t1/t2* - Asymmetric cosine pulse (AsymmetricCosine);
+      *t1* and *t2* are the positive rise and fall durations in s, for example, **-Dc/0.5/1.5**.
+    + **-D0**\ */file* - (Experimental) Custom time function. The file *file* accepts one amplitude column or two columns of time (s) and amplitude.
+      Two-column input is linearly interpolated to the sampling interval *dt*. Custom time functions are automatically area-normalized.
+
+    **-Dr**\ */f0* is also supported for convolution with a Ricker wavelet, where *f0* is the dominant frequency (Hz).
+    It is scaled to an analytical peak of 1, without area normalization.
+
+    Append **+d**\ *delay* to set a nonnegative delay in s, for example, **-Dc/1.5/2.5+d4.0**.
+    
+    When a time function is specified explicitly, :file:`sig.sac` is generated in the output root directory, starting at 0 and including the delay in its length.
+    For a point source, it stores the time function without source-strength scaling; for a finite fault, it stores the total scalar moment rate (dyne·cm/s).
+    Time integration and differentiation options do not modify *sig.sac*.
+
+
+
+.. gmtplot::
+    :show-code: false
+    :caption: Time functions generated with different -D arguments
+
+    # 示例模型
+    cat > mod <<EOF
+    0.0  4.0 2.7 2.5
+    EOF
+
+    grt greenfn -Mmod -D2/0 -N10/0.01 -R1 -OGRN
+    GDIR="GRN/mod_2_0_1"
+
+
+    gmt begin test png
+        gmt set FONT_TITLE 13p,1
+        gmt set FONT_LABEL 10p
+
+        gmt subplot begin 1x4 -Fs4c/4c -M0.4c -R0/2/0/1 -Baf -BWSen
+
+        gmt subplot set 0
+        title="-Dp/2"
+        gmt basemap -B+t$title
+        grt syn -G$GDIR -S1e20 -A0 $title -I1 -OSYN
+        grt sac2asc SYN/sig.sac | gmt plot
+
+        gmt subplot set 1
+        title="-Dt/0.2/0.7/0.9"
+        gmt basemap -B+t$title
+        grt syn -G$GDIR -S1e20 -A0 $title -I1 -OSYN
+        grt sac2asc SYN/sig.sac | gmt plot
+
+        gmt subplot set 2
+        title="-Dt/1.5/0/0.5"
+        gmt basemap -B+t$title
+        grt syn -G$GDIR -S1e20 -A0 $title -I1 -OSYN
+        grt sac2asc SYN/sig.sac | gmt plot
+
+        gmt subplot set 3
+        title="-Dc/0.5/1.5"
+        gmt basemap -B+t$title
+        grt syn -G$GDIR -S1e20 -A0 $title -I1 -OSYN
+        grt sac2asc SYN/sig.sac | gmt plot
+
+        gmt subplot end
+
+    gmt end show

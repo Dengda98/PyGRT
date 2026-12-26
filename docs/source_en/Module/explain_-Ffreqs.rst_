@@ -1,0 +1,14 @@
+.. _-F:
+
+**-F**\ *f1*\ [/\ *f2*][/\ *df*][**+p**] 
+    Select frequencies from the dispersion results for processing (all by default). The following forms are supported:
+
+    + **-F**\ *f1* - Single frequency *f1*, in Hz
+    + **-F**\ *f1/f2* - Frequency range [*f1*, *f2*], in Hz
+    + **-F**\ *f1/f2/df* - Equally spaced frequencies from *f1* to *f2* with spacing *df*, in Hz
+    
+    Append the **+p** modifier to any form above to interpret *f1,f2,df* as periods in seconds.
+    For example, **-F**\ 0/10/2+p computes dispersion at periods of 2, 4, 6, 8, and 10 s.
+    
+    **Note:** When defining equally spaced frequencies with *f1/f2/df*, *f1=0* is allowed for convenience;
+    the program automatically advances to the next frequency point (*df*).

@@ -1,0 +1,20 @@
+.. _-N:
+
+**-N**\ *nt/dt*\ [**+w**\ *zeta*][**+n**\ *fac*][**+f**]
+    Number of samples *nt* and sampling interval *dt* (s), which determine the highest frequency
+    computed. The following modifiers are supported:
+
+    + **+w**\ *zeta* - Imaginary-frequency factor :math:`\zeta` [0.8]. |bouchon1981p| proposed adding an imaginary frequency shift,
+      :math:`\omega \leftarrow \omega - i \zeta \dfrac{\pi}{T}`,
+      where :math:`T` is the time-window length nt\*dt, to shift the computation away from poles on the real axis.
+
+    + **+n**\ *fac* - Frequency-domain interpolation factor [1]. Zero-padding above the highest frequency increases the number of samples to *nt* × *fac*
+      and changes the sampling interval to *dt* / *fac*. During upsampling, if the original *nt* is even, the real part at the Nyquist frequency is split equally between positive and negative frequencies;
+      if it is odd, the complex value at the highest positive frequency is retained.
+
+    + **+f** - Disable amplitude compensation for the imaginary frequency.
+      By default, the program multiplies the time-domain results by :math:`\exp(\frac{\zeta \pi}{T} t)` for amplitude compensation,
+      but this amplifies tail noise when the time window is much longer than the effective signal.
+
+    **Note:** If the time-window length nt\*dt is too short to contain the effective signal, or if it is long enough but the time delay (|-E|) is inappropriate, output waveforms will be aliased.
+    Adjust |-N| and |-E| in such cases.

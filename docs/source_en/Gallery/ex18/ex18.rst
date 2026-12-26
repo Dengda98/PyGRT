@@ -1,0 +1,122 @@
+(18) Comparison of PyGRT results with Okada's analytical solution in a homogeneous half-space
+---------------------------------------------------------------------------------------------
+
+Download the example: :download:`ex18.tar.gz`
+
+In a homogeneous half-space, compute static displacement for point and finite-fault
+sources using the numerical workflow formed by the :doc:`/Module/static_greenfn` and
+:doc:`/Module/static_syn` modules, and using the :doc:`/Module/okada` module for
+Okada's analytical solution. Both methods use the same material parameters and receiver
+grid, with identical source, fault, and receiver depths.
+
+This example sets :math:`V_P=6.0` km/s, :math:`V_S=3.464` km/s, and
+:math:`\rho=2.7` g/cm\ :sup:`3`, then compares ZNE displacement components and
+Coulomb stress. In all figures, the difference is the PyGRT numerical result minus
+Okada's analytical solution.
+
+Point source
+~~~~~~~~~~~~
+
+The point-source parameters are strike/dip/rake = 33/44/55, source depth 5 km, and
+receiver depth 4 km.
+
+Displacement comparison
+^^^^^^^^^^^^^^^^^^^^^^^
+
+Each column corresponds to one displacement component. The three rows show the PyGRT
+result, Okada's analytical solution, and their difference, respectively.
+
+.. figure:: compare_displacement.svg
+    :align: center
+
+    Z, N, and E displacement comparison.
+
+
+Displacement-derivative comparison
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+There are nine displacement-derivative components. For clarity, they are split by
+derivative coordinate into three 3×3 figures. Each figure has Z, N, and E displacement
+components in columns. The rows show the PyGRT result, Okada's analytical solution,
+and their difference.
+
+.. figure:: compare_upar_z.svg
+    :align: center
+
+    Comparison of displacement partial derivatives with respect to Z.
+
+.. figure:: compare_upar_n.svg
+    :align: center
+
+    Comparison of displacement partial derivatives with respect to N.
+
+.. figure:: compare_upar_e.svg
+    :align: center
+
+    Comparison of displacement partial derivatives with respect to E.
+
+Coulomb stress comparison
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Use the point-source fault geometry 33/44/55 for the receiver fault and set the
+effective friction coefficient to :math:`\mu'=0.6`. The figure shows the PyGRT result,
+Okada's analytical solution, and their difference, respectively.
+
+.. figure:: compare_coulomb.svg
+    :align: center
+
+    Point-source Coulomb stress comparison.
+
+
+Finite-fault comparison
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The finite fault is rectangular, with strike 0°, length 4 km, dip 60°, and top and
+bottom depths of 2 and 4 km. Right-lateral and thrust slips are 0.03 m and 0.04 m,
+respectively. PyGRT uses 0.5 km × 0.5 km subfaults for synthesis. Okada's analytical
+solution applies directly to the same rectangular fault without subdivision.
+
+The comparison below shows slight errors caused jointly by the Green's function library
+spacing and finite-fault discretization scale; appropriate refinement reduces the errors. Users are
+welcome to test this themselves.
+
+Displacement comparison
+^^^^^^^^^^^^^^^^^^^^^^^
+
+.. figure:: compare_finite_displacement.svg
+    :align: center
+
+    Z, N, and E displacement comparison.
+
+
+Displacement-derivative comparison
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The nine displacement derivatives for the finite fault are likewise split by
+derivative coordinate into three 3×3 figures.
+
+.. figure:: compare_finite_upar_z.svg
+    :align: center
+
+    Comparison of displacement partial derivatives with respect to Z.
+
+.. figure:: compare_finite_upar_n.svg
+    :align: center
+
+    Comparison of displacement partial derivatives with respect to N.
+
+.. figure:: compare_finite_upar_e.svg
+    :align: center
+
+    Comparison of displacement partial derivatives with respect to E.
+
+Coulomb stress comparison
+^^^^^^^^^^^^^^^^^^^^^^^^^
+Use a receiver-fault geometry consistent with the finite-fault source and the same
+effective friction coefficient :math:`\mu'=0.6`. The figure shows the PyGRT result,
+Okada's analytical solution, and their difference, respectively.
+
+.. figure:: compare_finite_coulomb.svg
+    :align: center
+
+    Finite-fault-source Coulomb stress comparison.

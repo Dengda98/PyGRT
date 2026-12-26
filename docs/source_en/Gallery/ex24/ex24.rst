@@ -1,0 +1,49 @@
+(24) Comparison of synthetics for different interpolation schemes in a dynamic Green's function library
+-------------------------------------------------------------------------------------------------------
+
+Download the example: :download:`ex24.tar.gz`
+
+When the target location is not a node in the Green's function library, direct linear
+interpolation of corner waveforms stacks arrivals with different times, which may
+broaden peaks and reduce amplitudes. By default, the :doc:`/Module/syn` module aligns
+the P-wave first arrivals of the synthesized corner waveforms with the P-wave first
+arrival at the target location, then sums the waveforms with spatial weights.
+
+This example compares **ordinary linear interpolation, nearest neighbor, P-wave-aligned
+linear interpolation, and exact-node synthesis computed separately at the target location**.
+
+Compute the Green's function library
+=====================================
+
+For simplicity, use source depths 4.5 and 5.5 km and epicentral distances 9 and 11 km,
+with the station at the surface, forming a 2×2 library. The target source is at 5 km depth and
+10 km epicentral distance, at the center of the four corners, so every corner has
+interpolation weight 1/4.
+
+Use 1000 time samples at 0.02 s intervals; all waveforms start at the origin time.
+
+Four synthesis methods
+======================
+
+The shear source has scalar seismic moment :math:`10^{23}` dyne·cm, strike/dip/rake
+33°/50°/120°, and receiver azimuth 30°. Convolve a trapezoidal time function with
+0.2 s rise, plateau, and fall times, then integrate once to obtain the step-shear
+response. All four methods use the same target location, focal mechanism, and time processing:
+
+#. **Ordinary linear interpolation**: sum the four corner waveforms with equal weights, without shifting arrivals.
+#. **Nearest neighbor**: use the **-i0** query to select the node at 4.5 km depth and 9 km epicentral distance.
+#. **P-wave-aligned linear interpolation**: use the default interpolation method of the :doc:`/Module/syn` module.
+#. **Exact node**: use the Green's function node computed directly at the target position.
+
+.. figure:: comparison.svg
+    :align: center
+
+    Z/R/T displacement waveforms for the four methods. The left column spans 0–18 s;
+    the right column zooms in on the first arrival. Red boxes in the left column mark
+    the zoomed range. The broad gray line is the exact reference, the thick green line
+    is P-wave-aligned interpolation, and vertical lines mark the target P/S first arrivals.
+
+Here, the main waveforms from P-wave-aligned interpolation are closer to the exact
+reference. P-wave alignment cannot remove spatial variation in the travel times and
+amplitudes of other phases. Reducing library-node spacing improves interpolation
+accuracy, but library construction requires more computation.

@@ -2,6 +2,50 @@
     max-width: 950px;
 }
 
+/* 语言切换放在面包屑最右侧，窄屏下也保留 */
+.wy-breadcrumbs > li.language-switch {
+    float: right;
+    margin-left: 0.75rem;
+    padding-top: 0.2rem;
+}
+
+.language-switch a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.125rem 0.5rem;
+    border: 1px solid #d5dbe2;
+    border-radius: 0.375rem;
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    color: #526174;
+}
+
+.language-label {
+    padding-right: 0.45rem;
+    border-right: 1px solid #d5dbe2;
+    line-height: 1rem;
+    color: #667383;
+}
+
+.language-switch a:hover,
+.language-switch a:focus-visible {
+    background-color: #f1efff;
+    color: #17283b;
+}
+
+@media (max-width: 30rem) {
+    .language-label {
+        display: none;
+    }
+}
+
+@media print {
+    .wy-breadcrumbs > li.language-switch {
+        display: none;
+    }
+}
+
 /* 标题与右侧两行日期共用一行 */
 .rst-content [itemprop="articleBody"] {
     container-type: inline-size;

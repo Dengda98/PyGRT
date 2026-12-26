@@ -118,7 +118,7 @@ typedef struct {
  * @param[out]  nfault      读入的断层段数
  * @param[in]   is_source   是否为震源断层，接收断层只读取几何和接收机制
  * @param[in]   dt          动态震源采样间隔 (s)，静态解及接收断层传 0，负值表示仅提取原始延迟
- * @param[in]   stf_decay   每个采样点的阻尼因子 exp(-wI*dt)，Lamb 解和静态解传 1
+ * @param[in]   stf_decay   每个采样点的阻尼因子 exp(-wI*dt)，求解 Lamb 问题或计算静态解时传 1
  * @param[in]   stf_option  完整的全局 -D 选项，NULL 时使用行末设置或默认脉冲
  * @return      新分配的 FINITE_FAULT 数组，失败则报错退出
  */
@@ -139,7 +139,7 @@ FINITE_FAULT *grt_finite_fault_load_coulomb(const char *path, size_t *nfault, bo
  * @param[out]  dW          沿倾向剖分尺寸 (km)，未指定时为零
  * @param[in]   is_source   是否为震源断层，接收断层只读取几何和接收机制
  * @param[in]   dt          动态震源采样间隔 (s)，静态解及接收断层传 0，负值表示仅提取原始延迟
- * @param[in]   stf_decay   每个采样点的阻尼因子 exp(-wI*dt)，Lamb 解和静态解传 1
+ * @param[in]   stf_decay   每个采样点的阻尼因子 exp(-wI*dt)，求解 Lamb 问题或计算静态解时传 1
  * @param[in]   stf_option  完整的全局 -D 选项，NULL 时使用行末设置或默认脉冲
  * @return      新分配的 FINITE_FAULT 数组
  */
@@ -183,7 +183,7 @@ void grt_finite_fault_subdiv(FINITE_FAULT *fault, real_t dL, real_t dW, size_t n
  * @param[in]  with_mu     是否乘源点剪切模量
  * @param[in]  mechanism   机制参数
  * @param[in]  dt          动态震源采样间隔 (s)，静态解传 0，负值表示仅提取原始延迟
- * @param[in]  stf_decay   每个采样点的阻尼因子 exp(-wI*dt)，Lamb 解和静态解传 1
+ * @param[in]  stf_decay   每个采样点的阻尼因子 exp(-wI*dt)，求解 Lamb 问题或计算静态解时传 1
  * @param[in]  stf_option  完整的 -D 选项，NULL 时使用默认脉冲
  * @return     新分配的单点断层，调用方负责 grt_finite_fault_free
  */

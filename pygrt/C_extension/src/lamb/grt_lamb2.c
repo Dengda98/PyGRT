@@ -74,7 +74,7 @@ static void print_help(void)
 {
 printf("\n"
 "[grt lamb2] %s\n\n", GRT_VERSION);printf(
-"    Compute the exact generalized closed-form solution for the second-kind Lamb problem\n"
+"    Compute the exact generalized closed-form solution for Lamb's problem of the second kind\n"
 "    (exactly one of the source and receiver is on the free surface).\n"
 "\n"
 "    All outputs are dimensionless and convolved with the step function.\n"

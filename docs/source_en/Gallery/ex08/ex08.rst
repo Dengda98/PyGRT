@@ -1,0 +1,25 @@
+(8) Simulate site effects
+-------------------------
+
+Download the example: :download:`ex08.tar.gz`
+
+Compute surface displacement for the two models below to observe the effect of a
+thin low-velocity surface layer on waveforms. The source depth is 3 km and the
+epicentral distance is 3 km.
+
+.. grid:: 2
+    
+    .. grid-item::
+        
+        .. literalinclude:: killari
+            :language: text
+    
+    .. grid-item::
+        
+        .. literalinclude:: killari_nosoil
+            :language: text
+
+.. figure:: compare.svg
+    :align: center
+
+    All waveforms use the same normalization

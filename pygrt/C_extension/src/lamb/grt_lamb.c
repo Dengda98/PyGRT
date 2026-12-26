@@ -3,7 +3,7 @@
  * @author Zhu Dengda (zhudengda@mail.iggcas.ac.cn)
  * @date   2026-09
  *
- *    根据 Lamb 闭合解计算半空间中的物理 Green 函数
+ *    根据 Lamb 问题的广义闭合解计算半空间中的物理 Green 函数
  */
 
 #include "grt.h"
@@ -204,7 +204,8 @@ static void print_help(void)
 {
 printf("\n"
 "[grt lamb] %s\n\n", GRT_VERSION);printf(
-"    Compute three-component dynamic displacement from Lamb closed-form solutions.\n"
+"    Compute three-component dynamic displacement using generalized\n"
+"    closed-form solutions to Lamb's problem.\n"
 "\n"
 "    Define five groups of information:\n"
 "      1. Medium and sampling: -H gives vp/vs/rho for the homogeneous halfspace;\n"
@@ -225,7 +226,8 @@ printf("\n"
 "    +i on -C (use +i0/0 for no subdivision). Receiver subdivision with -U is optional.\n"
 "    Optional time controls: -D sets a time function, -E sets the output start,\n"
 "    -I/-J integrate or differentiate in time; -L selects phases and -P threads.\n"
-"    The source and receiver depths select the appropriate Lamb solution.\n"
+"    Source and receiver depths determine whether Lamb's problem is of the first,\n"
+"    second, or third kind.\n"
 "    When both are on the free surface, only -F is supported and -e is ignored.\n"
 "    Displacements are in cm, with Z upward, R radial outward and T clockwise\n"
 "    from R by default; output filenames follow `syn`.\n"
@@ -368,8 +370,7 @@ printf("\n"
 "\n"
 "    -L<phases>     Keep only selected phase terms. Use a comma-separated list of\n"
 "                  P, S, R, PP, SS, PS, SP and sPs.\n"
-"                  The applicable phase names depend on whether the selected\n"
-"                  Lamb problem is of the first, second or third kind.\n"
+"                  The applicable phase names depend on the kind of Lamb's problem.\n"
 "                  If no valid phase remains, a warning is issued and the output is all zeros.\n"
 "\n"
 "    -s             Do not print completion information.\n"
@@ -774,7 +775,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
  */
 static bool is_surface_source_receiver(const real_t source_depth, const real_t receiver_depth)
 {
-    /* 只有源点和接收点同时位于 z=0 时才使用第一类 Lamb 解 */
+    /* 只有源点和接收点同时位于 z=0 时才对应第一类 Lamb 问题 */
     return source_depth == 0.0 && receiver_depth == 0.0;
 }
 
@@ -1425,7 +1426,7 @@ static RCV_POINT *build_lamb_receivers(GRT_MODULE_CTRL *Ctrl, size_t *nrcv)
  */
 static LAMB_RECEIVER_TIMING *prepare_lamb_geometry_and_timing(GRT_MODULE_CTRL *Ctrl, size_t nsrc, const SRC_POINT *srcs, size_t nrcv, const RCV_POINT *rcvs)
 {
-    // 地表点力且所有接收点均在地表时使用第一类 Lamb 解，关闭不支持的空间导数
+    // 地表点力且所有接收点均在地表时对应第一类 Lamb 问题，关闭不支持的空间导数
     if(!Ctrl->C.active && srcs[0].fault->terms[0].type == GRT_SYN_SF && srcs[0].depth == 0) {
         bool all_surface = true;
         for(size_t i = 0; i < nrcv; ++i) {
@@ -1447,7 +1448,7 @@ static LAMB_RECEIVER_TIMING *prepare_lamb_geometry_and_timing(GRT_MODULE_CTRL *C
             real_t dist = hypot(rcvs[ir].north - srcs[is].north, rcvs[ir].east - srcs[is].east);
             bool surface = srcs[is].depth == 0 && rcvs[ir].depth == 0;
 
-            // 所有源台组合必须有正的水平距离，以避开 Lamb 解的轴上奇点
+            // 所有源台组合必须有正的水平距离，以避开广义闭合解的轴上奇点
             if(dist <= 0) {
                 GRTRaiseError("Lamb horizontal distance must be positive at source %zu receiver %zu.", is, ir);
             }

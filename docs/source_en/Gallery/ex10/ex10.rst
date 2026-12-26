@@ -1,0 +1,14 @@
+(10) Frequency-domain upsampling of dynamic solutions
+-----------------------------------------------------
+
+Download the example: :download:`ex10.tar.gz`
+
+Frequency-domain upsampling appends zeros to the spectrum, making time-domain
+waveforms smoother over a finite band; this can save considerable time during early
+testing.
+The **-N+n** option of the :doc:`/Module/greenfn` module and the **upsampling_n**
+parameter of the :func:`greenfn() <pygrt.pymod.PyModel1D.greenfn>` function enable
+this feature.
+
+.. figure:: upsampling.svg
+    :align: center

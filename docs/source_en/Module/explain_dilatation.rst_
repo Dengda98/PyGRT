@@ -1,0 +1,15 @@
+Under the small-deformation assumption, dilatation is the relative volume change and equals the trace of the strain tensor.
+
+.. math::
+
+    \theta = \frac{\Delta V}{V} = \operatorname{tr}(\boldsymbol{e})
+           = \nabla \cdot \boldsymbol{u}
+           = \frac{\partial u_x}{\partial x}
+           + \frac{\partial u_y}{\partial y}
+           + \frac{\partial u_z}{\partial z}
+
+Dilatation is dimensionless, positive for expansion and negative for compression. The program computes it directly from displacement and its spatial derivatives, without first computing the strain tensor.
+
+For ZNE components, sum *zZ*, *nN*, and *eE*.
+For ZRT components, sum *zZ*, *rR*, and *tT*, then add :math:`u_r/r`,
+using *rR* in place of :math:`u_r/r` when :math:`r=0`.

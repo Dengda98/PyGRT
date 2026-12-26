@@ -1,0 +1,14 @@
+(6) Compute far-field Green's functions
+---------------------------------------
+
+Download the example: :download:`ex06.tar.gz`
+
+
+At large epicentral distances, the Bessel functions in the wavenumber integral
+oscillate rapidly, so traditional numerical integration requires very small steps
+and becomes inefficient. The adaptive integration strategy used by **PyGRT** makes
+the step size depend only on the kernel shape; epicentral distance does not directly
+affect the sampling, enabling fast computation.
+
+.. figure:: far_field.svg
+    :align: center

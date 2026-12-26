@@ -25,7 +25,7 @@
         <strong style="font-size: 1.5em;">动态解（全波解）</strong>
         <br><br>
 
-    .. grid:: 4
+    .. grid:: 3
 
         {{ card('01')  | indent(8, first=true) }}  
 
@@ -70,7 +70,7 @@
         <strong style="font-size: 1.5em;">动态解（面波解）</strong>
         <br><br>
 
-    .. grid:: 4
+    .. grid:: 3
 
         {{ card('07')  | indent(8, first=true) }}
 
@@ -85,7 +85,7 @@
         <strong style="font-size: 1.5em;">静态解</strong>
         <br><br>
 
-    .. grid:: 4
+    .. grid:: 3
 
         {{ card('12')  | indent(8, first=true) }}
 

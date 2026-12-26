@@ -1,0 +1,9 @@
+.. _-N:
+
+**-N**\ [*n1*][/\ *n2*][/\ *dn*]
+    Select mode orders from the dispersion results for processing (only the fundamental mode by default). Order 0 is the fundamental mode. Supported forms are:
+
+    + **-N** - All modes
+    + **-N**\ *n1* - Only mode *n1*
+    + **-N**\ *n1/n2* - Mode-order range [*n1*, *n2*]
+    + **-N**\ *n1/n2/dn* - Mode orders from *n1* to *n2* with spacing *dn*
