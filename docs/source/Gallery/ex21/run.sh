@@ -13,7 +13,7 @@ moment=1e24
 nt=2500
 dt=0.01
 
-# 静态解用 -X/-Y 指定单点，北向和东向坐标由距离、方位角换算，单位为 km
+# For -X/-Y, convert the distance and azimuth of one receiver to north and east coordinates (km)
 read -r north east < <(awk -v r="$dist" -v a="$azimuth" \
     'BEGIN { a *= atan2(0, -1) / 180; printf "%.15g %.15g\n", r * cos(a), r * sin(a) }')
 
@@ -27,7 +27,7 @@ for model in layered halfspace; do
         -X$north/$north/1 -Y$east/$east/1 -N -Ostatic_$model.nc
 done
 
-# 均匀半空间的动态、静态解析解，震源和台站参数与数值解一致
+# Use the same source and receiver for the numerical and analytical half-space solutions
 grt lamb -H6/3.464/2.7 -Ds$depsrc -Dr$deprcv -R$dist -A$azimuth -N$nt/$dt \
     -S$moment -M$strike/$dip/$rake -Dt/0.1/0.1/0.1 -I1 -n -Olamb
 grt okada -H6/3.464/2.7 -Ds$depsrc -Dr$deprcv -X$north/$north/1 -Y$east/$east/1 \

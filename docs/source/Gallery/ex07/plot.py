@@ -10,7 +10,7 @@ fig, axes = plt.subplots(1, 2, figsize=(11, 8), layout='constrained', gridspec_k
 for ax, stream, title in zip(axes, (st, st_rayleigh), ("Full wave", "Rayleigh wave")):
     for tr in stream:
         dist = tr.stats.sac.dist
-        data = tr.data / np.max(np.abs(tr.data))  # 每道波形按自身峰值振幅归一化
+        data = tr.data / np.max(np.abs(tr.data))  # Normalize each trace by its peak amplitude
         ax.plot(data * scale + dist, tr.times(), 'k', lw=0.2)
 
     ax.set_title(title)

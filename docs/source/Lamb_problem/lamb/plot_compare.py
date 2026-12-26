@@ -1,4 +1,4 @@
-"""比较第三类 Lamb 问题的广义闭合解与 greenfn + syn 计算的数值解"""
+"""Compare the generalized closed-form and greenfn + syn solutions to Lamb's problem of the third kind."""
 
 import shutil
 from math import isfinite
@@ -55,7 +55,7 @@ pymod.syn(
 
 
 def get_sac_arrivals(trace):
-    """读取 SAC 头段中已经定义的震相到时"""
+    """Read phase arrival times defined in the SAC headers."""
     arrivals = []
     sac = trace.stats.sac
     for index in range(10):
@@ -70,7 +70,7 @@ def get_sac_arrivals(trace):
 
 
 def annotate_arrivals(axes, arrivals):
-    """在所有分量上绘制震相到时，并在顶部分量标注震相名称"""
+    """Mark phase arrivals on all components and label the phases on the top trace."""
     for index, (arrival, phase) in enumerate(arrivals):
         for axis in axes:
             axis.axvline(arrival, color="red", linewidth=0.6, alpha=0.55)

@@ -5,13 +5,13 @@ import matplotlib.pyplot as plt
 from typing import Union
 import pygrt 
 
-# 读取所有频率的核函数
-# 不指定ktypes，默认返回全部核函数，均以2D数组的形式保存，shape=(nfreqs, nvels)
+# Read the kernels at all frequencies
+# Omit ktypes to read all kernels as 2D arrays of shape (nfreqs, nvels)
 kerDct = pygrt.io.read_kernels_freqs("KERNEL/mod1_0.03_0")
 print(kerDct.keys())
 # dict_keys(['_vels', '_freqs', 'EX_q', 'EX_w', 'VF_q', 'VF_w', 'HF_q', 'HF_w', 'HF_v', 'DD_q', 'DD_w', 'DS_q', 'DS_w', 'DS_v', 'SS_q', 'SS_w', 'SS_v'])
 
-# 绘制图像
+# Plot the kernels
 def plot_kernel(kerDct:dict, RorI:bool, out:Union[str,None]=None):
     funcRorI = np.real if RorI else np.imag
 
@@ -34,7 +34,7 @@ def plot_kernel(kerDct:dict, RorI:bool, out:Union[str,None]=None):
         
         ax = fig.add_subplot(gs[srctypes.index(srctype), qwvLst.index(qwv)])
 
-        # 对不同速度间取归一化
+        # Normalize across velocities at each frequency
         data = kerDct[key].copy()
         data[...] = data/np.max(np.abs(data), axis=1)[:,None]
 

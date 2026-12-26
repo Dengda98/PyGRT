@@ -4,25 +4,25 @@ set -euo pipefail
 
 rm -rf GRN GRN_Rayleigh phase_R.nc *.svg *.tar.gz
 
-# 震中距数组
-# 输出到文件
+# Array of epicentral distances
+# Write the distances to a file
 seq -f "%.2f" 0.5 0.01 1.5 > dists
 
-# 震源台站都在地表
+# Both the source and the station are at the surface
 depsrc=0
 deprcv=0
 
-# 时窗
+# Time window
 nt=800
 dt=0.02  # 50Hz
 
 modname="mod"
 out="GRN"
 
-# 计算垂直力源的全波格林函数
+# Compute full-wave Green's functions for a vertical force
 grt greenfn -M${modname} -O${out} -N${nt}/${dt} -D${depsrc}/${deprcv} -Rdists -Gv
 
-# 使用与全波解一致的频率间隔 1/(nt*dt) 和最高频率 1/(2*dt)，叠加各阶 Rayleigh 波
+# Sum Rayleigh modes using the full-wave frequency spacing 1/(nt*dt) and maximum frequency 1/(2*dt)
 grt eigenv -M${modname} -SR -F0/25/0.0625 -N -Cphase_R.nc
 grt modsum -Cphase_R.nc -OGRN_Rayleigh -D${depsrc}/${deprcv} -Rdists -Gv -N
 

@@ -18,7 +18,7 @@ CHANNELS = ("Z", "N", "E")
 
 
 def read_grid(path: Path) -> Tuple[np.ndarray, np.ndarray, Dict[str, np.ndarray]]:
-    """读取规则网格中的坐标和位移变量"""
+    """Read coordinates and displacements from a regular grid."""
 
     with netcdf_file(path, mode="r", mmap=False) as dataset:
         north = np.array(dataset.variables["north"][:], copy=True)
@@ -28,7 +28,7 @@ def read_grid(path: Path) -> Tuple[np.ndarray, np.ndarray, Dict[str, np.ndarray]
 
 
 def plot_displacement(path: Path, output: Path, title: str) -> None:
-    """绘制三个位移分量"""
+    """Plot the three displacement components."""
 
     north, east, data = read_grid(path)
     extent = (east.min(), east.max(), north.min(), north.max())

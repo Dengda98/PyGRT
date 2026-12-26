@@ -36,11 +36,11 @@ for mode in 0 1 2 all; do
     python compare_wave.py "$mode"
 done
 
-# 打包本页文档、输入文件、脚本和运行结果
+# Archive the page, input files, scripts, and results
 rm -f *.tar.gz
 example=$(basename "$PWD")
 tar -czf "../${example}.tar.gz" -C .. "$example"
 mv "../${example}.tar.gz" "${example}.tar.gz"
 
-# 打包后删除计算结果，节省本地空间
+# Remove the results after archiving to save disk space
 rm -rf GRN* *.nc

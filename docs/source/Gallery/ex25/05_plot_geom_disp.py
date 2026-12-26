@@ -1,4 +1,4 @@
-"""仅使用 synnoise 输出，绘制源台空间分布和相速度频散"""
+"""Plot source and station locations and phase velocity dispersion using only synnoise output."""
 
 from pathlib import Path
 
@@ -8,21 +8,21 @@ import numpy as np
 import pygrt
 
 
-# 输入、输出及图幅参数
+# Input, output, and figure settings
 INPUT              = Path("ambient_run")
 OUTPUT             = Path("ambient_figures")
-GEOMETRY_FIGSIZE   = (9, 8)                 # 源台分布图的宽和高，英寸
-DISPERSION_FIGSIZE = (12, 5)                # 相速度频散图的宽和高，英寸
-STATION_SIZE       = 30                     # 台站标记大小
+GEOMETRY_FIGSIZE   = (9, 8)                 # Width and height of the geometry plot (inches)
+DISPERSION_FIGSIZE = (12, 5)                # Width and height of the phase velocity plot (inches)
+STATION_SIZE       = 30                     # Station marker size
 
 
 OUTPUT.mkdir(exist_ok=True)
 
-# 从输出文件读取实际源台坐标，不预设源区形状或台阵走向
+# Read the actual coordinates from the output without assuming a source geometry or array orientation
 sources = np.loadtxt(INPUT / "sources.info", skiprows=1, usecols=(1, 2), ndmin=2)
 
-# 台站文件包含采样参数头和坐标，只将坐标部分交给 loadtxt
-# 空行和注释由 loadtxt 自行跳过
+# The station file starts with sampling parameters. Pass only the coordinates to loadtxt
+# loadtxt skips blank lines and comments
 rows = []
 with (INPUT / "receivers.info").open() as stream:
     for line in stream:
@@ -35,7 +35,7 @@ with (INPUT / "receivers.info").open() as stream:
 stations = np.loadtxt(rows, usecols=(1, 2), ndmin=2)
 
 
-# 源台空间分布，台站之间不绘制连线，也不标注台站名
+# Plot source and station locations without station labels or connecting lines
 fig, ax = plt.subplots(figsize=GEOMETRY_FIGSIZE)
 
 ax.scatter(sources[:, 1], sources[:, 0], s=2, alpha=0.4, color="#165a96", label="Sources")
@@ -50,13 +50,13 @@ fig.savefig(OUTPUT / "geometry.png", dpi=180)
 plt.close(fig)
 
 
-# 直接使用 synnoise 输出的相速度频散文件
+# Use the phase velocity dispersion file from synnoise directly
 fig, axes = plt.subplots(1, 2, figsize=DISPERSION_FIGSIZE, sharey=True)
 
 for ax, wave, title in zip(axes, "RL", ("Rayleigh waves", "Love waves")):
     dispersion = pygrt.io.read_dispersion(INPUT / f"phase{wave}.nc")
 
-    # 按文件中实际包含的阶数绘制所有模态
+    # Plot all modes in the file
     for mode, velocity in dispersion["c"].items():
         ax.plot(dispersion["freq"][mode], velocity, color="black", linewidth=1.2)
 

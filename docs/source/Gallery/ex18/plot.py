@@ -18,7 +18,7 @@ ROWS = ("PyGRT", "Okada's analytical solution", "Difference")
 
 
 def read_nc(path: Path) -> Tuple[np.ndarray, np.ndarray, Dict[str, np.ndarray], int]:
-    """读取网格坐标、位移变量和位移偏导变量"""
+    """Read grid coordinates, displacements, and spatial derivatives of displacement."""
 
     with netcdf_file(path, mode="r", mmap=False) as dataset:
         data = {name: np.array(variable[:], copy=True) for name, variable in dataset.variables.items()}
@@ -37,7 +37,7 @@ def check_results(
     data_b: Dict[str, np.ndarray],
     names: Tuple[str, ...],
 ) -> None:
-    """检查两个结果是否可以逐点比较"""
+    """Check that the two results can be compared point by point."""
 
     if not np.allclose(north_a, north_b) or not np.allclose(east_a, east_b):
         raise RuntimeError("两个 NetCDF 文件的网格坐标不一致")
@@ -58,7 +58,7 @@ def plot_compare(
     title: str,
     colorbar_label: str,
 ) -> None:
-    """绘制三行三列的结果对比图"""
+    """Compare the results in a 3 x 3 grid of plots."""
 
     fig, axes = plt.subplots(3, 3, figsize=(9, 9), squeeze=False, layout="constrained")
     extent = (east.min(), east.max(), north.min(), north.max())
@@ -106,9 +106,9 @@ def plot_coulomb_compare(
     output: Path,
     title: str,
 ) -> None:
-    """绘制 PyGRT 数值解和 Okada 解析解的库伦应力对比图"""
+    """Compare Coulomb stress from the PyGRT numerical solution and Okada's analytical solution."""
 
-    scale = 1e-7  # dyne/cm2 转为 MPa
+    scale = 1e-7  # Convert dyne/cm^2 to MPa
     diff = pygrt["coulomb"]*scale - okada["coulomb"]*scale
     fields = (pygrt["coulomb"]*scale, okada["coulomb"]*scale, diff)
     limit = max(np.nanmax(np.abs(field)) for field in fields)
@@ -149,7 +149,7 @@ def compare_case(
     output_prefix: str,
     title_prefix: str,
 ) -> None:
-    """检查并绘制一组 PyGRT 数值解和 Okada 解析解"""
+    """Check and plot the PyGRT numerical solution alongside Okada's analytical solution."""
 
     north_okada, east_okada, okada, okada_rot2zne = read_nc(okada_path)
     north_pygrt, east_pygrt, pygrt, pygrt_rot2zne = read_nc(pygrt_path)
@@ -201,7 +201,7 @@ def compare_coulomb_case(
     output: Path,
     title: str,
 ) -> None:
-    """检查并绘制一组库伦应力结果"""
+    """Check and plot a pair of Coulomb stress results."""
 
     north_okada, east_okada, okada, okada_rot2zne = read_nc(okada_path)
     north_pygrt, east_pygrt, pygrt, pygrt_rot2zne = read_nc(pygrt_path)

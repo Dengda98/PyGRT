@@ -7,7 +7,7 @@ rm -f lamb2_source.txt lamb2_receiver.txt lamb2_mixed.txt
 
 # BEGIN LAMB2
 # grt lamb2 -P0.25 -T0/2/1e-3 -R10 -Ds5 -A30 > lamb2.txt
-# 还可以使用 -S 来输出源点坐标偏导、接收点坐标偏导和二阶混合偏导
+# Use -S to output source and receiver derivatives and mixed second derivatives
 grt lamb2 -P0.25 -T0/2/1e-3 -R10 -Ds5 -A30 -S+slamb2_source.txt+rlamb2_receiver.txt+mlamb2_mixed.txt > lamb2.txt
 # END LAMB2
 
@@ -21,7 +21,7 @@ python lamb2_plot_freq_time.py
 python lamb2_plot_freq_time_source.py
 python lamb2_plot_freq_time_mixed.py
 
-# 打包本页文档、输入文件、脚本和运行结果
+# Archive the page, input files, scripts, and results
 example=$(basename "$PWD")
 rm -f "${example}.tar.gz"
 tar -czf "../${example}.tar.gz" -C .. "$example"

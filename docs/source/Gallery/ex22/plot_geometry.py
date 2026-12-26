@@ -1,4 +1,4 @@
-"""调用断层绘图函数，展示两种震源断层及接收点的位置"""
+"""Plot both source faults and the receiver locations."""
 
 import matplotlib
 
@@ -12,12 +12,12 @@ for mechanism, title in (("strike_slip", "Left-lateral strike-slip fault"), ("th
     fig.set_size_inches(12, 6)
     figure_title = fig.suptitle(title, fontsize=14)
 
-    # 接收点的水平位置重合，sCoulomb 绘图坐标为 East、North、Depth
+    # The receivers share horizontal coordinates. sCoulomb plots east, north, and depth
     ax_map.plot(0, 20, "kv", ms=7, label="Receivers (depth 0 / 2 km)", zorder=5)
     ax_3d.scatter(0, 20, 2, color="black", marker="v", s=50, depthshade=False, label="Receiver (depth 2 km)")
     ax_3d.scatter(0, 20, 0, color="0.55", marker="o", s=40, depthshade=False, label="Receiver (surface)")
 
-    # 两张图使用相同的坐标范围，便于比较断层与接收点的位置
+    # Use the same axis limits in both plots to compare fault and receiver locations
     for axis in (ax_map, ax_3d):
         axis.set_xlim(-13, 13)
         axis.set_ylim(-12, 24)

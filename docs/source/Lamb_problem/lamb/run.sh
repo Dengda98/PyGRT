@@ -14,7 +14,7 @@ grt lamb -H8/4.62/3.3 -N1300/0.005 -R15 -Ds5 -Dr1 -A30 -S1e24 -M33/50/120 -Dt/0.
 
 python plot_compare.py
 
-# 打包本页文档、输入文件、脚本和运行结果
+# Archive the page, input files, scripts, and results
 example=$(basename "$PWD")
 rm -f "${example}.tar.gz"
 tar -czf "../${example}.tar.gz" -C .. "$example"

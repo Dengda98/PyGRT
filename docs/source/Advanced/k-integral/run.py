@@ -16,7 +16,7 @@ pygrt.plot.plot_statsdata(data, "EX_q", part="both", ax=ax1)
 ax1.set_xlabel("")
 ax1.legend(loc="lower right", ncol=2)
 
-# 将相邻采样点的间隔标在右端点 k_i 处
+# Plot each sampling interval at its right endpoint k_i
 ax2.scatter(k[1:], np.diff(k), s=9, color="#007c72")
 ax2.set_xlim(0, 3)
 ax2.set_yscale("log")

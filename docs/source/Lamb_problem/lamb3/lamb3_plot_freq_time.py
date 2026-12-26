@@ -9,50 +9,50 @@ plt.rcParams.update({
     "mathtext.fontset": "cm"
 })
 
-# 定义半无限空间模型
+# Define the half-space model
 Vp = 8     # km/s
 Vs = 4.62  # km/s
 Rho = 3.3  # g/cm^3
 
-# 泊松比
+# Poisson's ratio
 nu = 0.5 * (1 - 2*(Vs/Vp)**2) / (1 - (Vs/Vp)**2)
 
-# 模型数组，半无限空间
+# Model array for the half-space
 modarr = np.array([
     [0.,  Vp, Vs, Rho],
 ])
 
-# 剪切模量
+# Shear modulus
 mu = Vs**2 * Rho
 
-depsrc = 5.0  # 震源深度 km
-deprcv = 0.1  # 台站深度 km
+depsrc = 5.0  # Source depth (km)
+deprcv = 0.1  # Station depth (km)
 
-rs = np.array([10]) # 震中距数组，km
+rs = np.array([10]) # Epicentral distances (km)
 
-nt = 1300     # 总点数，不要求2的幂次
-dt = 0.005    # 采样时间间隔(s)
+nt = 1300     # Number of samples (need not be a power of two)
+dt = 0.005    # Sampling interval (s)
 
-idx = 0      # 震中距索引
+idx = 0      # Epicentral distance index
 epicentral_distance = rs[idx]
 
 r_straight = np.hypot(epicentral_distance, depsrc - deprcv)
-# 将频域解的物理时间转换为无量纲时间
+# Convert physical time in the frequency-domain solution to dimensionless time
 tbar = np.arange(0, nt)*dt * Vs/r_straight
 
 modfile = "_halfspace_mod"
 np.savetxt(modfile, modarr)
 pymod = pygrt.PyModel1D(grn="GRN", modelpath=modfile)
-# 计算格林函数（仅一个震中距，可用通配符读回）
+# Compute Green's functions at a single distance so the files can be read with a wildcard
 pymod.greenfn(depsrc=depsrc, deprcv=deprcv, dists=rs, nt=nt, dt=dt, calc_upar=True)
 st = read("GRN/*/*.sac")
 
-# 卷积阶跃函数
+# Convolve with a step function
 st.integrate()
 
 
 def plot(st, prefix, u, scale, sub, ylim):
-    # 频域解
+    # Frequency-domain solution
     v = np.zeros_like(u)
     coef = np.pi * np.pi * mu * r_straight * scale
     pref = prefix[-1] if len(prefix) > 0 else ''
@@ -95,7 +95,7 @@ def plot(st, prefix, u, scale, sub, ylim):
 
 
 
-# 时域解
+# Time-domain solution
 u, _, ur, _ = pygrt.analytic.lamb3(
     nu=nu, tbar=tbar, R=epicentral_distance, depsrc=depsrc, deprcv=deprcv, azimuth=0.0
 )
@@ -106,7 +106,7 @@ plot(st, '', u, 1.0, "", (-1.3, 1.8))
 plot(st, '_z', ur[:, 2, :], - r_straight, ",3", (-6, 6))
 plot(st, '_r', ur[:, 0, :], r_straight, ",1", (-6, 6))
 
-# 删除中间计算结果，仅保留成图
+# Remove intermediate files and keep only the figures
 import shutil
 for name in ["GRN", "_halfspace_mod"]:
     p = Path(name)

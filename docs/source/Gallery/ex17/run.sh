@@ -2,10 +2,10 @@
 
 set -euo pipefail
 
-# 在弹性模型的每一层添加 Qp 和 Qs
+# Add Qp and Qs to each layer of the elastic model
 awk '!/^#/ {print $0, 100, 50}' model > model_Q
 
-# 剪切源的脉冲响应与三角形矩率函数卷积，直接得到速度记录
+# Convolve the shear impulse response with a triangular moment-rate pulse to obtain velocity
 for model in model model_Q; do
     grt greenfn -M$model -N400/0.05+n5 -D7/0 -R20 -Gs -OGRN_$model
     grt syn -GGRN_$model -A60 -S1e24 -M33/50/120 -Dt/0.5/0/0.5 -Osyn_$model

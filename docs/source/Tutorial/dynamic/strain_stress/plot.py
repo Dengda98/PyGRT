@@ -28,14 +28,14 @@ def plot6(st6: Stream, title: str, out: str | None = None, *, zero_channels: tup
         ax.plot(t, tr.data, c='k', lw=0.8, label=tr.stats.channel)
         ax.legend(loc='upper left')
 
-        # 理论为零或幅值极小的分量采用整体量级设置纵轴，避免放大数值残差
+        # Use the overall amplitude scale for zero or near-zero components to avoid magnifying numerical residuals
         m = np.max(np.abs(tr.data))
         ylims = ax.get_ylim()
         if tr.stats.channel in zero_channels or m / MAX < 1e-5:
             ylims = np.array([-1, 1]) * MAX
             ax.set_ylim(ylims)
 
-        # 绘制到时
+        # Mark the arrival times
         ax.vlines(travtP, *ylims, colors='b', linewidths=0.5)
         ax.text(travtP, ylims[1], "P", ha='left', va='top', color='b')
         ax.vlines(travtS, *ylims, colors='r', linewidths=0.5)

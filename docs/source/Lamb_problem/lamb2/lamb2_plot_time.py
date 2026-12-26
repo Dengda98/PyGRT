@@ -1,4 +1,4 @@
-"""使用广义闭合解复现图 7.4.6、7.4.10、7.4.11 和 7.4.12"""
+"""Reproduce Figs. 7.4.6, 7.4.10, 7.4.11, and 7.4.12 using the generalized closed-form solution."""
 
 import matplotlib
 
@@ -31,12 +31,12 @@ DEPSRCS = np.array([0.1, 0.5, 1.0, 2.0, 5.0, 10.0])
 TMAX = 2.0
 DTBAR = 0.002
 
-# 图 7.4.6 中用纵向平移区分不同震源深度
+# Offset traces vertically to distinguish source depths in Fig. 7.4.6
 GREEN_SCALE = 0.4
 GREEN_OFFSETS = np.array([1.25, 0.75, 0.25, -0.25, -0.75, -1.25])
 GREEN_YLIM = (-1.8, 2.2)
 
-# 一阶空间导数的振幅较大，分别采用适合三组导数的显示缩放
+# Use separate scales for the three derivative groups to accommodate the large first spatial derivatives
 DERIVATIVE_SCALES = {1: 1e-2, 2: 1e-2, 3: 1e-2}
 DERIVATIVE_OFFSETS = np.array([0.25, 0.15, 0.05, -0.05, -0.15, -0.25]) * 1.4
 DERIVATIVE_YLIM = (-0.7, 1.3)

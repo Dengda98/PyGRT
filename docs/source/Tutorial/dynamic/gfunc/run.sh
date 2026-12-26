@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # BEGIN GRN
-# 不同震源深度、接收点深度和震中距的格林函数会在
-# GRN/milrow_{depsrc}_{deprcv}_{dist}/ 路径下，使用SAC格式保存
+# For each source depth, receiver depth, and epicentral distance,
+# save Green's functions as SAC files in GRN/milrow_{depsrc}_{deprcv}_{dist}/
 grt greenfn -Mmilrow -D2/0 -N500/0.02 -OGRN -R5,8,10
 # END GRN
 
@@ -21,11 +21,11 @@ echo "..." >> HFZ_head
 
 python run.py
 
-# 打包本页文档、输入文件、脚本和运行结果
+# Archive the page, input files, scripts, and results
 rm -f *.tar.gz
 example=$(basename "$PWD")
 tar -czf "../${example}.tar.gz" -C .. "$example"
 mv "../${example}.tar.gz" "${example}.tar.gz"
 
-# 打包后删除计算结果，节省本地空间
+# Remove the results after archiving to save disk space
 rm -rf GRN HFZ

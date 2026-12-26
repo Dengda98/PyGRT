@@ -40,7 +40,7 @@ EOF
 EOF
         gmt colorbar -Bx+l"Z (cm)"
 
-        # 这里张裂源的沙滩球仅绘制 DC+CLVD 分量
+        # Plot only the DC and CLVD components of the tensile source in the beachball diagram
 
         gmt subplot set 4
         gmtplot_static stsyn_ts.nc -Si0.03c "-M33/50"

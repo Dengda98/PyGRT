@@ -1,4 +1,4 @@
-"""绘制四种合成方式的阶跃剪切响应，精确节点为宽灰色底层曲线"""
+"""Compare four methods for a shear step source. The thick gray trace is the exact-node result."""
 
 import matplotlib
 
@@ -12,7 +12,7 @@ from obspy.io.sac import SACTrace
 
 plt.rcParams.update({"font.size": 11, "svg.fonttype": "none"})
 
-# 精确节点先画在底层，P 波对齐结果加粗并放在最上层
+# Draw the exact-node result first and the bold P-aligned result last
 methods = [
     ("Exact node",       "syn_exact",     "0.75",    "-",  4.5, 1),
     ("Linear",           "syn_linear",    "#d55e00", "-",  1.4, 2),
@@ -29,7 +29,7 @@ for row, component in enumerate("ZRT"):
         if directory == "syn_linear":
             corners = [SACTrace.read(f"{directory}/{depth}_{distance}/{component}.sac")
                        for depth in (4.5, 5.5) for distance in (9, 11)]
-            # 各角点的起点、采样间隔和点数相同，目标在网格中心，权重均为 1/4
+            # All corners share the same start time, dt, and sample count. Each has weight 1/4 at the grid center
             trace = corners[0]
             time = trace.b + np.arange(trace.npts) * trace.delta
             data = np.mean([corner.data for corner in corners], axis=0, dtype=np.float64)
@@ -57,7 +57,7 @@ for row, component in enumerate("ZRT"):
         if row == 2:
             ax.set_xlabel("Time since origin (s)")
 
-    # 红框对应右列的坐标范围，左列略增留白以完整显示边框
+    # The red box outlines the right panel's limits. Leave extra space on the left to show the full box
     xmin, xmax = axes[row, 1].get_xlim()
     ymin, ymax = axes[row, 1].get_ylim()
     axes[row, 0].margins(y=0.08)

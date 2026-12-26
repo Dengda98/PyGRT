@@ -23,7 +23,7 @@ python lamb1_plot_moving_source_9_4_4.py
 python lamb1_plot_moving_source_9_4_5.py
 python lamb1_plot_freq_time.py
 
-# 打包本页文档、输入文件、脚本和运行结果
+# Archive the page, input files, scripts, and results
 example=$(basename "$PWD")
 rm -f "${example}.tar.gz"
 tar -czf "../${example}.tar.gz" -C .. "$example"

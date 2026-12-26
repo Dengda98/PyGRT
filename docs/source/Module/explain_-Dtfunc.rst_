@@ -32,7 +32,7 @@
     :show-code: false
     :caption: 使用 -D 不同参数生成的时间函数
 
-    # 示例模型
+    # Example model
     cat > mod <<EOF
     0.0  4.0 2.7 2.5
     EOF

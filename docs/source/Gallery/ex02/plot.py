@@ -23,7 +23,7 @@ def plot_comparison(prefix, neighbor, step):
         finite_diff = (nearby - tr.data) / step
         error = np.linalg.norm(finite_diff - theory) / np.linalg.norm(theory)
 
-        # 每对波形按理论值的峰值归一化
+        # Normalize each pair of waveforms by the peak amplitude of the theoretical waveform
         scale = 0.40 / np.max(np.abs(theory))
         t = tr.times()
         line, = ax.plot(t, row + scale * theory, color="#116985", lw=1.6)
@@ -44,6 +44,6 @@ def plot_comparison(prefix, neighbor, step):
     plt.close(fig)
 
 
-# 接收深度向下增加，输出的 z 轴向上为正
+# Receiver depth increases downward, but the output z axis points upward
 plot_comparison("z", Path(f"GRN/model_{depsrc}_{deprcv+diff:.3f}_{dist}"), -diff)
 plot_comparison("r", Path(f"GRN/model_{depsrc}_{deprcv}_{dist+diff:.3f}"),  diff)

@@ -1,4 +1,4 @@
-"""绘制指定分量、指定虚拟源或全部台站的互相关距离剖面"""
+"""Plot cross-correlation record sections for a selected component and one virtual source or all stations."""
 
 from pathlib import Path
 
@@ -7,18 +7,18 @@ import numpy as np
 from obspy import read
 
 
-# 输入、输出及绘图参数
+# Input, output, and plot settings
 INPUT          = Path("ambient_ccf")
 OUTPUT         = Path("ambient_figures/profiles")
-VIRTUAL_SOURCE = "STA001"                   # 虚拟源台站名；None 表示绘制全部台站
-COMPONENT      = "ZZ"                       # 互相关分量，可选 "ZZ"、"RR" 或 "TT"
-PLOT_LAG       = 30.0                       # 绘图显示的最大正负时延，s
-FIGSIZE        = (6, 6)                     # 图幅的宽和高，英寸
-TRACE_SCALE    = 1.5                        # 每条互相关归一化后的绘图半振幅，km
+VIRTUAL_SOURCE = "STA001"                   # Virtual source station name (None for all stations)
+COMPONENT      = "ZZ"                       # Cross-correlation component: "ZZ", "RR", or "TT"
+PLOT_LAG       = 30.0                       # Maximum absolute lag to plot (s)
+FIGSIZE        = (6, 6)                     # Figure width and height (inches)
+TRACE_SCALE    = 1.5                        # Normalized trace half-amplitude (km)
 
 
-# 台站对和距离均从 SAC 头段读取，不依赖文件名或台站排列方式
-# 按距离排序后，同距的不同台站对也会逐道保留
+# Read station pairs and distances from SAC headers independently of file names and station order
+# Sort by distance and keep separate traces for pairs at the same distance
 correlations = read(str(INPUT / COMPONENT / "*.sac"))
 correlations = sorted(correlations, key=lambda trace: trace.stats.sac.dist)
 
@@ -40,18 +40,18 @@ for name in sources:
         first  = trace.stats.sac.kevnm.strip()
         second = trace.stats.station
 
-        # 只取包含当前虚拟源的台站对
+        # Select only pairs that include the current virtual source
         if name not in (first, second):
             continue
 
         lags = trace.times() + trace.stats.sac.b
         values = trace.data.astype(float)
 
-        # 保存方向与当前虚拟源方向相反时，仅在绘图时翻转数据
+        # Reverse only the plotted trace if the selected virtual source is the second station
         if name == second:
             values = values[::-1]
 
-        # 每道独立归一化，再按实际台间距平移，纵轴单位为 km
+        # Normalize each trace independently and offset it by the station separation in km
         values /= np.max(np.abs(values))
         baseline = trace.stats.sac.dist
         wiggle = baseline + TRACE_SCALE * values

@@ -1,4 +1,4 @@
-"""绘制不同边界条件下的频散和固定频率的前四阶位移本征函数"""
+"""Plot dispersion and the first four displacement eigenfunctions at a fixed frequency for each boundary condition."""
 
 import matplotlib
 
@@ -13,7 +13,7 @@ from pygrt.io import read_dispersion, read_eigenfunction
 
 plt.rcParams.update({"font.size": 10, "svg.fonttype": "none"})
 colors = ("#0072b2", "#d55e00", "#009e73", "#cc79a7")
-scale = 0.75  # 所有模型、波型和阶次共用的位移缩放系数
+scale = 0.75  # Common displacement scale for all models, wave types, and modes
 experiments = (
     ("multilayer", ("fH", "rH", "hH"), ("free / Halfspace", "rigid / Halfspace", "halfspace / Halfspace")),
     ("single_layer", ("fF", "fR", "rF", "rR"), ("free / Free", "free / Rigid", "rigid / Free", "rigid / Rigid")),
@@ -77,7 +77,7 @@ for name, boundaries, labels in experiments:
             eigenfunction = eigenfunctions[wave, boundary]
             depth = eigenfunction["z"]
             for mode in range(4):
-                # 取位移实部，以阶次为零位移位置
+                # Plot the real part of displacement about a baseline at the mode number
                 fn = eigenfunction["eigfn"][mode][0]
                 if wave == "R":
                     ax.plot(mode + scale*fn[:, 2], depth, color=color, linewidth=1.6)

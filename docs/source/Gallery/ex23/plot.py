@@ -1,4 +1,4 @@
-"""绘制单个地表接收点的动态位移和投影应力"""
+"""Plot dynamic displacement and resolved stress at a single surface receiver."""
 
 import matplotlib
 

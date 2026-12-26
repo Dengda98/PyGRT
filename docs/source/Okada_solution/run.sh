@@ -20,7 +20,7 @@ grt okada -H6/3.464/2.7 -Cfaults.inp -Dr0 -N -e -X-10/10/0.2 -Y-10/10/0.2 -Ookad
 
 python plot.py
 
-# 打包本页文档、输入文件、脚本和运行结果
+# Archive the page, input files, scripts, and results
 example=$(basename "$PWD")
 rm -f "${example}.tar.gz"
 tar -czf "../${example}.tar.gz" -C .. "$example"

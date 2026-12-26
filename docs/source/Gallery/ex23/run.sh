@@ -3,7 +3,7 @@
 set -euo pipefail
 
 bash download.sh
-# 计算仅运行 CLI 脚本，Python 版本用于参考展示
+# Run only the CLI scripts. The Python versions are provided for reference
 bash run_grn.sh
 bash run_syn.sh
 bash run_gmt.sh

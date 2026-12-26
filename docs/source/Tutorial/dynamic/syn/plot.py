@@ -34,7 +34,7 @@ def plot_syn(stsyn: Stream, out: str | None = None, sigs: np.ndarray | None = No
         ax.legend(loc='upper left')
 
         ylims = ax.get_ylim()
-        # 绘制到时
+        # Mark the arrival times
         ax.vlines(travtP, *ylims, colors='b', linewidths=0.5)
         ax.text(travtP, ylims[1], "P", ha='left', va='top', color='b')
         ax.vlines(travtS, *ylims, colors='r', linewidths=0.5)

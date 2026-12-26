@@ -33,7 +33,7 @@ then uses |GMT| to plot discrete samples of the real and imaginary parts of **EX
 
 .. gmtplot::
 
-    # 示例模型
+    # Example model
     cat > mod <<EOF
     0.0  4.0 2.7 2.5
     EOF
