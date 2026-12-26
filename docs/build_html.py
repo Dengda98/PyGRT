@@ -64,9 +64,20 @@ def render(language, source, output, *, fresh=True):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("language", choices=LANGUAGES)
+    parser.add_argument("language", choices=[*LANGUAGES, "index"])
     language = parser.parse_args().language
     output = Path(os.environ.get("READTHEDOCS_OUTPUT", DOCS / "build")).resolve() / "html"
+
+    if language == "index":
+        output.mkdir(parents=True, exist_ok=True)
+        (output / "index.html").write_text(
+            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            '<meta http-equiv="refresh" content="0; url=en/">'
+            '<title>PyGRT</title></head><body>'
+            '<a href="en/">PyGRT documentation</a></body></html>\n',
+            encoding="utf-8",
+        )
+        return
 
     with source_directory(language) as source:
         render(language, source, output)

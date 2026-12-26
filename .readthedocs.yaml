@@ -61,6 +61,7 @@ build:
       html:
         - cd docs && python build_html.py zh-cn
         - cd docs && python build_html.py en
+        - cd docs && python build_html.py index
         # 将域名验证文件保留在版本根目录
         - cp -R docs/source/_extra/. "$READTHEDOCS_OUTPUT/html/"
 
