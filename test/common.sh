@@ -72,6 +72,7 @@ EOF
 
     sed '4s/  *-D.*//' faults_rupture.inr > faults_partial.inr
     sed 's/+d0.2/+d-0.2/' faults_rupture.inr > faults_negative_delay.inr
+    sed '4s|-D.*|-Dr/1.2|' faults_rupture.inr > faults_ricker.inr
 
     cat > rcv_points.txt <<'EOF'
 # north  east  depth
@@ -90,7 +91,7 @@ EOF
 # Remove the example inputs created above
 remove_test_files() {
     rm -f dists depsrc deprcv faults.inp faults.inr rcv_faults.inr rcv_points.txt rcv_geometry.txt
-    rm -f faults_rupture.inr faults_partial.inr faults_negative_delay.inr faults_rectangles.inp
+    rm -f faults_rupture.inr faults_partial.inr faults_negative_delay.inr faults_ricker.inr faults_rectangles.inp
     rm -f fault_single.inp fault_plane.inr faults_surface.inr
 }
 

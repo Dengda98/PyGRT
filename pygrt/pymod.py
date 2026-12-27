@@ -1415,10 +1415,10 @@ class PyModel1D:
                                        For ``t/t1/t2/t3``, the parameters are nonnegative rise, plateau
                                        and fall durations, with a positive total duration.
                                        For ``c/t1/t2``, ``t1`` and ``t2`` are positive rise and fall durations.
-                                       Times are in seconds. ``r/f0`` additionally accepts a Ricker
-                                       convolution wavelet, with ``f0`` in Hz and analytic peak amplitude 1.
-                                       This signed wavelet is not an area-normalized unit-slip source process.
-                                       Append ``+d<delay>`` for a delay in seconds, e.g. ``p/1.3+d0.4``.
+                                       Times are in seconds. Append ``+d<delay>`` for a delay, e.g. ``p/1.3+d0.4``.
+                                       For point sources, ``r/f0`` applies a zero-phase Ricker filter at the receiver
+                                       with dominant frequency ``f0`` in Hz and a time-domain peak of 1.
+                                       This option does not accept ``+d`` or write ``sig.sac``.
         :param    integrate_order:     Number of time integrations. For example,
                                        ``1`` yields step-like displacement.
         :param    differentiate_order: Number of time differentiations. For example,

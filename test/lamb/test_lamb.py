@@ -55,6 +55,11 @@ with raises(RuntimeError):
     pygrt.analytic.lamb(modelparams=medium, nt=16, dt=dt, src_fault="faults_negative_delay.inr", src_fault_size=[1, 1],
                         rcv_points="rcv_points.txt", output_path="lamb_points")
 
+# lamb 模块不支持雷克子波
+with raises(RuntimeError):
+    pygrt.analytic.lamb(modelparams=medium, nt=32, dt=dt, dist=10, depsrc=5, deprcv=1,
+                        azimuth=30, scale=1e20, time_function="r/1.2", output_path="lamb")
+
 # 剖分尺寸不可为负数
 with raises(ValueError):
     pygrt.analytic.lamb(modelparams=medium, nt=16, dt=dt, src_fault="faults.inp", src_fault_size=(-1, -1),

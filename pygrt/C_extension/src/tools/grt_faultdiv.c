@@ -105,7 +105,7 @@ printf("\n"
 "    -D<tftype>[/<tfparams>][+d<delay>]\n"
 "                 Time function: i (impulse), p/T (parabola),\n"
 "                 t/T1/T2/T3 (trapezoid), c/T1/T2 (cosine),\n"
-"                 r/f0 (Ricker), 0/file (custom). Durations in s.\n"
+"                 0/file (custom). Durations in s.\n"
 "                 +d: nonnegative overall offset (s), added to\n"
 "                     propagation time at each patch center.\n"
 "                 Without -R, assign the same STF and offset to all.\n"
@@ -184,6 +184,9 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
 
             // -D<tftype>[/<tfparams>][+d<delay>]
             case 'D': {
+                if(optarg[0] == GRT_SIG_RICKER) {
+                    GRTBadOptionError(D, "Ricker filtering is not allowed for finite sources.");
+                }
                 Ctrl->D.active = true;
                 GRT_SAFE_FREE_PTR(Ctrl->D.base);
                 Ctrl->D.base = strdup(optarg);

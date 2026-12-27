@@ -343,7 +343,7 @@ FINITE_FAULT *grt_finite_fault_load_coulomb(const char *path, size_t *nfault, bo
         // dt=0 忽略 STF，其他模式统一解析延迟，全局选项优先于行末设置
         if(is_source && dt != 0) {
             char *tail = NULL;
-            if(!stf_option) {
+            if(dt > 0 || !stf_option) {
                 grt_trim_whitespace(line);
                 tail = line + strlen(line);
                 while(tail > line && !isspace((unsigned char)tail[-1])) {
@@ -351,6 +351,9 @@ FINITE_FAULT *grt_finite_fault_load_coulomb(const char *path, size_t *nfault, bo
                 }
             }
             bool row_time = tail && strncmp(tail, "-D", 2) == 0;
+            if(row_time && tail[2] == GRT_SIG_RICKER) {
+                GRTRaiseError("Ricker filtering is not allowed in a source fault file (%s:%zu).", path, line_number);
+            }
             // 只有动态合成要求所有记录统一提供或省略 STF，仅提取延迟时允许混用
             if(dt > 0 && !stf_option && n > 0 && faults[0].stf_explicit != row_time) {
                 GRTRaiseError("sCoulomb time functions must be present on every row or none (%s:%zu).", path, line_number);

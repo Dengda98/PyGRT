@@ -17,6 +17,7 @@ model.syn(azimuth=22, scale=1e20, moment_tensor=[1, -2, -5, 0.5, 3, 1.2], output
 model.syn(azimuth=22, scale=1e20, time_function="p/0.6", output_path="syn")
 model.syn(azimuth=22, scale=1e20, time_function="t/0.2/0.2/0.3", output_path="syn")
 model.syn(azimuth=22, scale=1e20, time_function="c/0.2/0.4", output_path="syn")
+# 点源合成支持零相位雷克子波滤波
 model.syn(azimuth=22, scale=1e20, time_function="r/1.2", output_path="syn")
 # 时间函数按格林函数的 dt 采样
 model.syn(azimuth=22, scale=1e20, time_function="0/time_function.txt", output_path="syn")
@@ -54,6 +55,12 @@ with raises(RuntimeError):
 # 破裂延迟不可为负数
 with raises(RuntimeError):
     model.syn(src_fault="faults_negative_delay.inr", src_fault_size=[1, 1], rcv_points="rcv_points.txt", output_path="syn_points")
+# 有限震源不可通过全局时间函数设置雷克子波
+with raises(RuntimeError):
+    model.syn(src_fault="faults.inp", src_fault_size=[1, 1], rcv_points="rcv_points.txt", time_function="r/1.2", output_path="syn_points")
+# 断层文件行末不可指定雷克子波
+with raises(RuntimeError):
+    model.syn(src_fault="faults_ricker.inr", src_fault_size=[1, 1], rcv_points="rcv_points.txt", output_path="syn_points")
 
 # 剖分尺寸须同时为零或同时为正数
 with raises(ValueError):
@@ -71,6 +78,9 @@ with raises(RuntimeError):
 # 抛物线时间函数的持续时间不可为零或负数
 with raises(RuntimeError):
     node.syn(azimuth=22, scale=1e20, time_function="p/0", output_path="syn")
+# 雷克子波不可追加 +d
+with raises(RuntimeError):
+    node.syn(azimuth=22, scale=1e20, time_function="r/1.2+d0.2", output_path="syn")
 
 # 未指定多深度、多距离库对应的震源深度、接收深度和距离
 with raises(RuntimeError):

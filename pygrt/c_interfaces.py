@@ -55,12 +55,6 @@ C_grt_get_asymmetric_cosine_wave.restype = PREAL
 C_grt_get_asymmetric_cosine_wave.argtypes = [REAL, PREAL, PREAL, IPOINTER]
 
 
-C_grt_get_ricker_wave = libgrt.grt_get_ricker_wave
-"""雷克子波"""
-C_grt_get_ricker_wave.restype = PREAL
-C_grt_get_ricker_wave.argtypes = [REAL, REAL, IPOINTER]
-
-
 C_grt_lamb_parse_phase_list = libgrt.grt_lamb_parse_phase_list
 """在调用 Lamb 求解器前将震相列表解析为固定掩码"""
 C_grt_lamb_parse_phase_list.restype = c_uint

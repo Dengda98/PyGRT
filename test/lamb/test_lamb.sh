@@ -54,6 +54,8 @@ expect_fail grt lamb -H8/4.62/3.3 -N16/"$dt" -Cfaults_partial.inr+i1/1 -Qrcv_poi
 # 破裂延迟不可为负数
 expect_fail grt lamb -H8/4.62/3.3 -N16/"$dt" -Cfaults_negative_delay.inr+i1/1 -Qrcv_points.txt -Olamb_points
 
+# lamb 模块不支持雷克子波
+expect_fail grt lamb -H8/4.62/3.3 -N32/"$dt" -R10 -Ds5 -Dr1 -A30 -S1e20 -Dr/1.2 -Olamb
 # 源和接收点都在地表时，不可使用爆炸源
 expect_fail grt lamb -H8/4.62/3.3 -N16/"$dt" -R10 -Ds0 -Dr0 -A30 -S1e20 -Olamb
 # 水平距离不可为零或负数
