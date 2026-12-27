@@ -23,7 +23,7 @@ on the project page.
         <strong style="font-size: 1.5em;">Dynamic full-wave solutions</strong>
         <br><br>
 
-    .. grid:: 3
+    .. grid:: 1 1 2 3
 
         {{ card('01')  | indent(8, first=true) }}  
 
@@ -68,7 +68,7 @@ on the project page.
         <strong style="font-size: 1.5em;">Dynamic surface-wave solutions</strong>
         <br><br>
 
-    .. grid:: 3
+    .. grid:: 1 1 2 3
 
         {{ card('07')  | indent(8, first=true) }}
 
@@ -83,7 +83,7 @@ on the project page.
         <strong style="font-size: 1.5em;">Static solutions</strong>
         <br><br>
 
-    .. grid:: 3
+    .. grid:: 1 1 2 3
 
         {{ card('12')  | indent(8, first=true) }}
 
