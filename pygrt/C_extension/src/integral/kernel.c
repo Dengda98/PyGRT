@@ -76,7 +76,7 @@ static inline void grt_construct_v(
  * @param[in]   fp   P 波的层厚比值或其深度导数
  * @param[in]   fs   S 波的层厚比值或其深度导数
  */
-static void set_rigid_qwv(cplxChnlGrid QWV, real_t xi2, real_t fp, real_t fs)
+static void set_rigid_qwv(cplxChnlGrid QWV, cplx_t xi2, cplx_t fp, cplx_t fs)
 {
     memset(QWV, 0, sizeof(cplxChnlGrid));
     QWV[GRT_SRC_M_EX_INDEX][1] =  2.0 * xi2 * fp;
@@ -116,12 +116,12 @@ static void static_rigid_kernel_k0(const MODEL1D_STATE *mstat, cplxChnlGrid QWV,
         }
     }
 
-    real_t sumP = 0.0, sumS = 0.0;
-    real_t rcvP = 0.0, rcvS = 0.0;
+    cplx_t sumP = 0.0, sumS = 0.0;
+    cplx_t rcvP = 0.0, rcvS = 0.0;
     for(size_t i = 0; i + 1 < mod->n; ++i){
         real_t h = mod->Thk[i] / mod->Rho[i];
-        real_t p = h * creal(mstat->layers[i].sa2);
-        real_t s = h * creal(mstat->layers[i].sb2);
+        cplx_t p = h * mstat->layers[i].sa2;
+        cplx_t s = h * mstat->layers[i].sb2;
         sumP += p;
         sumS += s;
         if(mod->ircvup && i < mod->ircv){
@@ -133,14 +133,14 @@ static void static_rigid_kernel_k0(const MODEL1D_STATE *mstat, cplxChnlGrid QWV,
         }
     }
 
-    real_t xi2 = creal(mstat->layers[mod->isrc].xi2);
+    cplx_t xi2 = mstat->layers[mod->isrc].xi2;
     if(!fixed){
         set_rigid_qwv(QWV, xi2, rcvP/sumP, rcvS/sumS);
     }
     if(calc_uiz){
         size_t ir = mod->ircv;
-        real_t fpz = -creal(mstat->layers[ir].sa2) / mod->Rho[ir] / sumP;
-        real_t fsz = -creal(mstat->layers[ir].sb2) / mod->Rho[ir] / sumS;
+        cplx_t fpz = -mstat->layers[ir].sa2 / mod->Rho[ir] / sumP;
+        cplx_t fsz = -mstat->layers[ir].sb2 / mod->Rho[ir] / sumS;
         set_rigid_qwv(QWV_uiz, xi2, fpz, fsz);
     }
 }

@@ -19,7 +19,7 @@
 #define WEAK_RATIO      1e-2  ///< 误差归一化时，局部振幅下限取参考尺度的比例
 
 #define MAX_PENDING_INTERVALS  48       ///< 深度优先细分时允许暂存的右半区间数
-#define MAX_KERNEL_EVALS       2000000  ///< 区间未通过误差检查时的核函数求值次数上限
+#define MAX_KERNEL_EVALS       2000000  ///< 达到核函数求值次数上限后停止自适应细分
 
 /**
  * 采样积分核并统计求值次数
@@ -44,18 +44,24 @@ static void sample_kernel(MODEL1D_STATE *mstat, GRT_KernelFunc kerfunc, bool cal
  * @param[in]      kerfunc    动态或静态核函数
  * @param[in]      calc_upar  是否计算空间导数
  * @param[in,out]  s          按波数递增排列的样点
+ * @return                    能否补齐四个中点，不能时保留原来的五点
  */
-static void fill_midpoints(MODEL1D_STATE *mstat, GRT_KernelFunc kerfunc, bool calc_upar, GRT_KERNEL_SAMPLE s[9])
+static bool fill_midpoints(MODEL1D_STATE *mstat, GRT_KernelFunc kerfunc, bool calc_upar, GRT_KERNEL_SAMPLE s[9])
 {
+    real_t mid[4];
+    for(int j = 0; j < 4; ++j){
+        mid[j] = 0.5*(s[j].k + s[j+1].k);
+        if(mid[j] <= s[j].k || mid[j] >= s[j+1].k){
+            return false;
+        }
+    }
+
     // 从后向前将已有五点移到偶数位置，补采四个中点
     for(int j = 4; j > 0; --j){
         s[2*j] = s[j];
-        real_t k = 0.5*(s[j-1].k + s[j].k);
-        if(k <= s[j-1].k || k >= s[j].k){
-            GRTRaiseError("Cannot subdivide [%.17g, %.17g].", s[j-1].k, s[j].k);
-        }
-        sample_kernel(mstat, kerfunc, calc_upar, k, &s[2*j-1]);
+        sample_kernel(mstat, kerfunc, calc_upar, mid[j-1], &s[2*j-1]);
     }
+    return true;
 }
 
 /** 复数模的平方 */
@@ -123,32 +129,53 @@ static void quartic_coefficients(const cplx_t *f, int step, cplx_t a[5])
 }
 
 /**
+ * 用偶数节点的四次插值检验奇数节点，弱分量允许的绝对误差下限为 tol * floor_amp
+ *
+ * @param[in]  f          单个分量的九个等距采样值
+ * @param[in]  floor_amp  振幅下限
+ * @param[in]  tol        相对误差容限
+ */
+static inline bool check_quartic(const cplx_t f[9], real_t floor_amp, real_t tol)
+{
+    real_t scale2 = GRT_SQUARE(floor_amp);
+    for(int i = 0; i < 9; ++i){
+        scale2 = fmax(scale2, norm2(f[i]));
+    }
+    cplx_t a[5];
+    quartic_coefficients(f, 2, a);
+    real_t limit2 = GRT_SQUARE(tol)*scale2;
+    for(int i = 1; i < 8; i += 2){
+        real_t t = (i-4)*0.25;
+        cplx_t p = (((a[4]*t + a[3])*t + a[2])*t + a[1])*t + a[0];
+        if(!(norm2(f[i]-p) <= limit2)){
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
  * 以偶数节点的四次插值检验奇数节点，各分量独立归一化
  *
- * @param[in]  s          九个等距的积分核样点
- * @param[in]  depth      是否检查深度导数核
- * @param[in]  weight     深度导数的归一化权重，位移取 1
- * @param[in]  floor_amp  各分量的振幅下限
- * @param[in]  tol        归一化误差容差
+ * @param[in]  s             九个等距的积分核样点
+ * @param[in]  depth         是否检查深度导数核
+ * @param[in]  weight        深度导数的归一化权重，位移取 1
+ * @param[in]  floor_amp     各分量的振幅下限
+ * @param[in]  scale         单力源的振幅下限修正因子
+ * @param[in]  scale_moment  矩源的振幅下限修正因子
+ * @param[in]  tol           归一化误差容差
  */
-static bool check_interpolation(const GRT_KERNEL_SAMPLE s[9], bool depth, real_t weight, const realChnlGrid floor_amp, real_t tol)
+static bool check_interpolation(const GRT_KERNEL_SAMPLE s[9], bool depth, real_t weight, const realChnlGrid floor_amp,
+                                real_t scale, real_t scale_moment, real_t tol)
 {
     GRT_LOOP_ChnlGrid(im, c){
-        cplx_t f[9], a[5];
-        // 弱分量仍检验全部奇数节点，允许的绝对误差下限为 tol * floor_amp
-        real_t scale2 = GRT_SQUARE(floor_amp[im][c]);
+        cplx_t f[9];
         for(int i = 0; i < 9; ++i){
             f[i] = depth ? weight*s[i].QWVz[im][c] : s[i].QWV[im][c];
-            scale2 = fmax(scale2, norm2(f[i]));
         }
-        quartic_coefficients(f, 2, a);
-        real_t limit2 = GRT_SQUARE(tol)*scale2;
-        for(int i = 1; i < 8; i += 2){
-            real_t t = (i-4)*0.25;
-            cplx_t p = (((a[4]*t + a[3])*t + a[2])*t + a[1])*t + a[0];
-            if(!(norm2(f[i]-p) <= limit2)){
-                return false;
-            }
+        real_t factor = GRT_SRC_M_INDEX_IS_FORCE(im) ? scale : scale_moment;
+        if(!check_quartic(f, floor_amp[im][c]*factor, tol)){
+            return false;
         }
     }
     return true;
@@ -211,9 +238,9 @@ static void accumulate_polynomial(const cplxChnlGrid coef[6], const GRT_BESSEL_Q
 }
 
 /**
- * 对已通过检验的半区间重新插值并积分
+ * 对五个样点覆盖的区间作四次插值并积分
  *
- * @param[in]      s           半区间的五个等距样点
+ * @param[in]      s           区间的五个等距样点
  * @param[in]      nr          震中距个数
  * @param[in]      rs          震中距数组
  * @param[in]      same_depth  震源和接收点是否等深
@@ -308,6 +335,8 @@ K_INTEG *grt_adaptive_integ(
     GRT_KERNEL_SAMPLE boundary = {0};
     sample_kernel(mstat, kerfunc, calc_upar, 0.0, &boundary);
     real_t max_step = 0.0;
+    // 同一次积分中，每种细分限制只在首次遇到时警告
+    bool warned_evals = false, warned_midpoint = false, warned_depth = false;
     for(size_t i = 1; boundary.k < kmax; ++i){
         real_t left_k = boundary.k;
         real_t right_k;
@@ -339,42 +368,65 @@ K_INTEG *grt_adaptive_integ(
 
         int count = 0;
         while(true){
-            fill_midpoints(mstat, kerfunc, calc_upar, s);
-            bool accepted = (is_static || !has_phase_jump(mstat, s)) && check_interpolation(s, false, 1.0, floor_QWV, tol);
-            if(accepted && calc_upar){
-                real_t wz = 1.0/fmax(s[8].k, k_rcv);
-                accepted = check_interpolation(s, true, wz, floor_QWVz, tol);
-            }
-            if(!accepted){
-                if(count >= MAX_PENDING_INTERVALS || mstat->neval > MAX_KERNEL_EVALS){
-                    GRTRaiseError("Unresolved kernel on [%.15g, %.15g] at tolerance %g.", s[0].k, s[8].k, tol);
+            // 无法补齐九点时，直接用原有五点积分
+            int last = 4;
+            if(!fill_midpoints(mstat, kerfunc, calc_upar, s)){
+                if(!warned_midpoint){
+                    GRTRaiseWarning("Cannot insert distinct midpoints on [%.17g, %.17g]. Integrating with the existing samples.", s[0].k, s[4].k);
+                    warned_midpoint = true;
+                }
+            } else {
+                last = 8;
+                real_t scale = 1.0, scale_moment = 1.0;
+                bool accepted = (is_static || !has_phase_jump(mstat, s)) && check_interpolation(s, false, 1.0, floor_QWV, scale, scale_moment, tol);
+                if(accepted && calc_upar){
+                    real_t wz = 1.0/fmax(s[8].k, k_rcv);
+                    accepted = check_interpolation(s, true, wz, floor_QWVz, scale, scale_moment, tol);
                 }
 
-                // 只暂存右半段，左半段的五个样点已在原位
-                memcpy(pending[count++], s+4, sizeof(*pending));
-                continue;
+                if(!accepted){
+                    if(count < MAX_PENDING_INTERVALS && mstat->neval < MAX_KERNEL_EVALS){
+                        // 只暂存右半段，左半段的五个样点已在原位
+                        memcpy(pending[count++], s+4, sizeof(*pending));
+                        continue;
+                    }
+
+                    // 达到上限时保留九点积分，求值次数上限只限制二分，不截断后续区间
+                    if(mstat->neval >= MAX_KERNEL_EVALS && !warned_evals){
+                        GRTRaiseWarning("Kernel evaluation limit (%d) reached at k=%.17g. Continuing without further refinement.",
+                                        MAX_KERNEL_EVALS, s[0].k);
+                        warned_evals = true;
+                    }
+                    if(count >= MAX_PENDING_INTERVALS && !warned_depth){
+                        GRTRaiseWarning("Subdivision limit (%d) reached on [%.17g, %.17g]. Accepting interval without meeting tolerance %g.",
+                                        MAX_PENDING_INTERVALS, s[0].k, s[8].k, tol);
+                        warned_depth = true;
+                    }
+                }
             }
 
             // 由大波数区的最大采样间隔确定 DCM 补采步长
             if(is_static || s[0].k >= k_split){
-                max_step = fmax(max_step, (s[8].k-s[0].k)/8);
+                max_step = fmax(max_step, (s[last].k-s[0].k)/last);
             }
 
             // K 文件沿用积分核的尺度，固体源不乘回 kb2，单力源写出时仍去掉测度 k
             // 跳过与前段共用的左端点，等深扣除只修改当前积分副本
             if(fp_raw != NULL){
-                for(int j = 1; j <= 8; ++j){
+                for(int j = 1; j <= last; ++j){
                     grt_write_stats(fp_raw, s[j].k, calc_upar ? s[j].QWVz : s[j].QWV);
                 }
             }
             if(same_depth){
-                for(int j = 0; j <= 8; ++j){
+                for(int j = 0; j <= last; ++j){
                     grt_dcm_subtract_cutoff(cutoff, &s[j], calc_upar);
                 }
             }
 
-            integrate_half(s,   nr, rs, same_depth, K);
-            integrate_half(s+4, nr, rs, same_depth, K);
+            integrate_half(s, nr, rs, same_depth, K);
+            if(last == 8){
+                integrate_half(s+4, nr, rs, same_depth, K);
+            }
             if(count == 0){
                 break;
             }
