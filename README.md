@@ -51,7 +51,7 @@ PyGRT also provides the **`grt`** CLI. Run `grt -h` to list available modules, a
 
 To use the CLI only (without Python), download the pre-built `*.tar.gz` archive for your platform from [GitHub Releases](https://github.com/Dengda98/PyGRT/releases).
 
-*(For conda environments, source builds, and troubleshooting, see the [installation guide](https://pygrt.readthedocs.io/zh-cn/install.html) (Chinese)).*
+*(For conda environments, source builds, and troubleshooting, see the [installation guide](https://pygrt.readthedocs.io/latest/en/install.html)).*
 
 # Contact
 If you have any questions or suggestions, feel free to reach out:
