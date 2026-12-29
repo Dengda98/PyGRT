@@ -45,6 +45,7 @@
     X(fault2nc)            \
     X(disp2asc)            \
     X(ker2asc)             \
+    X(node2lay)            \
     X(sac2asc)             \
     X(travt)               \
     X(lamb1)               \

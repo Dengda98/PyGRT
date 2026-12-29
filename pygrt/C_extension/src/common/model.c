@@ -171,8 +171,11 @@ real_t (* grt_read_modarr_from_file(
             io_depth = true;
         }
 
-        if(va <= 0.0 || rho <= 0.0 || (ncols == nscan && (qa <= 0.0 || qb <= 0.0))){
-            GRTRaiseError("In model file, line %zu, nonpositive value is not supported.\n", iline);
+        if(va <= 0.0 || rho <= 0.0){
+            GRTRaiseError("In model file, line %zu, Vp and density must be positive.\n", iline);
+        }
+        if(ncols == nscan && !grt_valid_model_q(vb, qa, qb)){
+            GRTRaiseError("In model file, line %zu, Qp and Qs must be positive, except that Qs may be zero for Vs = 0.\n", iline);
         }
         if(vb < 0.0){
             GRTRaiseError("In model file, line %zu, negative Vs is not supported.\n", iline);
@@ -226,10 +229,10 @@ void grt_write_modarr_to_file(
         GRTRaiseError("Invalid arguments to write model file.");
     }
 
-    // Qa/Qb 非正则按四列写出，与读入时允许省略 Q 列一致
+    // 液体层 Qs 为零时仍保留 Q 列
     bool writeQ = true;
     for(size_t i = 0; i < nlayer; ++i){
-        if(modarr[i][4] <= 0.0 || modarr[i][5] <= 0.0){
+        if(!grt_valid_model_q(modarr[i][2], modarr[i][4], modarr[i][5])){
             writeQ = false;
             break;
         }

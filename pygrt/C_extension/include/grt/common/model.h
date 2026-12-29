@@ -164,6 +164,20 @@ void grt_free_mod1d(MODEL1D *mod1d);
 
 
 /**
+ * 检查模型中显式给出的品质因子，液体不传播 S 波，允许 Qs 为零
+ *
+ * @param[in]    vb    S 波速度
+ * @param[in]    qa    P 波品质因子
+ * @param[in]    qb    S 波品质因子
+ * @return       两列品质因子是否有效
+ */
+static inline bool grt_valid_model_q(real_t vb, real_t qa, real_t qb)
+{
+    return qa > 0.0 && (qb > 0.0 || (vb == 0.0 && qb == 0.0));
+}
+
+
+/**
  * 从文件中读取模型文件
  * 
  * @param[in]    modelpath      模型文件路径
@@ -210,7 +224,7 @@ MODEL1D * grt_read_mod1d_from_modarr(
 
 /**
  * 将 ``nlayer × 6`` 模型矩阵写出为文本模型文件
- * 使用 ``%g`` 格式去掉末尾 0；Qa/Qb 非正则只写四列
+ * 使用 ``%g`` 格式去掉末尾 0，缺少有效品质因子时只写四列
  * 
  * @param[in]    filepath    输出路径
  * @param[in]    nlayer      层数
