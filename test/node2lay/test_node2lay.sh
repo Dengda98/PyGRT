@@ -26,13 +26,13 @@ grt node2lay -h
 # 节点剖分、间断面截断和液固界面
 grt node2lay -Ncrust.nodes -H5 -D30 > crust.mod
 grt travt -Mcrust.mod -D12/0 -R30
-grt node2lay -Nocean.nodes -H5 -F6371 -D10
+grt node2lay -Nocean.nodes -H5 -R6371 -D10
 
 # 全球 1D 参考模型
-grt node2lay -Nprem -H50 -F6371 > /dev/null
+grt node2lay -Nprem -H50 -R6371 > /dev/null
 grt node2lay -NAK135 -H25 -D800 > /dev/null
 grt node2lay -Nak135f -H25 -D800 > /dev/null
-grt node2lay -Niasp91 -H25 -F6371 -D800 > flat.mod
+grt node2lay -Niasp91 -H25 -R6371 -D800 > flat.mod
 grt travt -Mflat.mod -D12/0 -R30
 
 # 首个节点深度必须为零
@@ -40,9 +40,9 @@ tail -n +3 crust.nodes > invalid.nodes
 expect_fail grt node2lay -Ninvalid.nodes -H5
 # 最大层厚必须为正数
 expect_fail grt node2lay -Ncrust.nodes -H0
-# -F 必须指定半径
-expect_fail grt node2lay -Ncrust.nodes -H5 -F
+# -R 必须指定半径
+expect_fail grt node2lay -Ncrust.nodes -H5 -R
 # 原始末节点深度不能超过球体半径
-expect_fail grt node2lay -Ncrust.nodes -H5 -F79 -D30
+expect_fail grt node2lay -Ncrust.nodes -H5 -R79 -D30
 
 rm -f crust.nodes ocean.nodes invalid.nodes crust.mod flat.mod

@@ -30,7 +30,7 @@ typedef struct {
     struct {
         bool active;         ///< 剖分前展平球状节点式模型
         real_t radius;       ///< 球体半径 (km)
-    } F;
+    } R;
 } GRT_MODULE_CTRL;
 
 
@@ -58,7 +58,7 @@ printf("\n"
 "\n\n"
 "Usage:\n"
 "----------------------------------------------------------------\n"
-"    grt node2lay -N<nodes> -H<thickness> [-D<depth>] [-F<radius>] [-h]\n"
+"    grt node2lay -N<nodes> -H<thickness> [-D<depth>] [-R<radius>] [-h]\n"
 "\n\n"
 "Options:\n"
 "----------------------------------------------------------------\n"
@@ -86,7 +86,7 @@ printf("\n"
 "\n"
 "    -D<depth>    Maximum depth in the original input model (km).\n"
 "\n"
-"    -F<radius>   Treat the input as a spherical node model of radius\n"
+"    -R<radius>   Treat the input as a spherical node model of radius\n"
 "                 R (km). The last input node depth must not exceed R.\n"
 "\n"
 "                 Flatten the nodes, then use -H to subdivide the\n"
@@ -104,7 +104,7 @@ printf("\n"
 "----------------------------------------------------------------\n"
 "    grt node2lay -Ncrust.nodes -H5\n"
 "    grt node2lay -Nprem -H5 -D800 > prem.mod\n"
-"    grt node2lay -Niasp91 -F6371 -H25 -D800 > flat.mod\n"
+"    grt node2lay -Niasp91 -R6371 -H25 -D800 > flat.mod\n"
 "\n\n\n"
 );
 }
@@ -185,7 +185,7 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
 {
     int opt;
     char extra;
-    while((opt = getopt(argc, argv, ":N:H:D:F:h")) != -1){
+    while((opt = getopt(argc, argv, ":N:H:D:R:h")) != -1){
         switch(opt){
             // -N<nodes>
             case 'N':
@@ -210,11 +210,11 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
                 }
                 break;
 
-            // -F<radius>
-            case 'F':
-                Ctrl->F.active = true;
-                if(sscanf(optarg, "%lf%c", &Ctrl->F.radius, &extra) != 1 || Ctrl->F.radius <= 0.0 || !isfinite(Ctrl->F.radius)){
-                    GRTBadOptionError(F, "Sphere radius must be positive.");
+            // -R<radius>
+            case 'R':
+                Ctrl->R.active = true;
+                if(sscanf(optarg, "%lf%c", &Ctrl->R.radius, &extra) != 1 || Ctrl->R.radius <= 0.0 || !isfinite(Ctrl->R.radius)){
+                    GRTBadOptionError(R, "Sphere radius must be positive.");
                 }
                 break;
 
@@ -251,8 +251,8 @@ static void getopt_from_command(GRT_MODULE_CTRL *Ctrl, int argc, char **argv)
 
     // 用原始末节点深度校验半径，与 -D 无关
     real_t bottom = Ctrl->N.nodes[Ctrl->N.count-1][0];
-    if(Ctrl->F.active && bottom > Ctrl->F.radius){
-        GRTBadOptionError(F, "Last node depth (%.16g km) exceeds the sphere radius (%.16g km).", bottom, Ctrl->F.radius);
+    if(Ctrl->R.active && bottom > Ctrl->R.radius){
+        GRTBadOptionError(R, "Last node depth (%.16g km) exceeds the sphere radius (%.16g km).", bottom, Ctrl->R.radius);
     }
 }
 
@@ -289,7 +289,7 @@ static size_t flatten_nodes(real_t nodes[][GRT_MODARR_NCOL], size_t n, int ncols
         row[2] /= eta;
         row[3] *= eta * eta * eta * eta;
         if(!isfinite(row[0]) || !isfinite(row[1]) || !isfinite(row[2]) || !isfinite(row[3]) || row[3] <= 0.0){
-            GRTBadOptionError(F, "Flattened properties out of range at node %zu.", i+1);
+            GRTBadOptionError(R, "Flattened properties out of range at node %zu.", i+1);
         }
     }
     return n;
@@ -342,14 +342,14 @@ int node2lay_main(int argc, char **argv)
     if(Ctrl->D.active){
         depth = fmin(depth, Ctrl->D.depth);
     }
-    if(Ctrl->F.active){
+    if(Ctrl->R.active){
         // 外部节点表可原地展平，内置节点表只读，需先复制
         if(!Ctrl->N.owned_nodes){
             Ctrl->N.owned_nodes = GRT_SAFE_MALLOC(n * sizeof(*Ctrl->N.owned_nodes));
             memcpy(Ctrl->N.owned_nodes, nodes, n * sizeof(*Ctrl->N.owned_nodes));
             nodes = Ctrl->N.owned_nodes;
         }
-        n = flatten_nodes(Ctrl->N.owned_nodes, n, ncols, depth, Ctrl->F.radius);
+        n = flatten_nodes(Ctrl->N.owned_nodes, n, ncols, depth, Ctrl->R.radius);
         depth = nodes[n-1][0];
     }
     if(depth + Ctrl->H.thickness == depth){

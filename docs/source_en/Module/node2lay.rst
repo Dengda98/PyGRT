@@ -14,7 +14,7 @@ Synopsis
 |-N|\ *nodes*
 |-H|\ *thickness*
 [ |-D|\ *depth* ]
-[ |-F|\ *radius* ]
+[ |-R|\ *radius* ]
 [ **-h** ]
 
 
@@ -25,7 +25,7 @@ A node specifies the material properties at a given depth. By default, the modul
 subdivides the original depth intervals without assuming a flat or spherical
 geometry. Selecting a global 1D reference model does not trigger flattening.
 
-Only with |-F| does the module treat the input as a **spherical node model**.
+Only with |-R| does the module treat the input as a **spherical node model**.
 It first flattens the nodes, then subdivides the intervals between the flattened
 nodes into homogeneous horizontal layers.
 
@@ -88,9 +88,9 @@ Optional Arguments
     The module does not extrapolate beyond the last node.
     The half-space takes the properties at the cutoff, using the lower side at a discontinuity.
 
-.. _-F:
+.. _-R:
 
-**-F**\ *radius*
+**-R**\ *radius*
     Treat the input as a **spherical node model** of radius :math:`R` (km).
     Flatten the nodes before subdivision. The **last input node depth must not exceed
     the radius**.
