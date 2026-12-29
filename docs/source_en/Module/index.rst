@@ -166,6 +166,7 @@ This reference describes the options for each :command:`grt` module and includes
     - :doc:`disp2asc`
     - :doc:`sac2asc`
     - :doc:`ker2asc`
+    - :doc:`node2lay`
     - :doc:`travt`
     - :doc:`lamb1`
     - :doc:`lamb2`
@@ -208,6 +209,7 @@ This reference describes the options for each :command:`grt` module and includes
     disp2asc
     sac2asc
     ker2asc
+    node2lay
     travt
     lamb1
     lamb2

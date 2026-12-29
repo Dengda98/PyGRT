@@ -22,7 +22,7 @@ Here and throughout this guide, the **CLI** tab shows how to use the :command:`g
 
         **PyGRT** defines the physical properties of each model layer in the following
         free format, with columns separated by spaces
-        (the final two columns, Qp and Qs, may be omitted to neglect attenuation).
+        (the last two columns, Qp and Qs, may be omitted together to neglect attenuation).
         Currently, only dynamic full-wave solutions and receiver functions support attenuation;
         other modules ignore these two columns.
 
