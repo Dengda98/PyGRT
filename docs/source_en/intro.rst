@@ -18,7 +18,7 @@ executable built in C.
   Coulomb stress changes, and more
 + **Multiple source types**: explosion, single-force, shear, tensile, moment-tensor, and finite-fault sources
 + **Auxiliary modules**: kernels, Lamb's problem, Okada's analytical solution, format conversion,
-  ambient-noise simulation, and more
+  ambient-noise simulation, focal mechanism inversion, and more
 
 .. figure:: _static/yaobook_cover.jpg
   :width:  50%
