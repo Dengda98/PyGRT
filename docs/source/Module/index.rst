@@ -183,6 +183,7 @@
     - :doc:`faultdiv`
     - :doc:`fault2nc`
     - :doc:`synnoise`
+    - :doc:`gcap`
 
 .. toctree::
     :maxdepth: 1
@@ -201,6 +202,7 @@
     eigenfn
     modsum
     synnoise
+    gcap
     static_greenfn
     static_syn
     static_strain

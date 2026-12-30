@@ -180,6 +180,7 @@ This reference describes the options for each :command:`grt` module and includes
     - :doc:`faultdiv`
     - :doc:`fault2nc`
     - :doc:`synnoise`
+    - :doc:`gcap`
 
 .. toctree::
     :maxdepth: 1
@@ -198,6 +199,7 @@ This reference describes the options for each :command:`grt` module and includes
     eigenfn
     modsum
     synnoise
+    gcap
     static_greenfn
     static_syn
     static_strain
