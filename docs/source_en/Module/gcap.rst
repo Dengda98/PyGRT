@@ -9,7 +9,7 @@ using the Cut and Paste (CAP) algorithm
 Synopsis
 -----------
 
-**grt gcap** *config.yaml* | |-T| | **-h**
+**grt gcap** *config.yaml* [|-T|] **-h**
 
 Description
 -----------

@@ -10,7 +10,7 @@ gcap
 语法
 -----------
 
-**grt gcap** *config.yaml* | |-T| | **-h**
+**grt gcap** *config.yaml* [|-T|] **-h**
 
 描述
 -----------
