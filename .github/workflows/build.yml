@@ -38,7 +38,6 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc 
             make 
             mingw-w64-ucrt-x86_64-fftw
-            mingw-w64-ucrt-x86_64-libyaml
 
       - name: Configured git attributes for line endings (Windows)  # 防止接下来在windows平台checkout代码时，文本文件的换行符发生变化，导致MSYS2工作出错
         if: contains(matrix.os, 'windows')    
@@ -194,14 +193,18 @@ jobs:
           fi
           
 
-      # 将 LibYAML 静态链接到发布包，Linux 版本在原有 CentOS 容器内编译
-      - name: Build LibYAML (macOS and Ubuntu)
-        if: runner.os != 'Windows'
+      # MSYS2 的 LibYAML 包不含静态库，所有平台均从源码编译
+      - name: Build static LibYAML
+        shell: ${{ runner.os == 'Windows' && 'msys2 {0}' || 'bash' }}
         run: |
           curl -fsSL -o yaml.tar.gz https://pyyaml.org/download/libyaml/yaml-0.2.5.tar.gz
-          echo "c642ae9b75fee120b2d96c712538bd2cf283228d2337df2cf2988e3c02678ef4  yaml.tar.gz" | shasum -a 256 -c -
+          checksum=(sha256sum)
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            checksum=(shasum -a 256)
+          fi
+          echo "c642ae9b75fee120b2d96c712538bd2cf283228d2337df2cf2988e3c02678ef4  yaml.tar.gz" | "${checksum[@]}" -c -
           tar -xzf yaml.tar.gz
-          if [[ "${{ runner.os }}" == "Linux" ]]; then
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
             docker exec -u "$(id -u):$(id -g)" -w /workspace/yaml-0.2.5 "$CONTAINER_ID" \
               bash -ec './configure --disable-shared --with-pic && make -C src -j4'
             echo "YAML_DIR=/workspace/yaml-0.2.5" >> "$GITHUB_ENV"
@@ -236,7 +239,8 @@ jobs:
         run: |
           make \
             LNETCDF_FLAGS="$NC_LIB_PATH/libnetcdf.a" \
-            CFLAGS2="-I$NC_INC_PATH" -j4
+            LYAML_FLAGS="$YAML_DIR/src/.libs/libyaml.a" \
+            CFLAGS2="-I$NC_INC_PATH -I$YAML_DIR/include" -j4
 
           make cleanbuild
           ls -l lib/
