@@ -129,3 +129,38 @@ DYGRNLIB_WAVEFORMS *grt_dygrnlib_read_node(const DYGRNLIB *lib, size_t index, co
  * @param[in,out]  waveforms  当前角点波形，可为 NULL
  */
 void grt_dygrnlib_free_waveforms(DYGRNLIB_WAVEFORMS *waveforms);
+
+/**
+ * 计算实际源台几何的初至，单节点无模型时沿用 SAC 头段
+ * @param[in]  lib      动态格林函数库
+ * @param[in]  zs       震源深度，km
+ * @param[in]  zr       接收深度，km
+ * @param[in]  dist     震中距，km
+ * @param[out] travtPS  P 和 S 初至，s
+ */
+void grt_dygrnlib_travt(const DYGRNLIB *lib, real_t zs, real_t zr, real_t dist, real_t travtPS[2]);
+
+/**
+ * 计算角点波形在合成记录中的起始样本编号
+ * @param[in] lib       动态格林函数库
+ * @param[in] node      当前角点
+ * @param[in] begin     合成记录起点，s
+ * @param[in] tp        实际源台几何的 P 初至，s
+ * @param[in] ncorners  非零权重角点数
+ * @param[in] delay     破裂延迟，s
+ */
+long long grt_dygrnlib_shift(const DYGRNLIB *lib, const DYGRNLIB_NODE *node, real_t begin, real_t tp, int ncorners, real_t delay);
+
+/**
+ * 角点波形与震源时间函数卷积后按权重叠加
+ * @param[in]     lib     动态格林函数库
+ * @param[in]     fault   已准备好阻尼时间函数的震源
+ * @param[in,out] trace   输入角点波形，原位施加阻尼
+ * @param[in]     nt      输出样本数
+ * @param[in]     shift   角点起始样本编号
+ * @param[in]     weight  插值权重
+ * @param[out]    work    卷积缓冲，长度为 nt
+ * @param[in,out] data    叠加结果，长度为 nt
+ */
+void grt_dygrnlib_convolve(const DYGRNLIB *lib, const FINITE_FAULT *fault, real_t *trace, int nt,
+                           long long shift, real_t weight, real_t *work, real_t *data);

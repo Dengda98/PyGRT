@@ -10,6 +10,7 @@
    kernel/kernel
    boundary/boundary
    k-integral/k-integral
+   gcap/gcap
 
 ----------
 

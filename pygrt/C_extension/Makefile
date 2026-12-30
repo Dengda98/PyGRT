@@ -26,6 +26,9 @@ FOMPFLAGS := -fopenmp
 # NetCDF library
 LNETCDF_FLAGS :=  -lnetcdf
 
+# LibYAML
+LYAML_FLAGS := -lyaml
+
 # link static library on Windows
 LINK_STATIC := 
 
@@ -37,7 +40,7 @@ ifeq ($(OS),Windows_NT)  # link static oenpmp on windows
     LINK_STATIC := -static
 endif
 
-LDFLAGS := $(LINK_STATIC) $(FOMPFLAGS) -lm $(LFFTW_FLAGS) $(LNETCDF_FLAGS) $(STACK_MEM)
+LDFLAGS := $(LINK_STATIC) $(FOMPFLAGS) -lm $(LFFTW_FLAGS) $(LNETCDF_FLAGS) $(LYAML_FLAGS) $(STACK_MEM)
 
 # change architecture for macOS, from make command
 ARCH = 
@@ -67,6 +70,15 @@ all: progs libs
 objs: $(OBJS)
 progs: $(PROGS)
 libs: $(LIBS)
+
+# 将配置模板按原文嵌入 gcap，生成文件只保存在构建目录
+GCAP_BUILD := $(BUILD_DIR)/tools/gcap
+$(GCAP_BUILD)/grt_gcap.o: CFLAGS += -iquote $(GCAP_BUILD)
+$(GCAP_BUILD)/grt_gcap.o: $(GCAP_BUILD)/config.yaml.inc
+
+$(GCAP_BUILD)/config.yaml.inc: $(SRC_DIR)/tools/gcap/config.yaml Makefile
+	@mkdir -p $(@D)
+	od -An -v -tu1 $< | awk '{ for (i = 1; i <= NF; ++i) printf "%s,", $$i; print "" }' > $@
 
 # 编译时同时生成头文件依赖，-MP 允许移动或移除旧头文件
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.c Makefile

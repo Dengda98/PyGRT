@@ -29,6 +29,21 @@ real_t grt_compute_travt1d(
 
 
 /**
+ * 计算与 grt_compute_travt1d 相同的初至走时，同时返回初至射线在震源处的出射角
+ * @param[in]    Thk           每层厚度
+ * @param[in]    Vel0          每层速度
+ * @param[in]    nlay          层数
+ * @param[in]    isrc          震源所在层位
+ * @param[in]    ircv          场点所在层位
+ * @param[in]    dist          震中距
+ * @param[out]   takeoff       从竖直向下量起的角度，单位为度，无定义时为 NAN，可传 NULL
+ */
+real_t grt_compute_travt1d_with_takeoff(
+    const real_t *Thk, const real_t *Vel0, const size_t nlay,
+    const size_t isrc, const size_t ircv, const real_t dist, real_t *takeoff);
+
+
+/**
  * 从模型文件计算多个震中距的初至 P/S 走时
  *
  * 返回长度为 2*nr 的数组，按 [Tp0, Ts0, Tp1, Ts1, ...] 排列

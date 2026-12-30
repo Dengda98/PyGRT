@@ -1,0 +1,135 @@
+# grt gcap -T > config.yaml
+# grt gcap config.yaml
+#
+# Keep all keys. Paths are relative to this file.
+
+# ====================================================================================================
+# Input and output
+# ====================================================================================================
+
+# Response-corrected observations
+OBSERVED:
+  # <station>/<station>.[ZRT].sac   Z up, R outward, T clockwise
+  # SAC headers: B, O, DIST (km), AZ (deg). Match the Green's function sample interval.
+  OBS_DIR: "obs"
+
+  # Recorded quantity: velocity (cm/s) or displacement (cm)
+  QUANTITY: velocity
+
+  # Multiply observed samples by this factor to obtain the units above
+  SCALE: 1.0
+
+  # Station weights and time windows, one row per station
+  #
+  #   station     PnlZ  PnlR    SurfZ  SurfR  SurfT    Pnl_b  Pnl_e    Surf_b  Surf_e
+  #   IU_WCI         1     1        1      1      1        0      0         0       0
+  #
+  #   Weights    Nonnegative. Zero disables a segment.
+  #   Windows    Begin and end in seconds from origin time. Use 0 0 for an automatic window.
+  WEIGHT_FILE: "weight.dat"
+
+# Synthetic waveforms
+SYNTHETIC:
+  # Green's function library with DD, DS and SS sources
+  GRN_DIR: "grn"
+
+  # Trial depths (km), nonnegative and strictly increasing
+  SOURCE_DEPTHS: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20]
+
+  # Receiver depth (km)
+  RECEIVER_DEPTH: 0
+
+  # Green's functions: true for linear interpolation, false for nearest node
+  INTERPOLATE: true
+
+  # Source time function (grt syn -D, times in seconds)
+  #
+  #   i                     Impulse
+  #   p/duration            Parabola
+  #   t/rise/plateau/fall   Trapezoid
+  #   c/rise/fall           Asymmetric cosine
+  #   0/path                Custom samples
+  STF: "p/1"
+
+# Output directory for input copies, result tables and waveforms
+OUTPUT_DIR: "result"
+
+# Save error grids to error/depth_<depth>.nc
+# Error = weighted residual energy / total weighted observed energy.
+# Coarse: cerr(cstk, cdip, crak). Fine: ferr(fstk, fdip, frak).
+# NaN means no positive moment.
+SAVE_ERROR: false
+
+# ====================================================================================================
+# Waveform fitting
+# ====================================================================================================
+
+# WINDOW   Automatic windows use arrivals at the midpoint depth. Use [] for manual windows only.
+# SHIFT    Positive shifts delay the synthetic waveform.
+# BAND     Use [] to skip filtering and tapering.
+#
+# WEIGHT   [factor, power] for both observed and synthetic amplitudes. Zero factor disables the phase.
+#
+#   Amplitude gain        = factor * (distance_km / 100)^power
+#   Squared-error weight  = file_weight * gain^2
+
+# Pnl waves
+PNL:
+  # Window [start, end] in seconds from P, clipped at S
+  WINDOW: [-10, 40]
+
+  # Maximum shift (s), shared by Z and R
+  SHIFT: 5
+
+  # Passband [low, high] in Hz
+  BAND: [0.05, 0.20]
+
+  # Pnl amplitude factor and distance exponent
+  WEIGHT: [2, 1]
+
+# Surface waves
+SURF:
+  # Window [start, end] in seconds from S
+  WINDOW: [-15, 50]
+
+  # Maximum shift (s), shared by Z and R, independent for T
+  SHIFT: 10
+
+  # Passband [low, high] in Hz
+  BAND: [0.02, 0.10]
+
+  # Surface-wave amplitude factor and distance exponent
+  WEIGHT: [1, 0.5]
+
+# Fraction of the time window tapered at each end (0 to 0.5)
+TIME_TAPER: 0.3
+
+# [Low, high] taper widths as fractions of the bandwidth (0 to 0.5 each)
+FREQ_TAPER: [0.05, 0.1]
+
+# ====================================================================================================
+# Mechanism search
+# ====================================================================================================
+
+# Double-couple search in degrees. Equal bounds fix an angle.
+DOUBLE_COUPLE:
+  # Enable double-couple inversion
+  ENABLED: true
+
+  # Strike in [0, 360]. Decreasing bounds cross north.
+  STRIKE: [0, 360]
+
+  # Dip in [0, 90], lower bound first
+  DIP: [0, 90]
+
+  # Rake in [-180, 180]. Decreasing bounds cross +/-180.
+  RAKE: [-90, 90]
+
+  # Initial grid spacing for all three angles
+  COARSE_STEP: 10
+
+  # Local grid spacing. Match COARSE_STEP to skip refinement.
+  FINE_STEP: 1
+
+  # Search half-width around the best coarse solution
+  FINE_HALF_WIDTH: 10

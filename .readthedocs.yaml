@@ -16,6 +16,7 @@ build:
     "build-essential", 
     "libfftw3-dev", 
     "libnetcdf-dev", 
+    "libyaml-dev",
     "netcdf-bin",
     "nco",
     "pdf2svg",

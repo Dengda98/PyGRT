@@ -497,3 +497,27 @@ def read_sCoulomb_faults(input_path: PathLike) -> list[dict]:
     if not faults:
         raise ValueError(f"{input_path}: no faults found")
     return faults
+
+
+def _read_gcap_bands(path: PathLike):
+    """读取 segments.dat 首行的两个频带，保留单位或 unfiltered 标记"""
+    with open(path, encoding="utf-8") as file:
+        header = file.readline()
+    pnl, _, surf = header.partition("Pnl:")[2].partition("Surf:")
+    if pnl.strip() and surf.strip():
+        return pnl.strip(), surf.strip()
+    return None
+
+
+def _read_gcap_table(path: PathLike):
+    """按表头逐行读取 gcap 结果，保留深度原文和波形相对路径"""
+    with open(path, encoding="utf-8") as file:
+        columns = None
+        for lineno, line in enumerate(file, 1):
+            fields = line.split()
+            if fields[:2] == ["#", "depth_km"]:
+                columns = fields[1:]
+            elif fields and not fields[0].startswith("#"):
+                if not columns or len(fields) != len(columns):
+                    raise ValueError(f"{path}:{lineno}: invalid gcap table header or row")
+                yield dict(zip(columns, fields))
