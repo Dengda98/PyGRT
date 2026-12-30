@@ -726,13 +726,13 @@ def plot_gcap_depth(input_path: PathLike, *, ax: Optional[Axes] = None, outpath:
     Values below each mechanism give the normalized residual energy and moment magnitude.
     Depths without a valid solution are skipped.
 
-    :param    input_path:    gcap output directory containing ``depths.txt``.
+    :param    input_path:    gcap output directory containing ``depths.dat``.
     :param    ax:            Existing matplotlib Axes. If omitted, create a new figure.
     :param    outpath:       If given, save the figure to this file path.
 
     :return:                 Figure and Axes.
     """
-    solutions = [row for row in _read_gcap_table(Path(input_path) / "depths.txt") if np.isfinite(float(row["error"]))]
+    solutions = [row for row in _read_gcap_table(Path(input_path) / "depths.dat") if np.isfinite(float(row["error"]))]
     if not solutions:
         raise ValueError(f"No valid gcap solution in {input_path}")
 
@@ -765,7 +765,7 @@ def plot_gcap_fit(
 
     The header reports the selected solution, its normalized residual energy
     (Error), variance reduction (VR) and the Pnl and surface-wave passbands recorded
-    in ``segments.txt``. If P-wave takeoff angles are available, red crosses show
+    in ``segments.dat``. If P-wave takeoff angles are available, red crosses show
     the fitted stations on the lower focal hemisphere.
 
     Each station has separate time scales for Pnl and surface waves. The first column
@@ -782,7 +782,7 @@ def plot_gcap_fit(
     from obspy import read
 
     root = Path(input_path)
-    solutions = list(_read_gcap_table(root / "depths.txt"))
+    solutions = list(_read_gcap_table(root / "depths.dat"))
     if depth is None:
         solution = next((row for row in solutions if row["best"] == "1"), None)
     else:
@@ -799,7 +799,7 @@ def plot_gcap_fit(
     # 按深度原文匹配波形段
     label = solution["depth_km"]
     stations = {}
-    segment_path = root / "segments.txt"
+    segment_path = root / "segments.dat"
     for row in _read_gcap_table(segment_path):
         if row["depth_km"] == label and row["status"] == "used":
             stations.setdefault(row["station"], {})[row["segment"]] = row

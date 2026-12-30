@@ -173,7 +173,7 @@ static void save_inputs(const GCAP_CONFIG *config, const char *config_path)
 {
     const char *inputs[] = {config_path, config->weight_file};
     const char *names[] = {grt_get_basename(config_path), grt_get_basename(config->weight_file)};
-    const char *reserved[] = {"depths.txt", "segments.txt", "obs", "syn", "error"};
+    const char *reserved[] = {"depths.dat", "segments.dat", "obs", "syn", "error"};
     if(!strcasecmp(names[0], names[1])) {
         GRTRaiseError("Configuration and weight files must have distinct names in %s.", config->output_dir);
     }
@@ -228,7 +228,7 @@ GCAP_OUTPUT *grt_gcap_open_output(const GCAP_CONFIG *config, const char *config_
     out->stations = stations;
     out->count    = count;
     out->dt       = dt;
-    GRT_SAFE_ASPRINTF(&path, "%s/segments.txt", root);
+    GRT_SAFE_ASPRINTF(&path, "%s/segments.dat", root);
     out->fp = GRTCheckOpenFile(path, "w");
     out->columns = write_segment_header(out->fp, config, stations, count);
     free(path);
@@ -316,7 +316,7 @@ real_t grt_gcap_fit_and_save(const GCAP_OUTPUT *out, size_t h, const GCAP_SOLUTI
 static void save_depths(const GCAP_CONFIG *config, const GCAP_COLUMNS *col, const GCAP_SOLUTION *solutions, int used, size_t best)
 {
     char *path = NULL;
-    GRT_SAFE_ASPRINTF(&path, "%s/depths.txt", config->output_dir);
+    GRT_SAFE_ASPRINTF(&path, "%s/depths.dat", config->output_dir);
     FILE *fp = GRTCheckOpenFile(path, "w");
     fprintf(fp, "%-*s  %8s %7s %8s  %11s %5s  %11s %10s  %5s %4s\n",
             col->depth, "# depth_km", "strike", "dip", "rake", "M0_dyne_cm", "Mw", "error", "VR_percent", "nseg", "best");

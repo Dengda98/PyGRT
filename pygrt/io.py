@@ -500,7 +500,7 @@ def read_sCoulomb_faults(input_path: PathLike) -> list[dict]:
 
 
 def _read_gcap_bands(path: PathLike):
-    """读取 segments.txt 首行的两个频带，保留单位或 unfiltered 标记"""
+    """读取 segments.dat 首行的两个频带，保留单位或 unfiltered 标记"""
     with open(path, encoding="utf-8") as file:
         header = file.readline()
     pnl, _, surf = header.partition("Pnl:")[2].partition("Surf:")
