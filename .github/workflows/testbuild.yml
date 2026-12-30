@@ -152,8 +152,7 @@ jobs:
           
 
       # MSYS2 的 LibYAML 包不含静态库，所有平台均从源码编译
-      - name: Build static LibYAML
-        shell: ${{ runner.os == 'Windows' && 'msys2 {0}' || 'bash' }}
+      - name: Download LibYAML
         run: |
           curl -fsSL -o yaml.tar.gz https://pyyaml.org/download/libyaml/yaml-0.2.5.tar.gz
           checksum=(sha256sum)
@@ -162,6 +161,19 @@ jobs:
           fi
           echo "c642ae9b75fee120b2d96c712538bd2cf283228d2337df2cf2988e3c02678ef4  yaml.tar.gz" | "${checksum[@]}" -c -
           tar -xzf yaml.tar.gz
+
+      - name: Build static LibYAML (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        working-directory: yaml-0.2.5
+        run: |
+          ./configure --disable-shared
+          make -C src -j4
+          echo "YAML_DIR=$PWD" >> "$GITHUB_ENV"
+
+      - name: Build static LibYAML (macOS and Ubuntu)
+        if: runner.os != 'Windows'
+        run: |
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             docker exec -u "$(id -u):$(id -g)" -w /workspace/yaml-0.2.5 "$CONTAINER_ID" \
               bash -ec './configure --disable-shared --with-pic && make -C src -j4'
@@ -208,7 +220,6 @@ jobs:
 
       - name: Build the project in container (Ubuntu)
         if: contains(matrix.os, 'ubuntu')
-        working-directory: 
         run: |
           cat > tmprun.sh <<EOF
           cd ./pygrt/C_extension
