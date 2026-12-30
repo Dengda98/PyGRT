@@ -9,7 +9,9 @@
 
 from __future__ import annotations
 
+import math
 import os
+from pathlib import Path
 from typing import Optional, Sequence, Union
 
 import matplotlib.pyplot as plt
@@ -18,7 +20,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
-from .io import read_sCoulomb_faults
+from .io import _read_gcap_bands, _read_gcap_table, read_sCoulomb_faults
 
 
 PathLike = Union[str, os.PathLike]
@@ -689,3 +691,172 @@ def plot_static_coulomb(
     fig.colorbar(mesh, ax=axes, orientation="horizontal", label="MPa", shrink=0.5, pad=0.025, aspect=25, extend=extend)
     _maybe_savefig(fig, outpath)
     return fig, tuple(axes)
+
+
+def _gcap_beachball(ax: Axes, solution: dict, xy: tuple[float, float], size: float, color: str, rays=()):
+    """以点为单位绘制沙滩球，避免不同坐标轴比例和导出分辨率改变球形"""
+    from matplotlib.offsetbox import AnnotationBbox, DrawingArea
+    from obspy.imaging.mopad_wrapper import beach
+
+    angles = [float(solution[key]) for key in ("strike", "dip", "rake")]
+    box = DrawingArea(size, size)
+    radius = size / 2
+    box.add_artist(beach(angles, xy=(radius, radius), width=size, facecolor=color, linewidth=0.6))
+
+    # 与 MoPaD 一致的下半球等角投影，上行射线取对跖点，方位角从北顺时针量起
+    for azimuth, takeoff in rays:
+        if not 0 <= takeoff <= 180:
+            continue
+        if takeoff > 90:
+            azimuth += 180
+            takeoff = 180 - takeoff
+        r = radius * math.tan(math.radians(takeoff) / 2)
+        az = math.radians(azimuth)
+        x = radius + r * math.sin(az)
+        y = radius + r * math.cos(az)
+        box.add_artist(Line2D([x], [y], marker="x", color="red", markersize=3.2, markeredgewidth=0.5))
+    ax.add_artist(AnnotationBbox(box, xy, frameon=False, pad=0))
+    return angles
+
+
+def plot_gcap_depth(input_path: PathLike, *, ax: Optional[Axes] = None, outpath: Optional[PathLike] = None):
+    """
+    Plot the gcap depth-error curve and double-couple solutions using ObsPy.
+
+    Values below each mechanism give the normalized residual energy and moment magnitude.
+    Depths without a valid solution are skipped.
+
+    :param    input_path:    gcap output directory containing ``depths.txt``.
+    :param    ax:            Existing matplotlib Axes. If omitted, create a new figure.
+    :param    outpath:       If given, save the figure to this file path.
+
+    :return:                 Figure and Axes.
+    """
+    solutions = [row for row in _read_gcap_table(Path(input_path) / "depths.txt") if np.isfinite(float(row["error"]))]
+    if not solutions:
+        raise ValueError(f"No valid gcap solution in {input_path}")
+
+    if ax is None:
+        _, ax = plt.subplots(layout="constrained")
+    depths = [float(row["depth_km"]) for row in solutions]
+    errors = [float(row["error"]) for row in solutions]
+    ax.plot(depths, errors, color="0.55", lw=1)
+    ax.set_xlabel("Depth (km)")
+    ax.set_ylabel("Error")
+
+    # 自动缩放时为沙滩球和两行标注留出空白
+    ax.margins(x=0.08, y=0.2)
+    for row, depth, error in zip(solutions, depths, errors):
+        _gcap_beachball(ax, row, (depth, error), 21, "#193a54")
+        ax.annotate(f"{error:.3g}\n{row['Mw']}", (depth, error), xytext=(0, -14), textcoords="offset points", ha="center", va="top", fontsize=9)
+
+    _maybe_savefig(ax.figure, outpath)
+    return ax.figure, ax
+
+
+def plot_gcap_fit(
+    input_path: PathLike,
+    depth: Optional[float] = None,
+    *,
+    outpath: Optional[PathLike] = None,
+):
+    """
+    Plot the observed (black) and aligned synthetic (red) gcap waveforms using ObsPy.
+
+    The header reports the selected solution, its normalized residual energy
+    (Error), variance reduction (VR) and the Pnl and surface-wave passbands recorded
+    in ``segments.txt``. If P-wave takeoff angles are available, red crosses show
+    the fitted stations on the lower focal hemisphere.
+
+    Each station has separate time scales for Pnl and surface waves. The first column
+    shows station name, distance (km), azimuth (degrees) and window lengths (s).
+    Each trace pair is labelled with its time shift (s) and correlation coefficient
+    scaled by 100 and rounded to the nearest integer.
+
+    :param    input_path:    gcap output directory containing the result tables and SAC files.
+    :param    depth:         Source depth in km. If omitted, plot the best solution.
+    :param    outpath:       If given, save the figure to this file path.
+
+    :return:                 Figure and a 2D array of Axes including the header row.
+    """
+    from obspy import read
+
+    root = Path(input_path)
+    solutions = list(_read_gcap_table(root / "depths.txt"))
+    if depth is None:
+        solution = next((row for row in solutions if row["best"] == "1"), None)
+    else:
+        # 先选最近的离散深度，再按 GRT_ISCLOSE 的容差检查，避免误选相邻深度
+        depth = float(depth)
+        solution = min(solutions, key=lambda row: abs(float(row["depth_km"]) - depth), default=None)
+        if solution is None or not math.isclose(float(solution["depth_km"]), depth, rel_tol=1e-6, abs_tol=1e-5):
+            raise ValueError(f"No matching gcap depth for {depth:g} km in {root}")
+    if solution is None:
+        raise ValueError(f"No best gcap solution in {root}")
+    if not np.isfinite(float(solution["error"])):
+        raise ValueError(f"No valid gcap solution at {solution['depth_km']} km in {root}")
+
+    # 按深度原文匹配波形段
+    label = solution["depth_km"]
+    stations = {}
+    segment_path = root / "segments.txt"
+    for row in _read_gcap_table(segment_path):
+        if row["depth_km"] == label and row["status"] == "used":
+            stations.setdefault(row["station"], {})[row["segment"]] = row
+    if not stations:
+        raise ValueError(f"No fitted segments at {label} km in {root}")
+
+    def plot_pair(ax: Axes, row: dict):
+        """观测和合成波形共用振幅尺度，按实际起点差和最佳时移对齐"""
+        for key, delay, color in (("obs", 0, "black"), ("syn", float(row["delay_s"]), "red")):
+            trace = read(str(root / row[key]), format="SAC")[0]
+            ax.plot(trace.times() + delay, trace.data, color=color, lw=0.8)
+        text = f"{float(row['shift_s']):+.1f} / {float(row['cc']):.0f}"
+        ax.text(0.5, -0.09, text, transform=ax.transAxes, ha="center", va="top", fontsize=9)
+
+    # 固定列序和每行高度，未参与拟合的分量保留空位
+    components = ("Pnl.Z", "Pnl.R", "Surf.Z", "Surf.R", "Surf.T")
+    fig, axes = plt.subplots(len(stations) + 1, 6, figsize=(8.6, 1.35 + 0.84 * len(stations)), layout="constrained")
+    for ax in axes.flat:
+        ax.set_axis_off()
+
+    # 每个参与拟合的台站仅投影一次，旧结果缺少出射角时只绘制震源机制
+    station_info = (next(iter(segments.values())) for segments in stations.values())
+    rays = [(float(row["az_deg"]), float(row.get("p_takeoff_deg", "nan"))) for row in station_info]
+    header = axes[0, 0]
+    center = (0.5, 0.5)
+    angles = _gcap_beachball(header, solution, center, 54, "black", rays)
+    sdr = "    ".join(f"{name} {value:g}\N{DEGREE SIGN}" for name, value in zip(("Strike", "Dip", "Rake"), angles))
+    summary = (
+        f"{sdr}     Depth {label} km     $M_w$ {solution['Mw']}     $M_0$ {float(solution['M0_dyne_cm']):.3g} dyn cm\n"
+        f"Error {float(solution['error']):.3g}     VR {solution['VR_percent']}%"
+    )
+    bands = _read_gcap_bands(segment_path)
+    if bands:
+        summary += f"     Pnl: {bands[0]}     Surf: {bands[1]}"
+    text = header.annotate(summary, center, xytext=(36, 0), textcoords="offset points", va="center", linespacing=1.4, fontsize=9)
+    text.set_in_layout(False)
+
+    for ax, name in zip(axes[1, 1:], components):
+        ax.set_title(name.replace(".", "-"), fontsize=10.5, pad=4)
+
+    for panels, (station, segments) in zip(axes[1:], stations.items()):
+        # 每行的 Pnl 和面波分别共享时间轴，范围由观测和对齐后的合成波形共同决定
+        panels[2].sharex(panels[1])
+        panels[4].sharex(panels[3])
+        panels[5].sharex(panels[3])
+        for ax, name in zip(panels[1:], components):
+            if name in segments:
+                plot_pair(ax, segments[name])
+
+        lengths = {}
+        for wave in ("Pnl", "Surf"):
+            durations = [float(row["duration_s"]) for name, row in segments.items() if name.startswith(wave)]
+            lengths[wave] = f"{max(durations):g}" if durations else "-"
+        info = next(iter(segments.values()))
+        panels[0].text(0.5, 0.74, station, ha="center", va="center", fontsize=10.5)
+        text = f"{info['dist_km']} km / {info['az_deg']}\N{DEGREE SIGN}\nPnl {lengths['Pnl']}   Surf {lengths['Surf']}"
+        panels[0].text(0.5, 0.22, text, ha="center", va="center", linespacing=1.5, fontsize=9)
+
+    _maybe_savefig(fig, outpath)
+    return fig, axes

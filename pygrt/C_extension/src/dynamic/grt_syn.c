@@ -953,10 +953,7 @@ static void syn_one_pair(const GRT_MODULE_CTRL *Ctrl, const DYGRNLIB *lib, const
     int ncorners = grt_dygrnlib_find_corners(lib, source->depth, receiver->depth, dist, mode, indices, weights);
     const FINITE_FAULT *fault = source->fault;
     int grn_nt = lib->nt, nc = lib->calc_upar ? 12 : 3;
-    real_t dt = lib->dt;
     real_t area = KODE_IS_FINITE(fault->kode) ? fault->width[source->isub] * fault->length[source->isub] : 1;
-
-    real_t growth = 1 / lib->stf_decay;
 
     real_t *traces[12], *syn[3], *upar[3][3] = {{NULL}};
     for(int c = 0; c < nc; ++c) {
@@ -971,16 +968,7 @@ static void syn_one_pair(const GRT_MODULE_CTRL *Ctrl, const DYGRNLIB *lib, const
         }
     }
 
-    // 实际源台几何决定初至，不随最近邻或插值方式改变
-    if(lib->modarr) {
-        MODEL1D *mod1d = grt_read_mod1d_from_modarr(lib->nlayer, lib->modarr, "syn", source->depth, receiver->depth, true);
-        travtPS[0] = grt_compute_travt1d(mod1d->Thk, mod1d->Va, mod1d->n, mod1d->isrc, mod1d->ircv, dist);
-        travtPS[1] = grt_compute_travt1d(mod1d->Thk, mod1d->Vb, mod1d->n, mod1d->isrc, mod1d->ircv, dist);
-        grt_free_mod1d(mod1d);
-    } else {
-        travtPS[0] = lib->refhead.t0;
-        travtPS[1] = lib->refhead.t1;
-    }
+    grt_dygrnlib_travt(lib, source->depth, receiver->depth, dist, travtPS);
     real_t tp = travtPS[0];
     for(int phase = 0; phase < 2; ++phase) {
         travtPS[phase] = travtPS[phase] != INFINITY && travtPS[phase] != SAC_FLOAT_UNDEF ? travtPS[phase] + fault->stf_delay : INFINITY;
@@ -988,13 +976,8 @@ static void syn_one_pair(const GRT_MODULE_CTRL *Ctrl, const DYGRNLIB *lib, const
 
     for(int k = 0; k < ncorners; ++k) {
         const DYGRNLIB_NODE *node = &lib->nodes[indices[k]];
-        // 非节点线性插值先对齐 P 波初至，时间起点和破裂延迟合并后按整数采样点平移
-        real_t p_delay = 0;
-        if(mode == GRT_SAMPLE_LINEAR && ncorners > 1) {
-            p_delay = tp - node->tp;
-        }
+        long long shift = grt_dygrnlib_shift(lib, node, begin, tp, ncorners, fault->stf_delay);
         DYGRNLIB_WAVEFORMS *waveforms = grt_dygrnlib_read_node(lib, indices[k], fault);
-        long long shift = llround((node->b + p_delay + fault->stf_delay - begin) / dt);
         real_t src_mu = node->vs * node->vs * node->rho * 1e10;
         real_t vpvs = node->vs > 0 ? node->vp / node->vs : 0;
 
@@ -1009,22 +992,7 @@ static void syn_one_pair(const GRT_MODULE_CTRL *Ctrl, const DYGRNLIB *lib, const
         grt_dygrnlib_free_waveforms(waveforms);
 
         for(int c = 0; c < nc; ++c) {
-            // 卷积前去除虚频率补偿，较短输入补零，以统一输出点数为周期做时域循环卷积
-            real_t damping = 1;
-            for(int n = 0; n < grn_nt; ++n) {
-                traces[c][n] *= damping;
-                damping *= lib->stf_decay;
-            }
-            grt_oaconvolve(traces[c], grn_nt, fault->stfd, fault->stf_npts, convolution, nt, true);
-            // 恢复虚频率补偿并乘连续卷积的 dt 因子，再按 P 波对齐和破裂延迟平移，窗外部分裁剪
-            damping = 1;
-            for(int n = 0; n < nt; ++n) {
-                long long out = n + shift;
-                if(out >= 0 && out < nt) {
-                    data[(size_t)c * nt + out] += weights[k] * convolution[n] * damping * dt;
-                }
-                damping *= growth;
-            }
+            grt_dygrnlib_convolve(lib, fault, traces[c], nt, shift, weights[k], convolution, data + (size_t)c * nt);
         }
     }
 }

@@ -40,6 +40,7 @@
     X(xy2geo)              \
     X(geo2xy)              \
     /* other */            \
+    X(gcap)                \
     X(faultconvert)        \
     X(faultdiv)            \
     X(fault2nc)            \

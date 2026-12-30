@@ -11,6 +11,8 @@
 #include "grt/dynamic/dygrnlib.h"
 #include "grt/common/checkerror.h"
 #include "grt/common/model.h"
+#include "grt/common/travt.h"
+#include "grt/dynamic/signals.h"
 
 /**
  * 识别基本格林函数文件名
@@ -430,4 +432,48 @@ DYGRNLIB *grt_dygrnlib_alloc(bool calc_upar)
     DYGRNLIB *lib = GRT_SAFE_CALLOC(1, sizeof(*lib));
     lib->calc_upar = calc_upar;
     return lib;
+}
+
+void grt_dygrnlib_travt(const DYGRNLIB *lib, real_t zs, real_t zr, real_t dist, real_t travtPS[2])
+{
+    // 实际源台几何决定初至，不随最近邻或插值方式改变
+    if(lib->modarr) {
+        MODEL1D *mod1d = grt_read_mod1d_from_modarr(lib->nlayer, lib->modarr, "syn", zs, zr, true);
+        travtPS[0] = grt_compute_travt1d(mod1d->Thk, mod1d->Va, mod1d->n, mod1d->isrc, mod1d->ircv, dist);
+        travtPS[1] = grt_compute_travt1d(mod1d->Thk, mod1d->Vb, mod1d->n, mod1d->isrc, mod1d->ircv, dist);
+        grt_free_mod1d(mod1d);
+    } else {
+        travtPS[0] = lib->refhead.t0;
+        travtPS[1] = lib->refhead.t1;
+    }
+}
+
+long long grt_dygrnlib_shift(const DYGRNLIB *lib, const DYGRNLIB_NODE *node, real_t begin, real_t tp, int ncorners, real_t delay)
+{
+    // 最近邻和精确命中都只有一个角点，只有多角点插值才需要对齐 P 初至
+    real_t p_delay = ncorners > 1 ? tp - node->tp : 0;
+    return llround((node->b + p_delay + delay - begin) / lib->dt);
+}
+
+void grt_dygrnlib_convolve(const DYGRNLIB *lib, const FINITE_FAULT *fault, real_t *trace, int nt,
+                           long long shift, real_t weight, real_t *work, real_t *data)
+{
+    // 卷积前去除虚频率补偿，较短输入补零，以统一输出点数为周期做时域循环卷积
+    real_t damping = 1;
+    for(int n = 0; n < lib->nt; ++n) {
+        trace[n] *= damping;
+        damping *= lib->stf_decay;
+    }
+    grt_oaconvolve(trace, lib->nt, fault->stfd, fault->stf_npts, work, nt, true);
+
+    // 恢复虚频率补偿并乘连续卷积的 dt 因子，平移后只累加窗内部分
+    real_t growth = 1 / lib->stf_decay;
+    damping = 1;
+    for(int n = 0; n < nt; ++n) {
+        long long out = n + shift;
+        if(out >= 0 && out < nt) {
+            data[out] += weight * work[n] * damping * lib->dt;
+        }
+        damping *= growth;
+    }
 }

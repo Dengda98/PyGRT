@@ -18,6 +18,18 @@ real_t grt_compute_travt1d(
     const real_t *Thk, const real_t *Vel0, const size_t nlay, 
     const size_t isrc, const size_t ircv, const real_t dist)
 {
+    return grt_compute_travt1d_with_takeoff(Thk, Vel0, nlay, isrc, ircv, dist, NULL);
+}
+
+
+real_t grt_compute_travt1d_with_takeoff(
+    const real_t *Thk, const real_t *Vel0, const size_t nlay,
+    const size_t isrc, const size_t ircv, const real_t dist, real_t *takeoff)
+{
+    if(takeoff) {
+        *takeoff = NAN;
+    }
+
     // 以防速度数组中存在零速度的情况，这里新建数组以去除0速度
     real_t *Vel = GRT_SAFE_MALLOC(sizeof(real_t)*nlay);
     for(size_t i=0; i<nlay; ++i){
@@ -53,6 +65,8 @@ real_t grt_compute_travt1d(
 
     // 初始化走时
     real_t travt = 9.0e30;
+    real_t rayp = 0.0;
+    bool isUpgoing = depsrc > deprcv;
 
     //=====================================================    
     // 对于四种情况逐一讨论，取最小走时
@@ -86,6 +100,9 @@ real_t grt_compute_travt1d(
     // ------------------- 同层直达波 ----------------------
     if(imax - imin == 1){ // 位于同一物理层
         travt = hypot(dist, depdif) / vsrc;
+        if(takeoff && travt > 0) {
+            rayp = dist / (travt * vsrc * vsrc);
+        }
         // printf("direct wave in same layer, travt=%f\n", travt);
     }
     else {
@@ -139,6 +156,7 @@ real_t grt_compute_travt1d(
         } // 结束迭代
         
         travt = t;
+        rayp = dist == 0 ? 0 : p;
 
         // printf("direct wave in different layer, travt=%f\n", travt);
     }
@@ -248,6 +266,8 @@ real_t grt_compute_travt1d(
                 sumt += (dist - sumx)/v;
                 if(sumt < travt){
                     travt = sumt;
+                    rayp = p;
+                    isUpgoing = true;
                     // printf("refracted wave in layer %d, travt=%f\n", m, travt);
                 }
             }
@@ -360,12 +380,19 @@ real_t grt_compute_travt1d(
             sumt += (dist - sumx)/v;
             if(sumt < travt){
                 travt = sumt;
+                rayp = p;
+                isUpgoing = false;
                 // printf("refracted wave in layer %d, travt=%f\n", m, travt);
             }
         }
 
     } // END 寻找投射位置
 
+    // 保留最早到达分支的水平慢度和出射方向，按 Snell 定律换算震源处的角度
+    if(takeoff && travt > 0) {
+        real_t angle = asin(GRT_MIN(1.0, vsrc * rayp)) / DEG1;
+        *takeoff = isUpgoing ? 180.0 - angle : angle;
+    }
     GRT_SAFE_FREE_PTR(Vel);
 
     return travt;
