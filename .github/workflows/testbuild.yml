@@ -44,7 +44,8 @@ jobs:
             git
             mingw-w64-ucrt-x86_64-gcc 
             make 
-            mingw-w64-ucrt-x86_64-fftw 
+            mingw-w64-ucrt-x86_64-fftw
+            mingw-w64-ucrt-x86_64-libyaml
 
       - name: Configured git attributes for line endings (Windows)  # 防止接下来在windows平台checkout代码时，文本文件的换行符发生变化，导致MSYS2工作出错
         if: contains(matrix.os, 'windows')    
@@ -151,6 +152,24 @@ jobs:
           fi
           
 
+      # 将 LibYAML 静态链接到发布包，Linux 版本在原有 CentOS 容器内编译
+      - name: Build LibYAML (macOS and Ubuntu)
+        if: runner.os != 'Windows'
+        run: |
+          curl -fsSL -o yaml.tar.gz https://pyyaml.org/download/libyaml/yaml-0.2.5.tar.gz
+          echo "c642ae9b75fee120b2d96c712538bd2cf283228d2337df2cf2988e3c02678ef4  yaml.tar.gz" | shasum -a 256 -c -
+          tar -xzf yaml.tar.gz
+          if [[ "${{ runner.os }}" == "Linux" ]]; then
+            docker exec -u "$(id -u):$(id -g)" -w /workspace/yaml-0.2.5 "$CONTAINER_ID" \
+              bash -ec './configure --disable-shared --with-pic && make -C src -j4'
+            echo "YAML_DIR=/workspace/yaml-0.2.5" >> "$GITHUB_ENV"
+          else
+            cd yaml-0.2.5
+            ./configure --disable-shared --with-pic
+            make -C src -j4
+            echo "YAML_DIR=$PWD" >> "$GITHUB_ENV"
+          fi
+
       # -------------------------------- 编译C库和C程序 ----------------------------------
       - name: Build the project (macOS)
         if: contains(matrix.os, 'macos')
@@ -160,7 +179,8 @@ jobs:
                 CC=gcc-14 \
                 LFFTW_FLAGS="$FFTW_LIB_PATH/libfftw3.a $FFTW_LIB_PATH/libfftw3f.a" \
                 LNETCDF_FLAGS="$NC_LIB_PATH/libnetcdf.a" \
-                CFLAGS2="-I$FFTW_INC_PATH -I$NC_INC_PATH" -j4
+                LYAML_FLAGS="$YAML_DIR/src/.libs/libyaml.a" \
+                CFLAGS2="-I$FFTW_INC_PATH -I$NC_INC_PATH -I$YAML_DIR/include" -j4
           make cleanbuild
           ls -l lib/
           ls -l bin/
@@ -192,7 +212,8 @@ jobs:
           make \
             LFFTW_FLAGS="$FFTW_LIB_PATH/libfftw3.a $FFTW_LIB_PATH/libfftw3f.a" \
             LNETCDF_FLAGS="$NC_LIB_PATH/libnetcdf.a" \
-            CFLAGS2="-I$FFTW_INC_PATH -I$NC_INC_PATH" -j4
+            LYAML_FLAGS="$YAML_DIR/src/.libs/libyaml.a" \
+            CFLAGS2="-I$FFTW_INC_PATH -I$NC_INC_PATH -I$YAML_DIR/include" -j4
           make cleanbuild
           cd -
           EOF
@@ -200,7 +221,7 @@ jobs:
           echo "-------------------------------------"
           cat tmprun.sh
 
-          docker exec ${{ env.CONTAINER_ID }} bash tmprun.sh 
+          docker exec ${{ env.CONTAINER_ID }} bash -e tmprun.sh
           rm tmprun.sh
 
           cd ./pygrt/C_extension 
@@ -215,9 +236,9 @@ jobs:
           docker rm ${{ env.CONTAINER_ID }}
 
       # 删除安装过程中其它安装包
-      - name: Clean Installation of FFTW, NetCDF
+      - name: Clean Installation of FFTW, NetCDF and LibYAML
         run: |
-          rm -rf fftw* netcdf*
+          rm -rf fftw* netcdf* yaml.tar.gz yaml-0.2.5
 
       # ------------------------------------- 定义接下来打包程序命名时的系统名后缀 -------------------------------
       - name: Define the package OS suffix

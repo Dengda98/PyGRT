@@ -263,7 +263,7 @@ jobs:
           echo "-------------------------------------"
           cat tmprun.sh
 
-          docker exec ${{ env.CONTAINER_ID }} bash tmprun.sh 
+          docker exec ${{ env.CONTAINER_ID }} bash -e tmprun.sh
           rm tmprun.sh
 
           cd ./pygrt/C_extension 
