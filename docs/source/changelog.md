@@ -1,6 +1,34 @@
 Changelog
 ====================
 
+## PyGRT v0.21.1
+
+This release introduces two new auxiliary modules and adds English documentation.
+
+### New Features and Improvements
+
+- **Focal mechanism inversion:** The new `gcap` module implements the Cut and Paste (CAP) algorithm for double-couple focal mechanism inversion from regional seismograms.
+- **Model conversion:** The new `node2lay` module converts depth-node models into homogeneous layered models, with optional Earth flattening.
+- **Documentation:** The documentation is now available in both [English](https://pygrt.readthedocs.io/latest/en/) and [Chinese](https://pygrt.readthedocs.io/latest/zh-cn/).
+
+### Bug Fixes
+
+- Fixed the application of the Ricker wavelet as a zero-phase receiver filter in `syn`.
+- Fixed the static kernel calculation for models with two rigid boundaries and improved the handling of adaptive integration limits.
+
+### Pull requests
+* REFAC: unify 2x2 and 3x3 complex matrix operations by [@Dengda98](https://github.com/Dengda98) in [#469](https://github.com/Dengda98/PyGRT/pull/469)
+* REFAC: remove legacy algorithms and WITH_BAK build support by [@Dengda98](https://github.com/Dengda98) in [#470](https://github.com/Dengda98/PyGRT/pull/470)
+* DOC: add English documentation and build both languages on Read the Docs by [@Dengda98](https://github.com/Dengda98) in [#472](https://github.com/Dengda98/PyGRT/pull/472)
+* DOC: translate example script comments and docstrings into English by [@Dengda98](https://github.com/Dengda98) in [#473](https://github.com/Dengda98/PyGRT/pull/473)
+* FIX: apply the Ricker wavelet as a zero-phase receiver filter in syn by [@Dengda98](https://github.com/Dengda98) in [#475](https://github.com/Dengda98/PyGRT/pull/475)
+* FIX: preserve complex values in the static kernel and handle adaptive refinement limits by [@Dengda98](https://github.com/Dengda98) in [#476](https://github.com/Dengda98/PyGRT/pull/476)
+* FEAT: add node2lay to convert depth nodes into homogeneous layers by [@Dengda98](https://github.com/Dengda98) in [#477](https://github.com/Dengda98/PyGRT/pull/477)
+* FEAT: add gcap for double-couple focal mechanism inversion from regional seismograms by [@Dengda98](https://github.com/Dengda98) in [#478](https://github.com/Dengda98/PyGRT/pull/478)
+
+
+**Full Changelog**: [v0.21.0...v0.21.1](https://github.com/Dengda98/PyGRT/compare/v0.21.0...v0.21.1)
+
 ## PyGRT v0.21.0
 
  This release introduces a **new adaptive wavenumber integration method** and brings substantial improvements to **numerical stability and computational efficiency** across dynamic, static, and surface-wave calculations.
